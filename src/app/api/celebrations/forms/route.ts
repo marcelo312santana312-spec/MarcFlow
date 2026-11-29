@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getAuthenticatedUser, hasRole } from "@/lib/api-auth";
+import { getAuthenticatedUser, hasRole, getAccessibleSessions } from "@/lib/api-auth";
 import { getTeamOwnerId } from "@/app/api/crm/_helpers";
 import { z } from "zod";
 import crypto from "crypto";
@@ -80,7 +80,7 @@ export async function GET(req: NextRequest) {
         const ownerId = await getTeamOwnerId(user.id);
         const nowParts = getZonedDateParts(new Date(), "America/Sao_Paulo");
 
-        const [forms, sessions, products] = await Promise.all([
+        const [forms, accessibleSessions, products] = await Promise.all([
             prisma.celebrationForm.findMany({
                 where: { userId: ownerId },
                 orderBy: { createdAt: "desc" },
@@ -96,16 +96,19 @@ export async function GET(req: NextRequest) {
                     },
                 },
             }),
-            prisma.session.findMany({
-                where: { userId: ownerId },
-                orderBy: { createdAt: "asc" },
-                select: { id: true, sessionId: true, name: true, status: true },
-            }),
+            getAccessibleSessions(user.id, user.role),
             prisma.product.findMany({
                 where: { userId: ownerId },
                 orderBy: [{ isActive: "desc" }, { createdAt: "desc" }],
             }),
         ]);
+
+        const sessions = accessibleSessions.map((s) => ({
+            id: s.id,
+            sessionId: s.sessionId,
+            name: s.name,
+            status: s.status,
+        }));
 
         const enrichedForms = forms.map((f) => ({
             ...f,

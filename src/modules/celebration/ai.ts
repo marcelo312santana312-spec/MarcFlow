@@ -179,8 +179,13 @@ export async function resolveGeminiKeyForOwner(
 
     const ownerSessionWithKey = await prisma.botConfig.findFirst({
         where: {
-            session: { userId: ownerId },
             aiApiKey: { not: null },
+            session: {
+                OR: [
+                    { userId: ownerId },
+                    { sessionAccesses: { some: { userId: ownerId } } },
+                ],
+            },
         },
         select: { aiApiKey: true },
     });

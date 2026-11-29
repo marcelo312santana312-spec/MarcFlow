@@ -1,5 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
+import { getAccessibleSessions } from "@/lib/api-auth";
+import { waManager } from "@/modules/whatsapp/manager";
 import {
     getZonedDateParts,
     isTriggerDayBeforeEvent,
@@ -19,27 +21,29 @@ const globalForCel = globalThis as unknown as {
     __celebrationRunning?: boolean;
 };
 
-async function resolveWhatsappSessionForForm(ownerId: string, preferredSessionId?: string | null) {
+function hasLiveSocket(session: { id: string; sessionId: string; status: string }): boolean {
+    const inst = waManager.getInstance(session.sessionId) || waManager.getInstance(session.id);
+    if (inst?.socket) return true;
+    return session.status === "CONNECTED";
+}
+
+async function resolveWhatsappSessionForForm(
+    ownerId: string,
+    ownerRole: string,
+    preferredSessionId?: string | null
+) {
+    const accessible = await getAccessibleSessions(ownerId, ownerRole);
+    if (accessible.length === 0) return null;
+
     if (preferredSessionId) {
-        const preferred = await prisma.session.findFirst({
-            where: {
-                userId: ownerId,
-                OR: [{ id: preferredSessionId }, { sessionId: preferredSessionId }],
-            },
-        });
+        const preferred = accessible.find(
+            (s) => s.id === preferredSessionId || s.sessionId === preferredSessionId
+        );
         if (preferred) return preferred;
     }
 
-    const connected = await prisma.session.findFirst({
-        where: { userId: ownerId, status: "CONNECTED" },
-        orderBy: { createdAt: "asc" },
-    });
-    if (connected) return connected;
-
-    return prisma.session.findFirst({
-        where: { userId: ownerId },
-        orderBy: { createdAt: "asc" },
-    });
+    const connected = accessible.find((s) => hasLiveSocket(s));
+    return connected || accessible[0];
 }
 
 export async function dispatchCelebrationForSubmission(opts: {
@@ -54,7 +58,13 @@ export async function dispatchCelebrationForSubmission(opts: {
 
     const submission = await prisma.celebrationSubmission.findUnique({
         where: { id: opts.submissionId },
-        include: { form: true },
+        include: {
+            form: {
+                include: {
+                    user: { select: { id: true, role: true } },
+                },
+            },
+        },
     });
     if (!submission) {
         return { ok: false, message: "Cadastro não encontrado." };
@@ -85,7 +95,11 @@ export async function dispatchCelebrationForSubmission(opts: {
         }
     }
 
-    const session = await resolveWhatsappSessionForForm(form.userId, form.whatsappSessionId);
+    const session = await resolveWhatsappSessionForForm(
+        form.userId,
+        form.user?.role || "OWNER",
+        form.whatsappSessionId
+    );
     if (!session) {
         const failed = await prisma.celebrationDispatch
             .create({
@@ -145,6 +159,9 @@ export async function dispatchCelebrationForSubmission(opts: {
     });
 
     const createdScheduleIds: string[] = [];
+    // Para testes manuais imediatos, colocamos sendAt no futuro (+60s) para evitar corrida com o cron de 30s,
+    // pois vamos disparar imediatamente em sequência logo abaixo.
+    const baseSendAt = isTest ? new Date(now.getTime() + 60_000) : now;
 
     // 1. Intro message (texto personalizado pela IA / template)
     const introSched = await prisma.scheduledMessage.create({
@@ -152,7 +169,7 @@ export async function dispatchCelebrationForSubmission(opts: {
             sessionId: session.id,
             jid: phone.jid,
             content: analysis.introMessage,
-            sendAt: now,
+            sendAt: baseSendAt,
             status: "PENDING",
         },
     });
@@ -163,7 +180,7 @@ export async function dispatchCelebrationForSubmission(opts: {
         const prod = analysis.recommendedProducts[i];
         const caption = buildProductOfferCaption(prod);
         const mediaPath = resolveProductMediaForWhatsapp(prod.imageUrl);
-        const sendAt = new Date(now.getTime() + (i + 1) * 2500);
+        const sendAt = new Date(baseSendAt.getTime() + (i + 1) * 2500);
 
         const prodSched = await prisma.scheduledMessage.create({
             data: {
