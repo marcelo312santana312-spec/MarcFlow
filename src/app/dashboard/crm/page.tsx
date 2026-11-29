@@ -130,6 +130,7 @@ interface Product {
     priceCents: number;
     pixKey: string | null;
     imageUrl: string | null;
+    affiliateUrl: string | null;
     category: string | null;
     stockQty: number | null;
     isActive: boolean;
@@ -230,6 +231,7 @@ export default function CrmPage() {
         priceReais: "",
         stockQty: "",
         imageUrl: "",
+        affiliateUrl: "",
         pixKey: "",
         description: "",
         isActive: true,
@@ -539,6 +541,7 @@ export default function CrmPage() {
                 priceReais: (prod.priceCents / 100).toFixed(2).replace(".", ","),
                 stockQty: prod.stockQty !== null && prod.stockQty !== undefined ? String(prod.stockQty) : "",
                 imageUrl: prod.imageUrl || "",
+                affiliateUrl: prod.affiliateUrl || "",
                 pixKey: prod.pixKey || "",
                 description: prod.description || "",
                 isActive: prod.isActive,
@@ -551,6 +554,7 @@ export default function CrmPage() {
                 priceReais: "",
                 stockQty: "",
                 imageUrl: "",
+                affiliateUrl: "",
                 pixKey: "",
                 description: "",
                 isActive: true,
@@ -594,6 +598,7 @@ export default function CrmPage() {
                 priceCents: parseBRLInputToCents(productForm.priceReais),
                 stockQty,
                 imageUrl: productForm.imageUrl.trim() || null,
+                affiliateUrl: productForm.affiliateUrl.trim() || null,
                 pixKey: productForm.pixKey.trim() || null,
                 description: productForm.description.trim() || null,
                 isActive: productForm.isActive,
@@ -1468,6 +1473,14 @@ export default function CrmPage() {
                                     />
                                 </label>
                             </div>
+                        </div>
+                        <div className="space-y-1.5">
+                            <Label>Link de Compra / Afiliado (opcional)</Label>
+                            <Input
+                                placeholder="https://seu-link-afiliado-ou-loja..."
+                                value={productForm.affiliateUrl}
+                                onChange={(e) => setProductForm({ ...productForm, affiliateUrl: e.target.value })}
+                            />
                         </div>
                         <div className="space-y-1.5">
                             <Label>Chave PIX (CPF, CNPJ, E-mail, Telefone ou Aleatória)</Label>

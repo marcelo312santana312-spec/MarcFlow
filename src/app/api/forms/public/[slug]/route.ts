@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
-import { normalizeBrazilianWhatsapp, resolveEventDayInYear } from "@/modules/celebration/dates";
+import {
+    generateCouponCode,
+    normalizeBrazilianWhatsapp,
+    resolveEventDayInYear,
+} from "@/modules/celebration/dates";
 import { analyzeSubmissionWithStock, type CelebrationQuestion } from "@/modules/celebration/ai";
 
 const publicSubmitSchema = z.object({
@@ -93,6 +97,15 @@ export async function POST(
             ? (form.questions as unknown as CelebrationQuestion[])
             : [];
 
+        const couponCode = generateCouponCode(
+            input.customerName.trim(),
+            form.couponPrefix,
+            form.discountPercent
+        );
+        const productCategories = Array.isArray(form.productCategories)
+            ? (form.productCategories as string[])
+            : null;
+
         // Run immediate AI analysis against current stock so dashboard shows recommendation immediately
         const analysis = await analyzeSubmissionWithStock({
             ownerId: form.userId,
@@ -107,6 +120,9 @@ export async function POST(
             aiEnabled: form.aiEnabled,
             aiPromptHint: form.aiPromptHint,
             messageTemplate: form.messageTemplate,
+            discountPercent: form.discountPercent,
+            couponCode,
+            productCategories,
             questions,
             answers: input.answers,
         });
@@ -121,6 +137,7 @@ export async function POST(
                 eventMonth: input.eventMonth,
                 eventYear: input.eventYear || null,
                 answers: input.answers,
+                couponCode,
                 aiSummary: analysis.aiSummary,
                 recommendedProductIds: analysis.recommendedProductIds,
                 aiMessagePreview: analysis.introMessage,

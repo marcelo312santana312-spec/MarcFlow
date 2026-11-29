@@ -879,10 +879,11 @@ model Product {
   name        String
   description String?  @db.Text
   priceCents  Int      @default(0)
-  pixKey      String?
-  imageUrl    String?  @db.Text
-  category    String?
-  stockQty    Int?     // null = ilimitado/sem controle; > 0 = disponível; 0 = esgotado
+  pixKey       String?
+  imageUrl     String?  @db.Text
+  affiliateUrl String?  @db.Text
+  category     String?
+  stockQty     Int?     // null = ilimitado/sem controle; > 0 = disponível; 0 = esgotado
   isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -1123,23 +1124,30 @@ model AutoPostDispatch {
 // --- Birthday & Commemorative Dates AI Forms Module ---
 
 model CelebrationForm {
-  id                String   @id @default(cuid())
-  userId            String
-  slug              String   @unique
-  title             String
-  description       String?  @db.Text
-  whatsappSessionId String?
-  daysBefore        Int      @default(7)
-  sendHourBr        Int      @default(9)
-  maxProducts       Int      @default(2)
-  aiEnabled         Boolean  @default(true)
-  aiPromptHint      String?  @db.Text
-  messageTemplate   String?  @db.Text
-  questions         Json     // [{ id, label, type, options?, required?, placeholder? }]
-  themeColor        String   @default("#10b981")
-  isActive          Boolean  @default(true)
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  id                   String   @id @default(cuid())
+  userId               String
+  slug                 String   @unique
+  title                String
+  description          String?  @db.Text
+  whatsappSessionId    String?
+  daysBefore           Int      @default(7)
+  followUpDays         Json?    // ex: [2, 0] para lembretes adicionais (2 dias antes e no dia)
+  sendHourBr           Int      @default(9)
+  maxProducts          Int      @default(2)
+  aiEnabled            Boolean  @default(true)
+  aiPromptHint         String?  @db.Text
+  messageTemplate      String?  @db.Text
+  discountPercent      Int?     // ex: 10 para 10% OFF exclusivo
+  couponPrefix         String?  // ex: "NIVER" -> NIVERMARCELO10
+  autoCreateDeal       Boolean  @default(true)
+  labelName            String?  @default("Aniversariante")
+  productCategories    Json?    // string[] filtro de categorias do catálogo
+  includeAffiliateLink Boolean  @default(true)
+  questions            Json     // [{ id, label, type, options?, required?, placeholder? }]
+  themeColor           String   @default("#10b981")
+  isActive             Boolean  @default(true)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
 
   user        User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
   submissions CelebrationSubmission[]
@@ -1157,10 +1165,13 @@ model CelebrationSubmission {
   eventMonth            Int
   eventYear             Int?
   answers               Json      // Record<string, string | string[]>
+  couponCode            String?
   aiSummary             String?   @db.Text
   recommendedProductIds Json?     // string[]
   aiMessagePreview      String?   @db.Text
   aiAnalyzedAt          DateTime?
+  convertedAt           DateTime?
+  convertedProductId    String?
   isActive              Boolean   @default(true)
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
@@ -1175,7 +1186,8 @@ model CelebrationSubmission {
 model CelebrationDispatch {
   id                String   @id @default(cuid())
   submissionId      String
-  dispatchKey       String   @unique // "${submissionId}:${targetYear}" ou "${submissionId}:test:${ts}"
+  dispatchKey       String   @unique // "${submissionId}:${targetYear}:d${stepDays}" ou "${submissionId}:test:${ts}"
+  stepDaysBefore    Int      @default(7)
   targetYear        Int
   occasionDate      String   // YYYY-MM-DD
   matchedProductIds Json?

@@ -6,10 +6,13 @@ import {
     resolveProductMediaForWhatsapp,
     isProductInStock,
     formatBRL,
+    applyDiscountCents,
+    generateCouponCode,
 } from "../dates";
 import {
     analyzeSubmissionWithStock,
     buildProductOfferCaption,
+    filterByCategories,
     type ProductCandidate,
 } from "../ai";
 
@@ -130,10 +133,79 @@ test("cruza respostas do formulário com produtos em estoque e gera mensagem com
     assert.match(result.introMessage, /Ana/);
     assert.match(result.introMessage, /7 dias/);
 
-    const caption = buildProductOfferCaption(result.recommendedProducts[0]);
+    const caption = buildProductOfferCaption(result.recommendedProducts[0], {
+        discountPercent: 10,
+        couponCode: "NIVERANA10",
+        includeAffiliateLink: true,
+    });
     assert.match(caption, /Perfume Vanilla Velvet 100ml/);
     assert.ok(caption.includes(formatBRL(18990)));
+    assert.ok(caption.includes(formatBRL(applyDiscountCents(18990, 10))));
+    assert.ok(caption.includes("NIVERANA10"));
     assert.ok(!caption.includes("8 un."));
     assert.ok(!caption.includes("Estoque"));
     assert.match(caption, /pix@loja\.com/);
+});
+
+test("gera cupom exclusivo, aplica filtro de categoria e adapta régua no dia da data", async () => {
+    assert.equal(generateCouponCode("José Silva", "NIVER", 15), "NIVERJOSE15");
+    assert.equal(applyDiscountCents(20000, 15), 17000);
+
+    const catalog: ProductCandidate[] = [
+        {
+            id: "cat_perf",
+            name: "Colônia Citrus",
+            description: "Fresco",
+            priceCents: 10000,
+            pixKey: null,
+            imageUrl: null,
+            affiliateUrl: "https://afiliado.exemplo.com/citrus",
+            category: "Perfumes",
+            stockQty: 3,
+        },
+        {
+            id: "cat_elet",
+            name: "Fone Bluetooth",
+            description: "Sem fio",
+            priceCents: 10000,
+            pixKey: null,
+            imageUrl: null,
+            affiliateUrl: null,
+            category: "Eletrônicos",
+            stockQty: 5,
+        },
+    ];
+
+    const filtered = filterByCategories(catalog, ["Perfumes"]);
+    assert.deepEqual(filtered.map((p) => p.id), ["cat_perf"]);
+
+    const sameDay = await analyzeSubmissionWithStock({
+        ownerId: "user_1",
+        customerName: "José Silva",
+        occasionLabel: "Aniversário",
+        eventDay: 15,
+        eventMonth: 6,
+        daysBefore: 7,
+        stepDaysBefore: 0,
+        maxProducts: 1,
+        discountPercent: 15,
+        couponCode: "NIVERJOSE15",
+        productCategories: ["Perfumes"],
+        aiEnabled: true,
+        apiKeyOverride: null,
+        productsOverride: catalog,
+        questions: [],
+        answers: {},
+    });
+
+    assert.deepEqual(sameDay.recommendedProductIds, ["cat_perf"]);
+    assert.match(sameDay.introMessage, /Parabéns/i);
+    assert.match(sameDay.introMessage, /NIVERJOSE15/);
+
+    const affCaption = buildProductOfferCaption(sameDay.recommendedProducts[0], {
+        discountPercent: 15,
+        couponCode: "NIVERJOSE15",
+        includeAffiliateLink: true,
+    });
+    assert.match(affCaption, /https:\/\/afiliado\.exemplo\.com\/citrus/);
 });

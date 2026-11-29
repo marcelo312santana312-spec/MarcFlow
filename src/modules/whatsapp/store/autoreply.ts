@@ -4,6 +4,7 @@ import { normalizeMessageContent } from "@whiskeysockets/baileys";
 import { logger } from "@/lib/logger";
 import { shouldSuppressAutoReply } from "@/modules/flows/engine";
 import { generateAiReply } from "@/modules/whatsapp/ai-assistant";
+import { buildCelebrationChatContext } from "@/modules/celebration/chat-context";
 import {
     getPlatformIntegrationStatus,
     hasCandidateUrlsInText,
@@ -394,6 +395,17 @@ export async function bindAutoReply(sock: WASocket, sessionId: string) {
 
                     await sock.sendPresenceUpdate('composing', remoteJid).catch(() => {});
 
+                    const effectiveContactJid =
+                        !isGroup && remoteJid.endsWith("@lid") && remoteJidAlt
+                            ? remoteJidAlt
+                            : remoteJid;
+                    const celebrationCtx = !isGroup
+                        ? await buildCelebrationChatContext(session.userId, effectiveContactJid).catch(() => null)
+                        : null;
+                    const enrichedPrompt = celebrationCtx
+                        ? `${config.aiSystemPrompt || ""}\n${celebrationCtx}`.trim()
+                        : config.aiSystemPrompt;
+
                     const aiReply = await generateAiReply({
                         sessionId: session.id,
                         remoteJid,
@@ -401,7 +413,7 @@ export async function bindAutoReply(sock: WASocket, sessionId: string) {
                         incomingText: text,
                         apiKey: config.aiApiKey || "",
                         model: config.aiModel || "gemini-3.8-flash",
-                        systemPrompt: config.aiSystemPrompt,
+                        systemPrompt: enrichedPrompt,
                         contextLimit: config.aiContextLimit || 10,
                     });
 

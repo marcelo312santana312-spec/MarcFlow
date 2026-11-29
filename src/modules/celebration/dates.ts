@@ -199,3 +199,35 @@ export function resolveProductMediaForWhatsapp(imageUrl?: string | null): string
 export function isProductInStock(stockQty: number | null | undefined): boolean {
     return stockQty === null || stockQty === undefined || stockQty > 0;
 }
+
+export function applyDiscountCents(priceCents: number, discountPercent?: number | null): number {
+    const pct = Math.max(0, Math.min(95, Number(discountPercent || 0)));
+    if (pct <= 0) return priceCents;
+    return Math.round(priceCents * (1 - pct / 100));
+}
+
+export function generateCouponCode(
+    customerName: string,
+    prefix?: string | null,
+    discountPercent?: number | null
+): string | null {
+    const pct = Math.max(0, Math.min(95, Math.trunc(Number(discountPercent || 0))));
+    const cleanPrefix = (prefix || "NIVER")
+        .toUpperCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^A-Z0-9]/g, "")
+        .slice(0, 8);
+    if (!pct && !prefix?.trim()) return null;
+
+    const firstWord = (customerName || "VIP")
+        .trim()
+        .split(/\s+/)[0]
+        .toUpperCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^A-Z0-9]/g, "")
+        .slice(0, 10);
+
+    return `${cleanPrefix || "NIVER"}${firstWord || "VIP"}${pct > 0 ? pct : ""}`;
+}

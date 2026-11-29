@@ -10,6 +10,7 @@ const updateProductSchema = z.object({
     priceCents: z.number().int().min(0).optional(),
     pixKey: z.string().nullable().optional(),
     imageUrl: z.string().nullable().optional(),
+    affiliateUrl: z.string().nullable().optional(),
     category: z.string().nullable().optional(),
     stockQty: z.number().int().min(0).nullable().optional(),
     isActive: z.boolean().optional(),
@@ -74,6 +75,9 @@ export async function PATCH(
                 }),
                 ...(input.imageUrl !== undefined && {
                     imageUrl: input.imageUrl?.trim() || null,
+                }),
+                ...(input.affiliateUrl !== undefined && {
+                    affiliateUrl: input.affiliateUrl?.trim() || null,
                 }),
                 ...(input.category !== undefined && {
                     category: input.category?.trim() || null,

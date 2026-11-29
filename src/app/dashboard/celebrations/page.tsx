@@ -1,7 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { QRCodeCanvas } from "qrcode.react";
+import * as XLSX from "xlsx";
 import {
     Card,
     CardContent,
@@ -46,6 +48,11 @@ import {
     CalendarClock,
     CheckCircle2,
     Users,
+    QrCode,
+    Upload,
+    TicketPercent,
+    ShoppingBag,
+    Download,
 } from "lucide-react";
 
 interface CelebrationQuestion {
@@ -59,6 +66,7 @@ interface CelebrationQuestion {
 
 interface CelebrationDispatch {
     id: string;
+    stepDaysBefore: number;
     targetYear: number;
     occasionDate: string;
     status: string;
@@ -78,10 +86,13 @@ interface CelebrationSubmission {
     eventMonth: number;
     eventYear: number | null;
     answers: Record<string, string | string[]>;
+    couponCode: string | null;
     aiSummary: string | null;
     recommendedProductIds: string[] | null;
     aiMessagePreview: string | null;
     aiAnalyzedAt: string | null;
+    convertedAt: string | null;
+    convertedProductId: string | null;
     daysRemaining: number;
     nextOccasionDate: string;
     willNotifySoon: boolean;
@@ -96,11 +107,18 @@ interface CelebrationForm {
     description: string | null;
     whatsappSessionId: string | null;
     daysBefore: number;
+    followUpDays: number[] | null;
     sendHourBr: number;
     maxProducts: number;
     aiEnabled: boolean;
     aiPromptHint: string | null;
     messageTemplate: string | null;
+    discountPercent: number | null;
+    couponPrefix: string | null;
+    autoCreateDeal: boolean;
+    labelName: string | null;
+    productCategories: string[] | null;
+    includeAffiliateLink: boolean;
     themeColor: string;
     isActive: boolean;
     questions: CelebrationQuestion[];
@@ -114,6 +132,7 @@ interface ProductItem {
     priceCents: number;
     pixKey: string | null;
     imageUrl: string | null;
+    affiliateUrl: string | null;
     category: string | null;
     stockQty: number | null;
     isActive: boolean;
@@ -124,6 +143,16 @@ interface SessionItem {
     sessionId: string;
     name: string;
     status: string;
+}
+
+interface ParsedImportRow {
+    customerName: string;
+    whatsapp: string;
+    eventDay: number;
+    eventMonth: number;
+    eventYear?: number | null;
+    occasionLabel?: string;
+    preferences?: string;
 }
 
 const DEFAULT_QUESTIONS: CelebrationQuestion[] = [
@@ -157,6 +186,30 @@ function parseBRLInputToCents(val: string): number {
     return Math.round(num * 100);
 }
 
+function parseDateParts(raw: string): { day: number; month: number; year?: number } | null {
+    const str = String(raw || "").trim();
+    const dmy = str.match(/^(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{2,4}))?$/);
+    if (dmy) {
+        const day = Number(dmy[1]);
+        const month = Number(dmy[2]);
+        const yearRaw = dmy[3] ? Number(dmy[3]) : undefined;
+        const year = yearRaw && yearRaw < 100 ? 1900 + yearRaw : yearRaw;
+        if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+            return { day, month, year };
+        }
+    }
+    const ymd = str.match(/^(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})$/);
+    if (ymd) {
+        const year = Number(ymd[1]);
+        const month = Number(ymd[2]);
+        const day = Number(ymd[3]);
+        if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+            return { day, month, year };
+        }
+    }
+    return null;
+}
+
 export default function CelebrationsDashboardPage() {
     const [loading, setLoading] = useState(true);
     const [forms, setForms] = useState<CelebrationForm[]>([]);
@@ -172,20 +225,40 @@ export default function CelebrationsDashboardPage() {
         description: "",
         whatsappSessionId: "__auto__",
         daysBefore: 7,
+        followUp2Days: true,
+        followUpSameDay: true,
         sendHourBr: 9,
         maxProducts: 2,
         aiEnabled: true,
         aiPromptHint: "",
         messageTemplate: "",
+        discountPercent: "",
+        couponPrefix: "NIVER",
+        autoCreateDeal: true,
+        labelName: "Aniversariante",
+        productCategories: [] as string[],
+        includeAffiliateLink: true,
         themeColor: "#10b981",
         isActive: true,
         questions: DEFAULT_QUESTIONS as CelebrationQuestion[],
     });
 
-    // Submission busy states
+    // Submission busy & Sale modal
     const [busySubmissionId, setBusySubmissionId] = useState<string | null>(null);
+    const [saleModalSub, setSaleModalSub] = useState<CelebrationSubmission | null>(null);
+    const [saleProductId, setSaleProductId] = useState<string>("");
 
-    // Quick Product Modal (photo + stock + price)
+    // QR Code modal
+    const [qrForm, setQrForm] = useState<CelebrationForm | null>(null);
+    const qrWrapRef = useRef<HTMLDivElement | null>(null);
+
+    // Import modal
+    const [importFormTarget, setImportFormTarget] = useState<CelebrationForm | null>(null);
+    const [importText, setImportText] = useState("");
+    const [importRows, setImportRows] = useState<ParsedImportRow[]>([]);
+    const [importingRows, setImportingRows] = useState(false);
+
+    // Quick Product Modal (photo + stock + price + affiliate link)
     const [prodModalOpen, setProdModalOpen] = useState(false);
     const [editingProduct, setEditingProduct] = useState<ProductItem | null>(null);
     const [uploadingImage, setUploadingImage] = useState(false);
@@ -197,6 +270,7 @@ export default function CelebrationsDashboardPage() {
         stockQty: "",
         pixKey: "",
         imageUrl: "",
+        affiliateUrl: "",
         description: "",
         isActive: true,
     });
@@ -229,6 +303,14 @@ export default function CelebrationsDashboardPage() {
         return map;
     }, [products]);
 
+    const availableCategories = useMemo(() => {
+        const set = new Set<string>();
+        for (const p of products) {
+            if (p.category?.trim()) set.add(p.category.trim());
+        }
+        return Array.from(set).sort();
+    }, [products]);
+
     const allSubmissions = useMemo(() => {
         return forms
             .flatMap((f) => f.submissions.map((s) => ({ ...s, formTitle: f.title, daysBefore: f.daysBefore })))
@@ -244,14 +326,24 @@ export default function CelebrationsDashboardPage() {
         setEditingForm(null);
         setFormDraft({
             title: "Lista VIP de Aniversário",
-            description: "Cadastre sua data especial e suas preferências para receber presentes e ofertas exclusivas no seu WhatsApp 7 dias antes!",
+            description:
+                "Cadastre sua data especial e suas preferências para receber presentes e ofertas exclusivas no seu WhatsApp!",
             whatsappSessionId: sessions.find((s) => s.status === "CONNECTED")?.id || "__auto__",
             daysBefore: 7,
+            followUp2Days: true,
+            followUpSameDay: true,
             sendHourBr: 9,
             maxProducts: 2,
             aiEnabled: true,
-            aiPromptHint: "Seja simpático, destaque o benefício de antecipar o presente de aniversário e recomende itens disponíveis em estoque com ótimo custo-benefício.",
+            aiPromptHint:
+                "Seja simpático, destaque o cupom exclusivo de aniversário e recomende itens disponíveis em estoque com ótimo custo-benefício.",
             messageTemplate: "",
+            discountPercent: "10",
+            couponPrefix: "NIVER",
+            autoCreateDeal: true,
+            labelName: "Aniversariante",
+            productCategories: [],
+            includeAffiliateLink: true,
             themeColor: "#10b981",
             isActive: true,
             questions: DEFAULT_QUESTIONS.map((q) => ({ ...q })),
@@ -260,17 +352,26 @@ export default function CelebrationsDashboardPage() {
     };
 
     const openEditForm = (f: CelebrationForm) => {
+        const fDays = Array.isArray(f.followUpDays) ? f.followUpDays : [];
         setEditingForm(f);
         setFormDraft({
             title: f.title,
             description: f.description || "",
             whatsappSessionId: f.whatsappSessionId || "__auto__",
             daysBefore: f.daysBefore,
+            followUp2Days: fDays.includes(2),
+            followUpSameDay: fDays.includes(0),
             sendHourBr: f.sendHourBr,
             maxProducts: f.maxProducts,
             aiEnabled: f.aiEnabled,
             aiPromptHint: f.aiPromptHint || "",
             messageTemplate: f.messageTemplate || "",
+            discountPercent: f.discountPercent ? String(f.discountPercent) : "",
+            couponPrefix: f.couponPrefix || "NIVER",
+            autoCreateDeal: f.autoCreateDeal ?? true,
+            labelName: f.labelName ?? "Aniversariante",
+            productCategories: Array.isArray(f.productCategories) ? f.productCategories : [],
+            includeAffiliateLink: f.includeAffiliateLink ?? true,
             themeColor: f.themeColor || "#10b981",
             isActive: f.isActive,
             questions: Array.isArray(f.questions) ? f.questions : DEFAULT_QUESTIONS,
@@ -282,13 +383,35 @@ export default function CelebrationsDashboardPage() {
         e.preventDefault();
         setSavingForm(true);
         try {
+            const followUpDays: number[] = [];
+            if (formDraft.followUp2Days && Number(formDraft.daysBefore) > 2) followUpDays.push(2);
+            if (formDraft.followUpSameDay && Number(formDraft.daysBefore) > 0) followUpDays.push(0);
+
+            const discountPct = formDraft.discountPercent.trim()
+                ? Math.max(0, Math.min(95, Number(formDraft.discountPercent.trim()) || 0))
+                : null;
+
             const payload = {
-                ...formDraft,
+                title: formDraft.title,
+                description: formDraft.description,
                 whatsappSessionId:
                     formDraft.whatsappSessionId === "__auto__" ? null : formDraft.whatsappSessionId,
                 daysBefore: Number(formDraft.daysBefore),
+                followUpDays,
                 sendHourBr: Number(formDraft.sendHourBr),
                 maxProducts: Number(formDraft.maxProducts),
+                aiEnabled: formDraft.aiEnabled,
+                aiPromptHint: formDraft.aiPromptHint,
+                messageTemplate: formDraft.messageTemplate,
+                discountPercent: discountPct,
+                couponPrefix: formDraft.couponPrefix.trim() || null,
+                autoCreateDeal: formDraft.autoCreateDeal,
+                labelName: formDraft.labelName.trim() || null,
+                productCategories: formDraft.productCategories,
+                includeAffiliateLink: formDraft.includeAffiliateLink,
+                themeColor: formDraft.themeColor,
+                isActive: formDraft.isActive,
+                questions: formDraft.questions,
             };
             const url = editingForm ? `/api/celebrations/forms/${editingForm.id}` : "/api/celebrations/forms";
             const method = editingForm ? "PATCH" : "POST";
@@ -324,17 +447,22 @@ export default function CelebrationsDashboardPage() {
         }
     };
 
-    const handleSubmissionAction = async (submissionId: string, action: "analyze" | "send_test") => {
+    const handleSubmissionAction = async (
+        submissionId: string,
+        action: "analyze" | "send_test" | "mark_sale",
+        extra?: { productId?: string }
+    ) => {
         setBusySubmissionId(submissionId);
         try {
             const res = await fetch(`/api/celebrations/submissions/${submissionId}`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ action }),
+                body: JSON.stringify({ action, ...extra }),
             });
             const json = await res.json();
             if (!res.ok || !json.status) throw new Error(json.message);
             toast.success(json.message);
+            if (action === "mark_sale") setSaleModalSub(null);
             await loadAll();
         } catch (err: any) {
             toast.error(err.message || "Erro ao executar ação");
@@ -366,6 +494,7 @@ export default function CelebrationsDashboardPage() {
                 stockQty: prod.stockQty !== null && prod.stockQty !== undefined ? String(prod.stockQty) : "",
                 pixKey: prod.pixKey || "",
                 imageUrl: prod.imageUrl || "",
+                affiliateUrl: prod.affiliateUrl || "",
                 description: prod.description || "",
                 isActive: prod.isActive,
             });
@@ -378,6 +507,7 @@ export default function CelebrationsDashboardPage() {
                 stockQty: "10",
                 pixKey: "",
                 imageUrl: "",
+                affiliateUrl: "",
                 description: "",
                 isActive: true,
             });
@@ -417,6 +547,7 @@ export default function CelebrationsDashboardPage() {
                 stockQty,
                 pixKey: prodDraft.pixKey.trim() || null,
                 imageUrl: prodDraft.imageUrl.trim() || null,
+                affiliateUrl: prodDraft.affiliateUrl.trim() || null,
                 description: prodDraft.description.trim() || null,
                 isActive: prodDraft.isActive,
             };
@@ -471,12 +602,120 @@ export default function CelebrationsDashboardPage() {
         }));
     };
 
+    const toggleCategoryFilter = (cat: string) => {
+        setFormDraft((prev) => {
+            const exists = prev.productCategories.includes(cat);
+            return {
+                ...prev,
+                productCategories: exists
+                    ? prev.productCategories.filter((c) => c !== cat)
+                    : [...prev.productCategories, cat],
+            };
+        });
+    };
+
     const copyPublicLink = (slug: string) => {
         const origin = typeof window !== "undefined" ? window.location.origin : "";
         const url = `${origin}/f/${slug}`;
         navigator.clipboard.writeText(url);
         toast.success("Link do formulário copiado!");
     };
+
+    const downloadQrPng = () => {
+        const canvas = qrWrapRef.current?.querySelector("canvas");
+        if (!canvas || !qrForm) return;
+        const url = canvas.toDataURL("image/png");
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `qrcode-${qrForm.slug}.png`;
+        a.click();
+    };
+
+    const parseTextLinesToImportRows = (rawText: string): ParsedImportRow[] => {
+        const lines = rawText
+            .split(/\r?\n/)
+            .map((l) => l.trim())
+            .filter(Boolean);
+
+        const parsed: ParsedImportRow[] = [];
+        for (const line of lines) {
+            const cols = line.split(/[;,\t]/).map((c) => c.trim());
+            if (cols.length < 3) continue;
+            // Skip header row
+            if (/^nome/i.test(cols[0])) continue;
+            const dateParts = parseDateParts(cols[2]);
+            if (!dateParts) continue;
+            parsed.push({
+                customerName: cols[0],
+                whatsapp: cols[1],
+                eventDay: dateParts.day,
+                eventMonth: dateParts.month,
+                eventYear: dateParts.year || null,
+                occasionLabel: cols[3] || "Aniversário",
+                preferences: cols[4] || undefined,
+            });
+        }
+        return parsed;
+    };
+
+    const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+            const buf = await file.arrayBuffer();
+            const wb = XLSX.read(buf, { type: "array" });
+            const sheet = wb.Sheets[wb.SheetNames[0]];
+            const rows: any[][] = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: false });
+
+            const parsed: ParsedImportRow[] = [];
+            for (const row of rows) {
+                if (!row || row.length < 3) continue;
+                const name = String(row[0] || "").trim();
+                if (!name || /^nome/i.test(name)) continue;
+                const phone = String(row[1] || "").trim();
+                const dateParts = parseDateParts(String(row[2] || ""));
+                if (!phone || !dateParts) continue;
+                parsed.push({
+                    customerName: name,
+                    whatsapp: phone,
+                    eventDay: dateParts.day,
+                    eventMonth: dateParts.month,
+                    eventYear: dateParts.year || null,
+                    occasionLabel: String(row[3] || "").trim() || "Aniversário",
+                    preferences: String(row[4] || "").trim() || undefined,
+                });
+            }
+            setImportRows(parsed);
+            toast.success(`${parsed.length} contato(s) pronto(s) para importar.`);
+        } catch {
+            toast.error("Não foi possível ler a planilha. Verifique se é CSV ou XLSX.");
+        }
+    };
+
+    const handleConfirmImport = async () => {
+        if (!importFormTarget || importRows.length === 0) return;
+        setImportingRows(true);
+        try {
+            const res = await fetch(`/api/celebrations/forms/${importFormTarget.id}/import`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ rows: importRows }),
+            });
+            const json = await res.json();
+            if (!res.ok || !json.status) throw new Error(json.message);
+            toast.success(json.message);
+            setImportFormTarget(null);
+            setImportRows([]);
+            setImportText("");
+            await loadAll();
+        } catch (err: any) {
+            toast.error(err.message || "Erro na importação");
+        } finally {
+            setImportingRows(false);
+        }
+    };
+
+    const publicBaseUrl = typeof window !== "undefined" ? window.location.origin : "";
 
     return (
         <div className="space-y-6 p-4 md:p-8 max-w-7xl mx-auto">
@@ -487,7 +726,7 @@ export default function CelebrationsDashboardPage() {
                         Aniversários & Forms IA
                     </h1>
                     <p className="text-sm text-muted-foreground mt-1">
-                        Capture datas comemorativas, deixe a IA cruzar respostas com seu estoque e envie ofertas com foto e preço no WhatsApp 7 dias antes.
+                        Capture datas especiais, ative régua automática com cupom e IA conectada ao estoque, CRM Kanban, QR Code e chat WhatsApp.
                     </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -521,7 +760,9 @@ export default function CelebrationsDashboardPage() {
                     </CardHeader>
                     <CardContent>
                         <div className="text-2xl font-bold">{allSubmissions.length}</div>
-                        <p className="text-xs text-muted-foreground">Datas comemorativas monitoradas</p>
+                        <p className="text-xs text-muted-foreground">
+                            {allSubmissions.filter((s) => s.convertedAt).length} venda(s) fechada(s)
+                        </p>
                     </CardContent>
                 </Card>
                 <Card>
@@ -578,74 +819,105 @@ export default function CelebrationsDashboardPage() {
                             </Card>
                         ) : (
                             <div className="grid gap-4 md:grid-cols-2">
-                                {forms.map((form) => (
-                                    <Card key={form.id} className={!form.isActive ? "opacity-70" : ""}>
-                                        <CardHeader className="pb-3">
-                                            <div className="flex items-start justify-between gap-2">
-                                                <div>
-                                                    <CardTitle className="text-lg flex items-center gap-2">
-                                                        {form.title}
-                                                    </CardTitle>
-                                                    <CardDescription className="mt-1 line-clamp-2">
-                                                        {form.description || "Sem descrição"}
-                                                    </CardDescription>
+                                {forms.map((form) => {
+                                    const fDays = Array.isArray(form.followUpDays) ? form.followUpDays : [];
+                                    const cats = Array.isArray(form.productCategories) ? form.productCategories : [];
+                                    return (
+                                        <Card key={form.id} className={!form.isActive ? "opacity-70" : ""}>
+                                            <CardHeader className="pb-3">
+                                                <div className="flex items-start justify-between gap-2">
+                                                    <div>
+                                                        <CardTitle className="text-lg">{form.title}</CardTitle>
+                                                        <CardDescription className="mt-1 line-clamp-2">
+                                                            {form.description || "Sem descrição"}
+                                                        </CardDescription>
+                                                    </div>
+                                                    <Badge variant={form.isActive ? "default" : "secondary"}>
+                                                        {form.isActive ? "Ativo" : "Pausado"}
+                                                    </Badge>
                                                 </div>
-                                                <Badge variant={form.isActive ? "default" : "secondary"}>
-                                                    {form.isActive ? "Ativo" : "Pausado"}
-                                                </Badge>
-                                            </div>
-                                        </CardHeader>
-                                        <CardContent className="space-y-3">
-                                            <div className="flex flex-wrap gap-2 text-xs">
-                                                <Badge variant="outline">
-                                                    Disparo: {form.daysBefore} dias antes às {String(form.sendHourBr).padStart(2, "0")}h
-                                                </Badge>
-                                                <Badge variant="outline">
-                                                    Até {form.maxProducts} produto(s) do estoque
-                                                </Badge>
-                                                <Badge variant="outline">
-                                                    {form.aiEnabled ? "IA Gemini Ativa" : "Template Padrão"}
-                                                </Badge>
-                                                <Badge variant="secondary">
-                                                    {form.submissions.length} resposta(s)
-                                                </Badge>
-                                            </div>
+                                            </CardHeader>
+                                            <CardContent className="space-y-3">
+                                                <div className="flex flex-wrap gap-1.5 text-xs">
+                                                    <Badge variant="outline">
+                                                        Régua: {form.daysBefore}d
+                                                        {fDays.length > 0 ? ` + ${fDays.map((d) => `${d}d`).join(", ")}` : ""} às{" "}
+                                                        {String(form.sendHourBr).padStart(2, "0")}h
+                                                    </Badge>
+                                                    {form.discountPercent ? (
+                                                        <Badge variant="outline" className="text-emerald-600 border-emerald-500/40">
+                                                            <TicketPercent className="h-3 w-3 mr-1" />
+                                                            {form.discountPercent}% OFF ({form.couponPrefix || "NIVER"})
+                                                        </Badge>
+                                                    ) : null}
+                                                    {form.autoCreateDeal && <Badge variant="outline">CRM Kanban</Badge>}
+                                                    {form.labelName && <Badge variant="outline">Tag: {form.labelName}</Badge>}
+                                                    {cats.length > 0 && (
+                                                        <Badge variant="outline">Categorias: {cats.join(", ")}</Badge>
+                                                    )}
+                                                    <Badge variant="secondary">{form.submissions.length} cadastro(s)</Badge>
+                                                </div>
 
-                                            <div className="flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-xs">
-                                                <span className="truncate font-mono flex-1">/f/{form.slug}</span>
-                                                <Button
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    className="h-7 px-2"
-                                                    onClick={() => copyPublicLink(form.slug)}
-                                                >
-                                                    <Copy className="h-3.5 w-3.5 mr-1" />
-                                                    Copiar
-                                                </Button>
-                                                <Button variant="ghost" size="sm" className="h-7 px-2" asChild>
-                                                    <a href={`/f/${form.slug}`} target="_blank" rel="noreferrer">
-                                                        <ExternalLink className="h-3.5 w-3.5" />
-                                                    </a>
-                                                </Button>
-                                            </div>
+                                                <div className="flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-xs">
+                                                    <span className="truncate font-mono flex-1">/f/{form.slug}</span>
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        className="h-7 px-2"
+                                                        onClick={() => copyPublicLink(form.slug)}
+                                                    >
+                                                        <Copy className="h-3.5 w-3.5 mr-1" />
+                                                        Copiar
+                                                    </Button>
+                                                    <Button variant="ghost" size="sm" className="h-7 px-2" asChild>
+                                                        <a href={`/f/${form.slug}`} target="_blank" rel="noreferrer">
+                                                            <ExternalLink className="h-3.5 w-3.5" />
+                                                        </a>
+                                                    </Button>
+                                                </div>
 
-                                            <div className="flex items-center justify-end gap-2 pt-2 border-t">
-                                                <Button variant="outline" size="sm" onClick={() => openEditForm(form)}>
-                                                    <Edit className="h-3.5 w-3.5 mr-1" />
-                                                    Configurar
-                                                </Button>
-                                                <Button
-                                                    variant="ghost"
-                                                    size="icon"
-                                                    className="text-destructive"
-                                                    onClick={() => handleDeleteForm(form.id)}
-                                                >
-                                                    <Trash2 className="h-4 w-4" />
-                                                </Button>
-                                            </div>
-                                        </CardContent>
-                                    </Card>
-                                ))}
+                                                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t">
+                                                    <div className="flex items-center gap-1.5">
+                                                        <Button
+                                                            variant="outline"
+                                                            size="sm"
+                                                            onClick={() => setQrForm(form)}
+                                                        >
+                                                            <QrCode className="h-3.5 w-3.5 mr-1" />
+                                                            QR Code
+                                                        </Button>
+                                                        <Button
+                                                            variant="outline"
+                                                            size="sm"
+                                                            onClick={() => {
+                                                                setImportFormTarget(form);
+                                                                setImportRows([]);
+                                                                setImportText("");
+                                                            }}
+                                                        >
+                                                            <Upload className="h-3.5 w-3.5 mr-1" />
+                                                            Importar CSV
+                                                        </Button>
+                                                    </div>
+                                                    <div className="flex items-center gap-1.5">
+                                                        <Button variant="outline" size="sm" onClick={() => openEditForm(form)}>
+                                                            <Edit className="h-3.5 w-3.5 mr-1" />
+                                                            Configurar
+                                                        </Button>
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="icon"
+                                                            className="text-destructive"
+                                                            onClick={() => handleDeleteForm(form.id)}
+                                                        >
+                                                            <Trash2 className="h-4 w-4" />
+                                                        </Button>
+                                                    </div>
+                                                </div>
+                                            </CardContent>
+                                        </Card>
+                                    );
+                                })}
                             </div>
                         )}
                     </TabsContent>
@@ -655,7 +927,7 @@ export default function CelebrationsDashboardPage() {
                         {allSubmissions.length === 0 ? (
                             <Card>
                                 <CardContent className="py-12 text-center text-muted-foreground">
-                                    Nenhuma resposta recebida ainda. Compartilhe o link do seu formulário com seus clientes!
+                                    Nenhuma resposta recebida ainda. Compartilhe o link, QR Code ou importe sua base de clientes!
                                 </CardContent>
                             </Card>
                         ) : (
@@ -683,6 +955,16 @@ export default function CelebrationsDashboardPage() {
                                                                     ? "É hoje!"
                                                                     : `Faltam ${sub.daysRemaining} dia(s)`}
                                                             </Badge>
+                                                            {sub.couponCode && (
+                                                                <Badge variant="outline" className="font-mono text-emerald-600">
+                                                                    🎟️ {sub.couponCode}
+                                                                </Badge>
+                                                            )}
+                                                            {sub.convertedAt && (
+                                                                <Badge className="bg-emerald-600 text-white">
+                                                                    ✅ Venda Fechada
+                                                                </Badge>
+                                                            )}
                                                         </div>
                                                         <p className="text-xs text-muted-foreground mt-1">
                                                             WhatsApp: <span className="font-mono">{sub.whatsapp}</span> • Formulário:{" "}
@@ -691,6 +973,24 @@ export default function CelebrationsDashboardPage() {
                                                     </div>
 
                                                     <div className="flex flex-wrap items-center gap-2">
+                                                        {!sub.convertedAt && (
+                                                            <Button
+                                                                variant="outline"
+                                                                size="sm"
+                                                                disabled={isBusy}
+                                                                onClick={() => {
+                                                                    setSaleModalSub(sub);
+                                                                    setSaleProductId(
+                                                                        recProducts[0]?.id ||
+                                                                            products.find((p) => p.isActive)?.id ||
+                                                                            ""
+                                                                    );
+                                                                }}
+                                                            >
+                                                                <ShoppingBag className="h-3.5 w-3.5 mr-1 text-emerald-600" />
+                                                                Dar Baixa / Venda
+                                                            </Button>
+                                                        )}
                                                         <Button
                                                             variant="outline"
                                                             size="sm"
@@ -723,7 +1023,6 @@ export default function CelebrationsDashboardPage() {
                                                     </div>
                                                 </div>
 
-                                                {/* Respostas do cliente */}
                                                 {sub.answers && Object.keys(sub.answers).length > 0 && (
                                                     <div className="rounded-lg bg-muted/50 p-3 text-xs space-y-1">
                                                         <p className="font-medium text-muted-foreground">Respostas enviadas:</p>
@@ -738,7 +1037,6 @@ export default function CelebrationsDashboardPage() {
                                                     </div>
                                                 )}
 
-                                                {/* Análise da IA + Produtos em Estoque */}
                                                 <div className="grid gap-3 md:grid-cols-2">
                                                     <div className="rounded-lg border p-3 space-y-1.5">
                                                         <div className="text-xs font-semibold flex items-center gap-1.5 text-emerald-600">
@@ -806,7 +1104,7 @@ export default function CelebrationsDashboardPage() {
                                                         Histórico:
                                                         {sub.dispatches.map((d) => (
                                                             <Badge key={d.id} variant="outline" className="text-[11px]">
-                                                                {d.occasionDate} ({d.status})
+                                                                {d.occasionDate} ({d.stepDaysBefore ?? 7}d • {d.status})
                                                             </Badge>
                                                         ))}
                                                     </div>
@@ -823,7 +1121,7 @@ export default function CelebrationsDashboardPage() {
                     <TabsContent value="stock" className="space-y-4">
                         <div className="flex items-center justify-between">
                             <p className="text-sm text-muted-foreground">
-                                A IA recomenda apenas produtos <strong>ativos</strong> com <strong>estoque disponível</strong> (ou sem limite). Cadastre foto e preço para enviar junto no WhatsApp.
+                                A IA recomenda apenas produtos <strong>ativos</strong> com <strong>estoque disponível</strong>. Cadastre foto, preço e link de compra/afiliado.
                             </p>
                             <Button size="sm" onClick={() => openProductModal()}>
                                 <Plus className="h-4 w-4 mr-1" />
@@ -859,18 +1157,23 @@ export default function CelebrationsDashboardPage() {
                                                             {!prod.isActive
                                                                 ? "Inativo"
                                                                 : prod.stockQty === null
-                                                                  ? "Em estoque (ilimitado)"
+                                                                  ? "Estoque livre"
                                                                   : prod.stockQty > 0
                                                                     ? `${prod.stockQty} un. em estoque`
-                                                                    : "Esgotado (0 un.)"}
+                                                                    : "Esgotado"}
                                                         </Badge>
+                                                        {prod.category && (
+                                                            <Badge variant="outline" className="text-[11px]">
+                                                                {prod.category}
+                                                            </Badge>
+                                                        )}
                                                     </div>
                                                 </div>
                                             </div>
                                             <div className="flex justify-end border-t pt-2">
                                                 <Button variant="outline" size="sm" onClick={() => openProductModal(prod)}>
                                                     <Edit className="h-3.5 w-3.5 mr-1" />
-                                                    Foto / Estoque
+                                                    Editar Produto
                                                 </Button>
                                             </div>
                                         </CardContent>
@@ -888,7 +1191,7 @@ export default function CelebrationsDashboardPage() {
                     <DialogHeader>
                         <DialogTitle>{editingForm ? "Editar Formulário" : "Novo Formulário de Data Especial"}</DialogTitle>
                         <DialogDescription>
-                            Defina quando a mensagem automática será enviada (ex.: 7 dias antes) e as perguntas para a IA cruzar com seu estoque.
+                            Configure a régua de disparos, cupom de desconto, filtros de categoria, CRM e perguntas para a IA.
                         </DialogDescription>
                     </DialogHeader>
 
@@ -911,7 +1214,7 @@ export default function CelebrationsDashboardPage() {
                                 />
                             </div>
                             <div className="space-y-1.5">
-                                <Label>Enviar quantos dias antes?</Label>
+                                <Label>1º Disparo (dias antes)</Label>
                                 <Input
                                     type="number"
                                     min={0}
@@ -931,7 +1234,7 @@ export default function CelebrationsDashboardPage() {
                                 />
                             </div>
                             <div className="space-y-1.5">
-                                <Label>Sessão WhatsApp para envio</Label>
+                                <Label>Sessão WhatsApp</Label>
                                 <Select
                                     value={formDraft.whatsappSessionId}
                                     onValueChange={(v) => setFormDraft({ ...formDraft, whatsappSessionId: v })}
@@ -940,7 +1243,7 @@ export default function CelebrationsDashboardPage() {
                                         <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        <SelectItem value="__auto__">Primeira sessão conectada (Automático)</SelectItem>
+                                        <SelectItem value="__auto__">Automático (primeira conectada)</SelectItem>
                                         {sessions.map((s) => (
                                             <SelectItem key={s.id} value={s.id}>
                                                 {s.name} ({s.status})
@@ -967,6 +1270,93 @@ export default function CelebrationsDashboardPage() {
                             </div>
                         </div>
 
+                        {/* Régua de Follow-up & Cupom */}
+                        <div className="rounded-lg border p-3 space-y-3">
+                            <div className="text-xs font-semibold">Régua de Follow-up, Cupom & Integração CRM</div>
+                            <div className="grid sm:grid-cols-2 gap-3 text-sm">
+                                <label className="flex items-center justify-between rounded border px-3 py-2">
+                                    <span className="text-xs">Lembrete automático 2 dias antes</span>
+                                    <Switch
+                                        checked={formDraft.followUp2Days}
+                                        onCheckedChange={(c) => setFormDraft({ ...formDraft, followUp2Days: c })}
+                                    />
+                                </label>
+                                <label className="flex items-center justify-between rounded border px-3 py-2">
+                                    <span className="text-xs">Felicitação no dia exato (0d)</span>
+                                    <Switch
+                                        checked={formDraft.followUpSameDay}
+                                        onCheckedChange={(c) => setFormDraft({ ...formDraft, followUpSameDay: c })}
+                                    />
+                                </label>
+                            </div>
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                <div className="space-y-1">
+                                    <Label className="text-xs">Desconto (%)</Label>
+                                    <Input
+                                        type="number"
+                                        min={0}
+                                        max={95}
+                                        placeholder="Ex: 10"
+                                        value={formDraft.discountPercent}
+                                        onChange={(e) => setFormDraft({ ...formDraft, discountPercent: e.target.value })}
+                                    />
+                                </div>
+                                <div className="space-y-1">
+                                    <Label className="text-xs">Prefixo Cupom</Label>
+                                    <Input
+                                        placeholder="NIVER"
+                                        value={formDraft.couponPrefix}
+                                        onChange={(e) => setFormDraft({ ...formDraft, couponPrefix: e.target.value })}
+                                    />
+                                </div>
+                                <div className="space-y-1">
+                                    <Label className="text-xs">Etiqueta WhatsApp</Label>
+                                    <Input
+                                        placeholder="Aniversariante"
+                                        value={formDraft.labelName}
+                                        onChange={(e) => setFormDraft({ ...formDraft, labelName: e.target.value })}
+                                    />
+                                </div>
+                                <div className="flex items-end pb-1">
+                                    <label className="flex items-center gap-2 text-xs cursor-pointer">
+                                        <Switch
+                                            checked={formDraft.autoCreateDeal}
+                                            onCheckedChange={(c) => setFormDraft({ ...formDraft, autoCreateDeal: c })}
+                                        />
+                                        Criar card CRM
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Filtro de Categorias */}
+                        {availableCategories.length > 0 && (
+                            <div className="rounded-lg border p-3 space-y-2">
+                                <Label className="text-xs font-semibold">
+                                    Filtrar categorias do estoque (deixe vazio para usar todo o catálogo)
+                                </Label>
+                                <div className="flex flex-wrap gap-1.5">
+                                    {availableCategories.map((cat) => {
+                                        const active = formDraft.productCategories.includes(cat);
+                                        return (
+                                            <button
+                                                key={cat}
+                                                type="button"
+                                                onClick={() => toggleCategoryFilter(cat)}
+                                                className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                                                    active
+                                                        ? "bg-emerald-600 text-white border-transparent"
+                                                        : "bg-background hover:bg-muted"
+                                                }`}
+                                            >
+                                                {cat}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        )}
+
                         <div className="space-y-2 rounded-lg border p-3">
                             <div className="flex items-center justify-between">
                                 <Label htmlFor="ai-toggle" className="font-semibold">
@@ -980,16 +1370,25 @@ export default function CelebrationsDashboardPage() {
                             </div>
                             <Textarea
                                 rows={2}
-                                placeholder="Instruções extras para a IA (tom de voz da loja, condição especial de aniversário...)"
+                                placeholder="Instruções extras para a IA..."
                                 value={formDraft.aiPromptHint}
                                 onChange={(e) => setFormDraft({ ...formDraft, aiPromptHint: e.target.value })}
                             />
+                            <label className="flex items-center justify-between pt-1">
+                                <span className="text-xs text-muted-foreground">
+                                    Incluir link de compra / afiliado do produto na legenda
+                                </span>
+                                <Switch
+                                    checked={formDraft.includeAffiliateLink}
+                                    onCheckedChange={(c) => setFormDraft({ ...formDraft, includeAffiliateLink: c })}
+                                />
+                            </label>
                         </div>
 
                         {/* Perguntas customizáveis */}
                         <div className="space-y-2 border-t pt-3">
                             <div className="flex items-center justify-between">
-                                <Label className="font-semibold">Perguntas de Preferência do Formulário</Label>
+                                <Label className="font-semibold">Perguntas de Preferência</Label>
                                 <Button type="button" variant="outline" size="sm" onClick={addQuestion}>
                                     <Plus className="h-3.5 w-3.5 mr-1" />
                                     Adicionar Pergunta
@@ -1035,7 +1434,7 @@ export default function CelebrationsDashboardPage() {
                                         </div>
                                         {(q.type === "select" || q.type === "multiselect") && (
                                             <Input
-                                                placeholder="Opções separadas por vírgula (ex: Perfume Doce, Cítrico, Amadeirado)"
+                                                placeholder="Opções separadas por vírgula"
                                                 value={(q.options || []).join(", ")}
                                                 onChange={(e) =>
                                                     updateQuestion(idx, {
@@ -1074,13 +1473,151 @@ export default function CelebrationsDashboardPage() {
                 </DialogContent>
             </Dialog>
 
-            {/* DIALOG: PRODUTO + FOTO + ESTOQUE */}
+            {/* DIALOG: QR CODE BALCÃO */}
+            <Dialog open={Boolean(qrForm)} onOpenChange={(open) => !open && setQrForm(null)}>
+                <DialogContent className="max-w-sm text-center">
+                    <DialogHeader>
+                        <DialogTitle>QR Code para Balcão / Embalagem</DialogTitle>
+                        <DialogDescription>
+                            Imprima e deixe visível para seus clientes escanearem e cadastrarem o aniversário em segundos.
+                        </DialogDescription>
+                    </DialogHeader>
+                    {qrForm && (
+                        <div className="flex flex-col items-center gap-4 py-2">
+                            <div ref={qrWrapRef} className="rounded-xl border bg-white p-4 shadow-sm">
+                                <QRCodeCanvas
+                                    value={`${publicBaseUrl}/f/${qrForm.slug}`}
+                                    size={220}
+                                    level="M"
+                                />
+                            </div>
+                            <p className="text-xs font-mono text-muted-foreground break-all">
+                                {publicBaseUrl}/f/{qrForm.slug}
+                            </p>
+                        </div>
+                    )}
+                    <DialogFooter className="sm:justify-center gap-2">
+                        <Button variant="outline" onClick={() => qrForm && copyPublicLink(qrForm.slug)}>
+                            <Copy className="h-4 w-4 mr-1" />
+                            Copiar Link
+                        </Button>
+                        <Button onClick={downloadQrPng}>
+                            <Download className="h-4 w-4 mr-1" />
+                            Baixar PNG
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* DIALOG: IMPORTAÇÃO CSV / PLANILHA */}
+            <Dialog
+                open={Boolean(importFormTarget)}
+                onOpenChange={(open) => !open && setImportFormTarget(null)}
+            >
+                <DialogContent className="max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle>Importar Base de Clientes ({importFormTarget?.title})</DialogTitle>
+                        <DialogDescription>
+                            Envie uma planilha (.csv, .xlsx) ou cole linhas no formato:{" "}
+                            <span className="font-mono text-xs">Nome; WhatsApp; DD/MM; Ocasião; Preferências</span>
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-3">
+                        <div>
+                            <Label className="text-xs">Enviar planilha (.xlsx, .xls, .csv)</Label>
+                            <Input
+                                type="file"
+                                accept=".csv,.xlsx,.xls"
+                                onChange={handleImportFile}
+                                className="mt-1"
+                            />
+                        </div>
+                        <div>
+                            <Label className="text-xs">Ou cole diretamente os dados aqui:</Label>
+                            <Textarea
+                                rows={5}
+                                className="mt-1 font-mono text-xs"
+                                placeholder={"Maria Silva; 11999998888; 15/06; Aniversário; Perfume doce\nJoão Pedro; 11988887777; 22/08; Aniversário; Amadeirado"}
+                                value={importText}
+                                onChange={(e) => {
+                                    setImportText(e.target.value);
+                                    setImportRows(parseTextLinesToImportRows(e.target.value));
+                                }}
+                            />
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                            {importRows.length} contato(s) válido(s) identificado(s) para importar.
+                        </p>
+                    </div>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setImportFormTarget(null)}>
+                            Cancelar
+                        </Button>
+                        <Button
+                            disabled={importingRows || importRows.length === 0}
+                            onClick={handleConfirmImport}
+                        >
+                            {importingRows && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                            Importar {importRows.length} Cliente(s)
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* DIALOG: DAR BAIXA NA VENDA + ESTOQUE */}
+            <Dialog open={Boolean(saleModalSub)} onOpenChange={(open) => !open && setSaleModalSub(null)}>
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Registrar Venda & Baixar Estoque</DialogTitle>
+                        <DialogDescription>
+                            Confirme qual item do estoque {saleModalSub?.customerName} comprou para reduzir 1 unidade e encerrar os follow-ups deste ciclo.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-3 py-2">
+                        <Label>Produto Vendido</Label>
+                        <Select value={saleProductId} onValueChange={setSaleProductId}>
+                            <SelectTrigger>
+                                <SelectValue placeholder="Selecione o produto..." />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {products.map((p) => (
+                                    <SelectItem key={p.id} value={p.id}>
+                                        {p.name} ({formatBRL(p.priceCents)} •{" "}
+                                        {p.stockQty === null ? "Livre" : `${p.stockQty} un.`})
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </div>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setSaleModalSub(null)}>
+                            Cancelar
+                        </Button>
+                        <Button
+                            disabled={!saleModalSub || busySubmissionId === saleModalSub.id}
+                            onClick={() =>
+                                saleModalSub &&
+                                handleSubmissionAction(saleModalSub.id, "mark_sale", {
+                                    productId: saleProductId || undefined,
+                                })
+                            }
+                        >
+                            {busySubmissionId === saleModalSub?.id && (
+                                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                            )}
+                            Confirmar Venda (-1 Estoque)
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* DIALOG: PRODUTO + FOTO + ESTOQUE + AFILIADO */}
             <Dialog open={prodModalOpen} onOpenChange={setProdModalOpen}>
                 <DialogContent>
                     <DialogHeader>
                         <DialogTitle>{editingProduct ? "Editar Produto & Estoque" : "Novo Produto com Foto"}</DialogTitle>
                         <DialogDescription>
-                            Produtos ativos com estoque disponível podem ser recomendados pela IA com foto e preço no WhatsApp.
+                            Produtos ativos com estoque disponível podem ser recomendados pela IA com foto, preço e link no WhatsApp.
                         </DialogDescription>
                     </DialogHeader>
                     <form onSubmit={handleSaveProduct} className="space-y-4">
@@ -1141,6 +1678,15 @@ export default function CelebrationsDashboardPage() {
                                     />
                                 </label>
                             </div>
+                        </div>
+
+                        <div className="space-y-1.5">
+                            <Label>Link de Compra / Afiliado (opcional)</Label>
+                            <Input
+                                placeholder="https://sua-loja-ou-link-afiliado..."
+                                value={prodDraft.affiliateUrl}
+                                onChange={(e) => setProdDraft({ ...prodDraft, affiliateUrl: e.target.value })}
+                            />
                         </div>
 
                         <div className="space-y-1.5">

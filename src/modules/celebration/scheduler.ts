@@ -3,6 +3,8 @@ import { logger } from "@/lib/logger";
 import { getAccessibleSessions } from "@/lib/api-auth";
 import { waManager } from "@/modules/whatsapp/manager";
 import {
+    applyDiscountCents,
+    generateCouponCode,
     getZonedDateParts,
     isTriggerDayBeforeEvent,
     normalizeBrazilianWhatsapp,
@@ -13,6 +15,7 @@ import {
     buildProductOfferCaption,
     type CelebrationQuestion,
 } from "./ai";
+import { syncCelebrationToCrm } from "./crm-sync";
 import { sendScheduledMessage } from "@/modules/whatsapp/scheduler";
 
 const globalForCel = globalThis as unknown as {
@@ -50,6 +53,7 @@ export async function dispatchCelebrationForSubmission(opts: {
     submissionId: string;
     targetYear?: number;
     occasionDate?: string;
+    stepDaysBefore?: number;
     isTest?: boolean;
     now?: Date;
 }): Promise<{ ok: boolean; dispatchId?: string; message: string; productCount?: number }> {
@@ -71,6 +75,7 @@ export async function dispatchCelebrationForSubmission(opts: {
     }
 
     const form = submission.form;
+    const stepDays = opts.stepDaysBefore ?? form.daysBefore;
     const phone = normalizeBrazilianWhatsapp(submission.whatsapp);
     if (!phone) {
         return { ok: false, message: "Telefone WhatsApp inválido neste cadastro." };
@@ -84,14 +89,14 @@ export async function dispatchCelebrationForSubmission(opts: {
         ).padStart(2, "0")}`;
     const dispatchKey = isTest
         ? `${submission.id}:test:${now.getTime()}`
-        : `${submission.id}:${targetYear}`;
+        : `${submission.id}:${targetYear}:d${stepDays}`;
 
     if (!isTest) {
         const existing = await prisma.celebrationDispatch.findUnique({
             where: { dispatchKey },
         });
         if (existing) {
-            return { ok: true, dispatchId: existing.id, message: "Já processado neste ciclo anual." };
+            return { ok: true, dispatchId: existing.id, message: "Já processado nesta etapa anual." };
         }
     }
 
@@ -106,6 +111,7 @@ export async function dispatchCelebrationForSubmission(opts: {
                 data: {
                     submissionId: submission.id,
                     dispatchKey,
+                    stepDaysBefore: stepDays,
                     targetYear,
                     occasionDate,
                     messageText: "",
@@ -122,6 +128,10 @@ export async function dispatchCelebrationForSubmission(opts: {
         };
     }
 
+    const couponCode =
+        submission.couponCode ||
+        generateCouponCode(submission.customerName, form.couponPrefix, form.discountPercent);
+
     const questions = Array.isArray(form.questions)
         ? (form.questions as unknown as CelebrationQuestion[])
         : [];
@@ -129,6 +139,9 @@ export async function dispatchCelebrationForSubmission(opts: {
         submission.answers && typeof submission.answers === "object"
             ? (submission.answers as Record<string, string | string[]>)
             : {};
+    const productCategories = Array.isArray(form.productCategories)
+        ? (form.productCategories as string[])
+        : null;
 
     const analysis = await analyzeSubmissionWithStock({
         ownerId: form.userId,
@@ -139,18 +152,22 @@ export async function dispatchCelebrationForSubmission(opts: {
         eventMonth: submission.eventMonth,
         eventYear: submission.eventYear,
         daysBefore: form.daysBefore,
+        stepDaysBefore: stepDays,
         maxProducts: form.maxProducts,
         aiEnabled: form.aiEnabled,
         aiPromptHint: form.aiPromptHint,
         messageTemplate: form.messageTemplate,
+        discountPercent: form.discountPercent,
+        couponCode,
+        productCategories,
         questions,
         answers,
     });
 
-    // Save fresh analysis on submission
     await prisma.celebrationSubmission.update({
         where: { id: submission.id },
         data: {
+            ...(couponCode ? { couponCode } : {}),
             aiSummary: analysis.aiSummary,
             recommendedProductIds: analysis.recommendedProductIds,
             aiMessagePreview: analysis.introMessage,
@@ -159,11 +176,9 @@ export async function dispatchCelebrationForSubmission(opts: {
     });
 
     const createdScheduleIds: string[] = [];
-    // Para testes manuais imediatos, colocamos sendAt no futuro (+60s) para evitar corrida com o cron de 30s,
-    // pois vamos disparar imediatamente em sequência logo abaixo.
     const baseSendAt = isTest ? new Date(now.getTime() + 60_000) : now;
 
-    // 1. Intro message (texto personalizado pela IA / template)
+    // 1. Intro message (texto personalizado pela IA / régua)
     const introSched = await prisma.scheduledMessage.create({
         data: {
             sessionId: session.id,
@@ -175,10 +190,19 @@ export async function dispatchCelebrationForSubmission(opts: {
     });
     createdScheduleIds.push(introSched.id);
 
-    // 2. Product cards (foto + preço + estoque + chave PIX)
-    for (let i = 0; i < analysis.recommendedProducts.length; i++) {
-        const prod = analysis.recommendedProducts[i];
-        const caption = buildProductOfferCaption(prod);
+    // 2. Product cards (foto + preço/desconto + cupom + link afiliado + PIX)
+    const prodListForStep =
+        stepDays < form.daysBefore && analysis.recommendedProducts.length > 1
+            ? analysis.recommendedProducts.slice(0, 1)
+            : analysis.recommendedProducts;
+
+    for (let i = 0; i < prodListForStep.length; i++) {
+        const prod = prodListForStep[i];
+        const caption = buildProductOfferCaption(prod, {
+            discountPercent: form.discountPercent,
+            couponCode,
+            includeAffiliateLink: form.includeAffiliateLink,
+        });
         const mediaPath = resolveProductMediaForWhatsapp(prod.imageUrl);
         const sendAt = new Date(baseSendAt.getTime() + (i + 1) * 2500);
 
@@ -199,7 +223,6 @@ export async function dispatchCelebrationForSubmission(opts: {
     let finalStatus = isTest ? "TEST" : "QUEUED";
     let errorMessage: string | null = null;
 
-    // For manual test trigger, execute immediately so the user sees instant status
     if (isTest) {
         let allSent = true;
         for (const schedId of createdScheduleIds) {
@@ -209,17 +232,14 @@ export async function dispatchCelebrationForSubmission(opts: {
                 errorMessage = res.error || "Falha ao enviar teste pelo WhatsApp.";
             }
         }
-        if (!allSent) {
-            finalStatus = "FAILED";
-        } else {
-            finalStatus = "SENT";
-        }
+        finalStatus = allSent ? "SENT" : "FAILED";
     }
 
     const dispatch = await prisma.celebrationDispatch.create({
         data: {
             submissionId: submission.id,
             dispatchKey,
+            stepDaysBefore: stepDays,
             targetYear,
             occasionDate,
             matchedProductIds: analysis.recommendedProductIds,
@@ -231,16 +251,39 @@ export async function dispatchCelebrationForSubmission(opts: {
         },
     });
 
+    // Sincronizar CRM (Funil Kanban + Etiqueta no Chat)
+    if (finalStatus !== "FAILED") {
+        const totalValueCents = analysis.recommendedProducts.reduce(
+            (sum, p) => sum + applyDiscountCents(p.priceCents, form.discountPercent),
+            0
+        );
+        await syncCelebrationToCrm({
+            ownerId: form.userId,
+            sessionId: session.id,
+            contactJid: phone.jid,
+            whatsappDigits: phone.digits,
+            customerName: submission.customerName,
+            occasionLabel: submission.occasionLabel,
+            occasionDate,
+            couponCode,
+            totalValueCents,
+            summaryText: analysis.aiSummary,
+            productNames: analysis.recommendedProducts.map((p) => p.name),
+            labelName: form.labelName,
+            autoCreateDeal: form.autoCreateDeal,
+        });
+    }
+
     return {
         ok: finalStatus !== "FAILED",
         dispatchId: dispatch.id,
-        productCount: analysis.recommendedProducts.length,
+        productCount: prodListForStep.length,
         message:
             finalStatus === "FAILED"
                 ? errorMessage || "Falha no disparo de teste."
                 : isTest
-                  ? `Mensagem personalizada + ${analysis.recommendedProducts.length} produto(s) enviados agora no WhatsApp!`
-                  : `Campanha enfileirada para envio automático com ${analysis.recommendedProducts.length} produto(s).`,
+                  ? `Mensagem personalizada + ${prodListForStep.length} produto(s) enviados agora no WhatsApp!`
+                  : `Campanha (${stepDays}d antes) enfileirada com ${prodListForStep.length} produto(s).`,
     };
 }
 
@@ -264,44 +307,66 @@ export async function processCelebrationTick(now: Date = new Date()): Promise<{ 
             continue;
         }
 
+        const extraDays = Array.isArray(form.followUpDays)
+            ? (form.followUpDays as unknown[])
+                  .map((d) => Number(d))
+                  .filter((d) => Number.isFinite(d) && d >= 0 && d < form.daysBefore)
+            : [];
+        const stepDaysList = Array.from(new Set([form.daysBefore, ...extraDays])).sort((a, b) => b - a);
+
         for (const sub of form.submissions) {
-            checked++;
-            const trig = isTriggerDayBeforeEvent(
-                sub.eventMonth,
-                sub.eventDay,
-                form.daysBefore,
-                now,
-                "America/Sao_Paulo"
-            );
+            // Se já houve conversão/venda registrada neste cadastro recentemente (mesmo ano), pula follow-ups automáticos
+            if (sub.convertedAt && sub.convertedAt.getFullYear() === brNow.year) {
+                continue;
+            }
 
-            if (!trig.shouldTrigger) continue;
-
-            const dispatchKey = `${sub.id}:${trig.targetYear}`;
-            const already = await prisma.celebrationDispatch.findUnique({
-                where: { dispatchKey },
-                select: { id: true },
-            });
-            if (already) continue;
-
-            const result = await dispatchCelebrationForSubmission({
-                submissionId: sub.id,
-                targetYear: trig.targetYear,
-                occasionDate: trig.occasionDate,
-                isTest: false,
-                now,
-            });
-
-            if (result.ok) {
-                dispatched++;
-                logger.success(
-                    "Celebration",
-                    `Disparo ${form.daysBefore} dias antes enfileirado para ${sub.customerName} (${trig.occasionDate})`
+            for (const stepDays of stepDaysList) {
+                checked++;
+                const trig = isTriggerDayBeforeEvent(
+                    sub.eventMonth,
+                    sub.eventDay,
+                    stepDays,
+                    now,
+                    "America/Sao_Paulo"
                 );
-            } else {
-                logger.warn(
-                    "Celebration",
-                    `Falha ao enfileirar ${sub.customerName}: ${result.message}`
-                );
+
+                if (!trig.shouldTrigger) continue;
+
+                const dispatchKey = `${sub.id}:${trig.targetYear}:d${stepDays}`;
+                const legacyKey = stepDays === form.daysBefore ? `${sub.id}:${trig.targetYear}` : null;
+
+                const already = await prisma.celebrationDispatch.findFirst({
+                    where: {
+                        OR: [
+                            { dispatchKey },
+                            ...(legacyKey ? [{ dispatchKey: legacyKey }] : []),
+                        ],
+                    },
+                    select: { id: true },
+                });
+                if (already) continue;
+
+                const result = await dispatchCelebrationForSubmission({
+                    submissionId: sub.id,
+                    targetYear: trig.targetYear,
+                    occasionDate: trig.occasionDate,
+                    stepDaysBefore: stepDays,
+                    isTest: false,
+                    now,
+                });
+
+                if (result.ok) {
+                    dispatched++;
+                    logger.success(
+                        "Celebration",
+                        `Disparo (${stepDays}d antes) enfileirado para ${sub.customerName} (${trig.occasionDate})`
+                    );
+                } else {
+                    logger.warn(
+                        "Celebration",
+                        `Falha ao enfileirar ${sub.customerName}: ${result.message}`
+                    );
+                }
             }
         }
     }
@@ -329,7 +394,6 @@ export function startCelebrationScheduler() {
         }
     };
 
-    // Verifica 25s após boot e depois a cada 5 minutos
     globalForCel.__celebrationBootTimer = setTimeout(() => {
         runTick();
     }, 25 * 1000);

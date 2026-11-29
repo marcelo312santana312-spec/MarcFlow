@@ -1,6 +1,6 @@
 import { GoogleGenAI } from "@google/genai";
 import { prisma } from "@/lib/prisma";
-import { formatBRL, formatBrDate, isProductInStock } from "./dates";
+import { applyDiscountCents, formatBRL, formatBrDate, isProductInStock } from "./dates";
 import { logger } from "@/lib/logger";
 
 export interface CelebrationQuestion {
@@ -19,6 +19,7 @@ export interface ProductCandidate {
     priceCents: number;
     pixKey: string | null;
     imageUrl: string | null;
+    affiliateUrl?: string | null;
     category: string | null;
     stockQty: number | null;
 }
@@ -32,10 +33,14 @@ export interface CelebrationAnalysisInput {
     eventMonth: number;
     eventYear?: number | null;
     daysBefore: number;
+    stepDaysBefore?: number;
     maxProducts?: number;
     aiEnabled?: boolean;
     aiPromptHint?: string | null;
     messageTemplate?: string | null;
+    discountPercent?: number | null;
+    couponCode?: string | null;
+    productCategories?: string[] | null;
     questions: CelebrationQuestion[];
     answers: Record<string, string | string[]>;
     // Optional pre-loaded products (e.g. unit tests)
@@ -53,17 +58,40 @@ export interface CelebrationAnalysisResult {
 
 function renderFallbackTemplate(
     template: string | null | undefined,
-    vars: { nome: string; ocasiao: string; data: string; dias: number; produtosResumo: string }
+    vars: {
+        nome: string;
+        ocasiao: string;
+        data: string;
+        dias: number;
+        cupom: string;
+        desconto: number;
+        produtosResumo: string;
+    }
 ): string {
-    const base =
-        template?.trim() ||
-        "Olá {{nome}}! 🎉 Falta apenas {{dias}} dias para o seu {{ocasiao}} ({{data}}) e separamos ofertas especiais do nosso estoque que combinam com você:";
+    let defaultText: string;
+    if (vars.dias <= 0) {
+        defaultText = vars.cupom
+            ? `🎂 Parabéns, {{nome}}! Hoje é o seu {{ocasiao}} ({{data}})! Desejamos um dia incrível — e seu cupom especial *{{cupom}}* (${vars.desconto}% OFF) ainda está ativo hoje para você garantir seu presente:`
+            : `🎂 Parabéns, {{nome}}! Hoje é o seu {{ocasiao}} ({{data}})! Desejamos um dia incrível e preparamos essas sugestões especiais do nosso estoque:`;
+    } else if (vars.dias <= 3) {
+        defaultText = vars.cupom
+            ? `⏰ Oi {{nome}}, faltam só {{dias}} dias para o seu {{ocasiao}} ({{data}})! Passando para lembrar do seu cupom *{{cupom}}* (${vars.desconto}% OFF) nos itens abaixo:`
+            : `⏰ Oi {{nome}}, faltam apenas {{dias}} dias para o seu {{ocasiao}} ({{data}})! Ainda dá tempo de escolher o item ideal do nosso estoque:`;
+    } else {
+        defaultText = vars.cupom
+            ? `Olá {{nome}}! 🎉 Faltam {{dias}} dias para o seu {{ocasiao}} ({{data}}) e liberamos o cupom *{{cupom}}* (${vars.desconto}% OFF) nos itens do estoque selecionados para você:`
+            : `Olá {{nome}}! 🎉 Faltam {{dias}} dias para o seu {{ocasiao}} ({{data}}) e separamos ofertas especiais do nosso estoque que combinam com você:`;
+    }
+
+    const base = template?.trim() && vars.dias > 3 ? template.trim() : defaultText;
 
     return base
         .replace(/\{\{\s*nome\s*\}\}/gi, vars.nome)
         .replace(/\{\{\s*ocasiao\s*\}\}/gi, vars.ocasiao)
         .replace(/\{\{\s*data\s*\}\}/gi, vars.data)
         .replace(/\{\{\s*dias\s*\}\}/gi, String(vars.dias))
+        .replace(/\{\{\s*cupom\s*\}\}/gi, vars.cupom)
+        .replace(/\{\{\s*desconto\s*\}\}/gi, String(vars.desconto))
         .replace(/\{\{\s*produtos\s*\}\}/gi, vars.produtosResumo);
 }
 
@@ -87,6 +115,20 @@ function extractBudgetCentsHint(answersText: string): number | null {
     return Math.max(...nums);
 }
 
+export function filterByCategories(
+    products: ProductCandidate[],
+    categories?: string[] | null
+): ProductCandidate[] {
+    const cleanCats = (categories || [])
+        .map((c) => c.trim().toLowerCase())
+        .filter(Boolean);
+    if (cleanCats.length === 0) return products;
+    const filtered = products.filter(
+        (p) => p.category && cleanCats.includes(p.category.trim().toLowerCase())
+    );
+    return filtered.length > 0 ? filtered : products;
+}
+
 /**
  * Fallback determinístico (sem chave Gemini ou em erro de API):
  * faz pontuação por categoria/palavras-chave das respostas + faixa de preço + disponibilidade em estoque (com foto).
@@ -96,6 +138,7 @@ export function fallbackAnalyzeSubmission(
     inStockProducts: ProductCandidate[]
 ): CelebrationAnalysisResult {
     const maxProducts = Math.max(1, Math.min(3, input.maxProducts || 2));
+    const effectiveDays = input.stepDaysBefore ?? input.daysBefore;
     const answersEntries = Object.entries(input.answers || {}).map(([k, v]) => {
         const q = input.questions.find((item) => item.id === k);
         const val = Array.isArray(v) ? v.join(", ") : String(v || "");
@@ -135,14 +178,16 @@ export function fallbackAnalyzeSubmission(
     const firstName = input.customerName.trim().split(/\s+/)[0] || input.customerName;
 
     const produtosResumo = chosen
-        .map((p) => `• ${p.name} — ${formatBRL(p.priceCents)}`)
+        .map((p) => `• ${p.name} — ${formatBRL(applyDiscountCents(p.priceCents, input.discountPercent))}`)
         .join("\n");
 
     const introMessage = renderFallbackTemplate(input.messageTemplate, {
         nome: firstName,
         ocasiao: input.occasionLabel,
         data: dataStr,
-        dias: input.daysBefore,
+        dias: effectiveDays,
+        cupom: input.couponCode || "",
+        desconto: Number(input.discountPercent || 0),
         produtosResumo,
     });
 
@@ -213,6 +258,7 @@ export async function loadInStockProducts(ownerId: string): Promise<ProductCandi
             priceCents: true,
             pixKey: true,
             imageUrl: true,
+            affiliateUrl: true,
             category: true,
             stockQty: true,
         },
@@ -223,11 +269,13 @@ export async function loadInStockProducts(ownerId: string): Promise<ProductCandi
 export async function analyzeSubmissionWithStock(
     input: CelebrationAnalysisInput
 ): Promise<CelebrationAnalysisResult> {
-    const inStockProducts = input.productsOverride
+    const rawInStock = input.productsOverride
         ? input.productsOverride.filter((p) => isProductInStock(p.stockQty))
         : await loadInStockProducts(input.ownerId);
 
+    const inStockProducts = filterByCategories(rawInStock, input.productCategories);
     const maxProducts = Math.max(1, Math.min(3, input.maxProducts || 2));
+    const effectiveDays = input.stepDaysBefore ?? input.daysBefore;
 
     if (inStockProducts.length === 0 || input.aiEnabled === false) {
         return fallbackAnalyzeSubmission(input, inStockProducts);
@@ -248,7 +296,6 @@ export async function analyzeSubmissionWithStock(
         return `- ${q.label}: ${answer}`;
     });
 
-    // Include any extra keys that weren't in questions definition
     for (const [k, v] of Object.entries(input.answers || {})) {
         if (!input.questions.some((q) => q.id === k)) {
             const answer = Array.isArray(v) ? v.join(", ") : String(v || "");
@@ -260,8 +307,7 @@ export async function analyzeSubmissionWithStock(
         id: p.id,
         nome: p.name,
         categoria: p.category || "Geral",
-        preco: formatBRL(p.priceCents),
-        estoque: p.stockQty === null ? "Disponível (ilimitado)" : `${p.stockQty} un.`,
+        preco: formatBRL(applyDiscountCents(p.priceCents, input.discountPercent)),
         temFoto: Boolean(p.imageUrl),
         descricao: p.description || "",
     }));
@@ -269,27 +315,39 @@ export async function analyzeSubmissionWithStock(
     const dataBr = formatBrDate(input.eventDay, input.eventMonth, input.eventYear);
     const firstName = input.customerName.trim().split(/\s+/)[0] || input.customerName;
 
+    const timingNote =
+        effectiveDays <= 0
+            ? "HOJE é o dia exato da comemoração (parabéns caloroso + convite para aproveitar hoje)."
+            : effectiveDays <= 3
+              ? `Faltam apenas ${effectiveDays} dias (tom de lembrete amigável de última chance).`
+              : `Faltam ${effectiveDays} dias para a data comemorativa.`;
+
+    const couponNote = input.couponCode
+        ? `- Cupom exclusivo do cliente: ${input.couponCode}${input.discountPercent ? ` (${input.discountPercent}% OFF)` : ""}`
+        : "";
+
     const prompt = `Você é um especialista em vendas consultivas e relacionamento por WhatsApp no Brasil.
-Um cliente preencheu um formulário de data comemorativa. Sua tarefa é analisar as respostas do cliente, cruzar com os produtos EM ESTOQUE listados abaixo, escolher até ${maxProducts} produtos ideais para ele(a) e escrever uma mensagem personalizada e calorosa em Português do Brasil para ser enviada ${input.daysBefore} dias antes da data comemorada (em seguida enviaremos as fotos e preços dos produtos escolhidos).
+Um cliente preencheu um formulário de data comemorativa. Sua tarefa é analisar as respostas do cliente, cruzar com os produtos EM ESTOQUE listados abaixo, escolher até ${maxProducts} produtos ideais para ele(a) e escrever uma mensagem personalizada e calorosa em Português do Brasil para ser enviada agora (em seguida enviaremos as fotos e preços dos produtos escolhidos).
 
 DADOS DO CLIENTE:
 - Nome: ${input.customerName} (primeiro nome: ${firstName})
 - Ocasião: ${input.occasionLabel}
 - Data comemorada: ${dataBr}
-- Dias de antecedência do envio: ${input.daysBefore} dias
+- Momento da régua: ${timingNote}
+${couponNote}
 
 RESPOSTAS DO FORMULÁRIO:
 ${qaFormatted.length > 0 ? qaFormatted.join("\n") : "- Nenhuma resposta extra fornecida"}
 
 ${input.aiPromptHint ? `INSTRUÇÕES DA LOJA:\n${input.aiPromptHint}\n` : ""}
-ESTOQUE DISPONÍVEL (escolha SOMENTE IDs desta lista):
+ESTOQUE DISPONÍVEL (escolha SOMENTE IDs desta lista; NÃO cite quantidades numéricas de estoque na mensagem):
 ${JSON.stringify(catalogSnapshot, null, 2)}
 
 Retorne EXCLUSIVAMENTE um JSON válido com este formato:
 {
   "selectedProductIds": ["id1"],
   "analysisSummary": "Explicação curta (1 a 2 frases em PT-BR) de por que esses itens do estoque combinam com as respostas do cliente.",
-  "introMessage": "Mensagem pronta para enviar no WhatsApp para ${firstName}, citando a ocasião (${input.occasionLabel}), que faltam ${input.daysBefore} dias, e apresentando que abaixo estão as fotos e preços selecionados especialmente para ela/ele. Sem markdown pesado, use no máximo 2 emojis, máximo 450 caracteres."
+  "introMessage": "Mensagem pronta para enviar no WhatsApp para ${firstName}, respeitando o momento da régua (${effectiveDays <= 0 ? "parabéns hoje" : `faltam ${effectiveDays} dias`}), citando o cupom se houver e apresentando que abaixo estão as fotos e preços selecionados especialmente para ela/ele. Nunca mencione quantidade numérica de estoque. Máximo 2 emojis e 450 caracteres."
 }`;
 
     try {
@@ -339,13 +397,35 @@ Retorne EXCLUSIVAMENTE um JSON válido com este formato:
     }
 }
 
-export function buildProductOfferCaption(product: ProductCandidate): string {
-    const lines = [
-        `✨ *${product.name}*`,
-        `💰 *Valor:* ${formatBRL(product.priceCents)}`,
-    ];
+export function buildProductOfferCaption(
+    product: ProductCandidate,
+    opts?: {
+        discountPercent?: number | null;
+        couponCode?: string | null;
+        includeAffiliateLink?: boolean;
+    }
+): string {
+    const pct = Number(opts?.discountPercent || 0);
+    const discounted = applyDiscountCents(product.priceCents, pct);
+
+    const lines = [`✨ *${product.name}*`];
+
+    if (pct > 0 && discounted < product.priceCents) {
+        lines.push(
+            `💰 *De:* ~${formatBRL(product.priceCents)}~ por *${formatBRL(discounted)}* (${pct}% OFF)`
+        );
+    } else {
+        lines.push(`💰 *Valor:* ${formatBRL(product.priceCents)}`);
+    }
+
+    if (opts?.couponCode?.trim()) {
+        lines.push(`🎟️ *Cupom exclusivo:* \`${opts.couponCode.trim()}\``);
+    }
     if (product.description?.trim()) {
         lines.push("", product.description.trim());
+    }
+    if (opts?.includeAffiliateLink !== false && product.affiliateUrl?.trim()) {
+        lines.push("", `🔗 *Garantir agora:* ${product.affiliateUrl.trim()}`);
     }
     if (product.pixKey?.trim()) {
         lines.push("", `🔑 *Chave PIX:* \`${product.pixKey.trim()}\``);
