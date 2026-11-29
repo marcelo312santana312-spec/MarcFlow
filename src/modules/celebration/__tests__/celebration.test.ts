@@ -133,6 +133,7 @@ test("cruza respostas do formulário com produtos em estoque e gera mensagem com
     const caption = buildProductOfferCaption(result.recommendedProducts[0]);
     assert.match(caption, /Perfume Vanilla Velvet 100ml/);
     assert.ok(caption.includes(formatBRL(18990)));
-    assert.match(caption, /8 un\./);
+    assert.ok(!caption.includes("8 un."));
+    assert.ok(!caption.includes("Estoque"));
     assert.match(caption, /pix@loja\.com/);
 });

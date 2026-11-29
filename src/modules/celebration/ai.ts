@@ -344,9 +344,6 @@ export function buildProductOfferCaption(product: ProductCandidate): string {
         `✨ *${product.name}*`,
         `💰 *Valor:* ${formatBRL(product.priceCents)}`,
     ];
-    if (product.stockQty !== null && product.stockQty !== undefined) {
-        lines.push(`📦 *Estoque:* ${product.stockQty} un. disponível(is)`);
-    }
     if (product.description?.trim()) {
         lines.push("", product.description.trim());
     }
