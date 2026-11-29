@@ -11,6 +11,7 @@ const updateProductSchema = z.object({
     pixKey: z.string().nullable().optional(),
     imageUrl: z.string().nullable().optional(),
     category: z.string().nullable().optional(),
+    stockQty: z.number().int().min(0).nullable().optional(),
     isActive: z.boolean().optional(),
 });
 
@@ -76,6 +77,9 @@ export async function PATCH(
                 }),
                 ...(input.category !== undefined && {
                     category: input.category?.trim() || null,
+                }),
+                ...(input.stockQty !== undefined && {
+                    stockQty: input.stockQty,
                 }),
                 ...(input.isActive !== undefined && {
                     isActive: input.isActive,

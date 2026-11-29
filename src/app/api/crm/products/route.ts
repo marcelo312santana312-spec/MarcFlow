@@ -11,6 +11,7 @@ const createProductSchema = z.object({
     pixKey: z.string().nullable().optional(),
     imageUrl: z.string().nullable().optional(),
     category: z.string().nullable().optional(),
+    stockQty: z.number().int().min(0).nullable().optional(),
     isActive: z.boolean().optional().default(true),
 });
 
@@ -27,17 +28,30 @@ export async function GET(req: NextRequest) {
         const ownerId = await getTeamOwnerId(user.id);
         const { searchParams } = new URL(req.url);
         const activeOnly = searchParams.get("activeOnly") === "true";
+        const inStockOnly = searchParams.get("inStockOnly") === "true";
         const search = searchParams.get("search")?.trim();
 
-        const where: Record<string, unknown> = { userId: ownerId };
-        if (activeOnly) where.isActive = true;
-        if (search) {
-            where.OR = [
-                { name: { contains: search } },
-                { category: { contains: search } },
-                { description: { contains: search } },
-            ];
+        const andConditions: Record<string, unknown>[] = [];
+        if (inStockOnly) {
+            andConditions.push({
+                OR: [{ stockQty: null }, { stockQty: { gt: 0 } }],
+            });
         }
+        if (search) {
+            andConditions.push({
+                OR: [
+                    { name: { contains: search } },
+                    { category: { contains: search } },
+                    { description: { contains: search } },
+                ],
+            });
+        }
+
+        const where: Record<string, unknown> = {
+            userId: ownerId,
+            ...(activeOnly ? { isActive: true } : {}),
+            ...(andConditions.length > 0 ? { AND: andConditions } : {}),
+        };
 
         const products = await prisma.product.findMany({
             where,
@@ -89,6 +103,7 @@ export async function POST(req: NextRequest) {
                 pixKey: input.pixKey?.trim() || null,
                 imageUrl: input.imageUrl?.trim() || null,
                 category: input.category?.trim() || null,
+                stockQty: input.stockQty ?? null,
                 isActive: input.isActive,
             },
         });

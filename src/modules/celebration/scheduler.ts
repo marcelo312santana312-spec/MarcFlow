@@ -1,0 +1,322 @@
+import { prisma } from "@/lib/prisma";
+import { logger } from "@/lib/logger";
+import {
+    getZonedDateParts,
+    isTriggerDayBeforeEvent,
+    normalizeBrazilianWhatsapp,
+    resolveProductMediaForWhatsapp,
+} from "./dates";
+import {
+    analyzeSubmissionWithStock,
+    buildProductOfferCaption,
+    type CelebrationQuestion,
+} from "./ai";
+import { sendScheduledMessage } from "@/modules/whatsapp/scheduler";
+
+const globalForCel = globalThis as unknown as {
+    __celebrationInterval?: NodeJS.Timeout;
+    __celebrationBootTimer?: NodeJS.Timeout;
+    __celebrationRunning?: boolean;
+};
+
+async function resolveWhatsappSessionForForm(ownerId: string, preferredSessionId?: string | null) {
+    if (preferredSessionId) {
+        const preferred = await prisma.session.findFirst({
+            where: {
+                userId: ownerId,
+                OR: [{ id: preferredSessionId }, { sessionId: preferredSessionId }],
+            },
+        });
+        if (preferred) return preferred;
+    }
+
+    const connected = await prisma.session.findFirst({
+        where: { userId: ownerId, status: "CONNECTED" },
+        orderBy: { createdAt: "asc" },
+    });
+    if (connected) return connected;
+
+    return prisma.session.findFirst({
+        where: { userId: ownerId },
+        orderBy: { createdAt: "asc" },
+    });
+}
+
+export async function dispatchCelebrationForSubmission(opts: {
+    submissionId: string;
+    targetYear?: number;
+    occasionDate?: string;
+    isTest?: boolean;
+    now?: Date;
+}): Promise<{ ok: boolean; dispatchId?: string; message: string; productCount?: number }> {
+    const now = opts.now || new Date();
+    const isTest = Boolean(opts.isTest);
+
+    const submission = await prisma.celebrationSubmission.findUnique({
+        where: { id: opts.submissionId },
+        include: { form: true },
+    });
+    if (!submission) {
+        return { ok: false, message: "Cadastro não encontrado." };
+    }
+
+    const form = submission.form;
+    const phone = normalizeBrazilianWhatsapp(submission.whatsapp);
+    if (!phone) {
+        return { ok: false, message: "Telefone WhatsApp inválido neste cadastro." };
+    }
+
+    const targetYear = opts.targetYear ?? getZonedDateParts(now).year;
+    const occasionDate =
+        opts.occasionDate ??
+        `${targetYear}-${String(submission.eventMonth).padStart(2, "0")}-${String(
+            submission.eventDay
+        ).padStart(2, "0")}`;
+    const dispatchKey = isTest
+        ? `${submission.id}:test:${now.getTime()}`
+        : `${submission.id}:${targetYear}`;
+
+    if (!isTest) {
+        const existing = await prisma.celebrationDispatch.findUnique({
+            where: { dispatchKey },
+        });
+        if (existing) {
+            return { ok: true, dispatchId: existing.id, message: "Já processado neste ciclo anual." };
+        }
+    }
+
+    const session = await resolveWhatsappSessionForForm(form.userId, form.whatsappSessionId);
+    if (!session) {
+        const failed = await prisma.celebrationDispatch
+            .create({
+                data: {
+                    submissionId: submission.id,
+                    dispatchKey,
+                    targetYear,
+                    occasionDate,
+                    messageText: "",
+                    status: "FAILED",
+                    errorMessage: "Nenhuma sessão de WhatsApp cadastrada para enviar a campanha.",
+                    scheduledAt: now,
+                },
+            })
+            .catch(() => null);
+        return {
+            ok: false,
+            dispatchId: failed?.id,
+            message: "Nenhuma sessão do WhatsApp configurada para esta conta.",
+        };
+    }
+
+    const questions = Array.isArray(form.questions)
+        ? (form.questions as unknown as CelebrationQuestion[])
+        : [];
+    const answers =
+        submission.answers && typeof submission.answers === "object"
+            ? (submission.answers as Record<string, string | string[]>)
+            : {};
+
+    const analysis = await analyzeSubmissionWithStock({
+        ownerId: form.userId,
+        whatsappSessionId: session.id,
+        customerName: submission.customerName,
+        occasionLabel: submission.occasionLabel,
+        eventDay: submission.eventDay,
+        eventMonth: submission.eventMonth,
+        eventYear: submission.eventYear,
+        daysBefore: form.daysBefore,
+        maxProducts: form.maxProducts,
+        aiEnabled: form.aiEnabled,
+        aiPromptHint: form.aiPromptHint,
+        messageTemplate: form.messageTemplate,
+        questions,
+        answers,
+    });
+
+    // Save fresh analysis on submission
+    await prisma.celebrationSubmission.update({
+        where: { id: submission.id },
+        data: {
+            aiSummary: analysis.aiSummary,
+            recommendedProductIds: analysis.recommendedProductIds,
+            aiMessagePreview: analysis.introMessage,
+            aiAnalyzedAt: now,
+        },
+    });
+
+    const createdScheduleIds: string[] = [];
+
+    // 1. Intro message (texto personalizado pela IA / template)
+    const introSched = await prisma.scheduledMessage.create({
+        data: {
+            sessionId: session.id,
+            jid: phone.jid,
+            content: analysis.introMessage,
+            sendAt: now,
+            status: "PENDING",
+        },
+    });
+    createdScheduleIds.push(introSched.id);
+
+    // 2. Product cards (foto + preço + estoque + chave PIX)
+    for (let i = 0; i < analysis.recommendedProducts.length; i++) {
+        const prod = analysis.recommendedProducts[i];
+        const caption = buildProductOfferCaption(prod);
+        const mediaPath = resolveProductMediaForWhatsapp(prod.imageUrl);
+        const sendAt = new Date(now.getTime() + (i + 1) * 2500);
+
+        const prodSched = await prisma.scheduledMessage.create({
+            data: {
+                sessionId: session.id,
+                jid: phone.jid,
+                content: caption,
+                mediaUrl: mediaPath,
+                mediaType: mediaPath ? "image" : null,
+                sendAt,
+                status: "PENDING",
+            },
+        });
+        createdScheduleIds.push(prodSched.id);
+    }
+
+    let finalStatus = isTest ? "TEST" : "QUEUED";
+    let errorMessage: string | null = null;
+
+    // For manual test trigger, execute immediately so the user sees instant status
+    if (isTest) {
+        let allSent = true;
+        for (const schedId of createdScheduleIds) {
+            const res = await sendScheduledMessage(schedId);
+            if (!res.success) {
+                allSent = false;
+                errorMessage = res.error || "Falha ao enviar teste pelo WhatsApp.";
+            }
+        }
+        if (!allSent) {
+            finalStatus = "FAILED";
+        } else {
+            finalStatus = "SENT";
+        }
+    }
+
+    const dispatch = await prisma.celebrationDispatch.create({
+        data: {
+            submissionId: submission.id,
+            dispatchKey,
+            targetYear,
+            occasionDate,
+            matchedProductIds: analysis.recommendedProductIds,
+            aiAnalysis: analysis.aiSummary,
+            messageText: analysis.introMessage,
+            status: finalStatus,
+            errorMessage,
+            scheduledAt: now,
+        },
+    });
+
+    return {
+        ok: finalStatus !== "FAILED",
+        dispatchId: dispatch.id,
+        productCount: analysis.recommendedProducts.length,
+        message:
+            finalStatus === "FAILED"
+                ? errorMessage || "Falha no disparo de teste."
+                : isTest
+                  ? `Mensagem personalizada + ${analysis.recommendedProducts.length} produto(s) enviados agora no WhatsApp!`
+                  : `Campanha enfileirada para envio automático com ${analysis.recommendedProducts.length} produto(s).`,
+    };
+}
+
+export async function processCelebrationTick(now: Date = new Date()): Promise<{ checked: number; dispatched: number }> {
+    const brNow = getZonedDateParts(now, "America/Sao_Paulo");
+
+    const activeForms = await prisma.celebrationForm.findMany({
+        where: { isActive: true },
+        include: {
+            submissions: {
+                where: { isActive: true },
+            },
+        },
+    });
+
+    let checked = 0;
+    let dispatched = 0;
+
+    for (const form of activeForms) {
+        if (brNow.hour < form.sendHourBr) {
+            continue;
+        }
+
+        for (const sub of form.submissions) {
+            checked++;
+            const trig = isTriggerDayBeforeEvent(
+                sub.eventMonth,
+                sub.eventDay,
+                form.daysBefore,
+                now,
+                "America/Sao_Paulo"
+            );
+
+            if (!trig.shouldTrigger) continue;
+
+            const dispatchKey = `${sub.id}:${trig.targetYear}`;
+            const already = await prisma.celebrationDispatch.findUnique({
+                where: { dispatchKey },
+                select: { id: true },
+            });
+            if (already) continue;
+
+            const result = await dispatchCelebrationForSubmission({
+                submissionId: sub.id,
+                targetYear: trig.targetYear,
+                occasionDate: trig.occasionDate,
+                isTest: false,
+                now,
+            });
+
+            if (result.ok) {
+                dispatched++;
+                logger.success(
+                    "Celebration",
+                    `Disparo ${form.daysBefore} dias antes enfileirado para ${sub.customerName} (${trig.occasionDate})`
+                );
+            } else {
+                logger.warn(
+                    "Celebration",
+                    `Falha ao enfileirar ${sub.customerName}: ${result.message}`
+                );
+            }
+        }
+    }
+
+    return { checked, dispatched };
+}
+
+export function startCelebrationScheduler() {
+    if (globalForCel.__celebrationInterval) {
+        clearInterval(globalForCel.__celebrationInterval);
+    }
+    if (globalForCel.__celebrationBootTimer) {
+        clearTimeout(globalForCel.__celebrationBootTimer);
+    }
+
+    const runTick = async () => {
+        if (globalForCel.__celebrationRunning) return;
+        globalForCel.__celebrationRunning = true;
+        try {
+            await processCelebrationTick(new Date());
+        } catch (err) {
+            logger.error("Celebration", "Erro no agendador de aniversários/datas comemorativas:", err);
+        } finally {
+            globalForCel.__celebrationRunning = false;
+        }
+    };
+
+    // Verifica 25s após boot e depois a cada 5 minutos
+    globalForCel.__celebrationBootTimer = setTimeout(() => {
+        runTick();
+    }, 25 * 1000);
+
+    globalForCel.__celebrationInterval = setInterval(runTick, 5 * 60 * 1000);
+    logger.info("Celebration", "Agendador de Aniversários & Forms IA iniciado (verificação a cada 5 min).");
+}

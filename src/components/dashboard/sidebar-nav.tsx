@@ -36,7 +36,8 @@ import {
     CreditCard,
     Instagram,
     Crown,
-    Rocket
+    Rocket,
+    Cake
 } from "lucide-react";
 import { useSidebar } from "./sidebar-context";
 import {
@@ -77,6 +78,7 @@ export const navGroups: NavGroup[] = [
             { href: "/dashboard/sessions", label: "Conexões WhatsApp", icon: QrCode, allowedRoles: ["OWNER", "SUPERADMIN"] },
             { href: "/dashboard/instagram", label: "Instagram (Posts & Stories)", icon: Instagram, allowedRoles: ["OWNER", "SUPERADMIN"] },
             { href: "/dashboard/autopilot", label: "Máquina de Vendas (Auto-Post)", icon: Rocket, allowedRoles: ["OWNER", "SUPERADMIN"] },
+            { href: "/dashboard/celebrations", label: "Aniversários & Forms IA", icon: Cake, allowedRoles: ["OWNER", "SUPERADMIN"] },
             { href: "/dashboard/broadcast", label: "Disparos em Massa", icon: Megaphone, allowedRoles: ["OWNER", "SUPERADMIN"] },
             { href: "/dashboard/labels", label: "Etiquetas", icon: Tag, allowedRoles: ["OWNER", "SUPERADMIN"] },
             { href: "/dashboard/groups", label: "Grupos", icon: Users, allowedRoles: ["OWNER", "SUPERADMIN"] },

@@ -131,6 +131,7 @@ interface Product {
     pixKey: string | null;
     imageUrl: string | null;
     category: string | null;
+    stockQty: number | null;
     isActive: boolean;
 }
 
@@ -227,11 +228,14 @@ export default function CrmPage() {
         name: "",
         category: "",
         priceReais: "",
+        stockQty: "",
+        imageUrl: "",
         pixKey: "",
         description: "",
         isActive: true,
     });
     const [savingProduct, setSavingProduct] = useState(false);
+    const [uploadingProdPhoto, setUploadingProdPhoto] = useState(false);
 
     const loadAll = useCallback(async () => {
         setLoading(true);
@@ -533,6 +537,8 @@ export default function CrmPage() {
                 name: prod.name,
                 category: prod.category || "",
                 priceReais: (prod.priceCents / 100).toFixed(2).replace(".", ","),
+                stockQty: prod.stockQty !== null && prod.stockQty !== undefined ? String(prod.stockQty) : "",
+                imageUrl: prod.imageUrl || "",
                 pixKey: prod.pixKey || "",
                 description: prod.description || "",
                 isActive: prod.isActive,
@@ -543,12 +549,33 @@ export default function CrmPage() {
                 name: "",
                 category: "",
                 priceReais: "",
+                stockQty: "",
+                imageUrl: "",
                 pixKey: "",
                 description: "",
                 isActive: true,
             });
         }
         setProductModalOpen(true);
+    };
+
+    const handleUploadProductPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        setUploadingProdPhoto(true);
+        try {
+            const fd = new FormData();
+            fd.append("file", file);
+            const res = await fetch("/api/crm/products/upload", { method: "POST", body: fd });
+            const json = await res.json();
+            if (!res.ok || !json.status) throw new Error(json.message);
+            setProductForm((prev) => ({ ...prev, imageUrl: json.data.imageUrl }));
+            toast.success("Foto do produto enviada!");
+        } catch (err: any) {
+            toast.error(err.message || "Erro no upload da foto");
+        } finally {
+            setUploadingProdPhoto(false);
+        }
     };
 
     const handleSaveProduct = async (e: React.FormEvent) => {
@@ -559,10 +586,14 @@ export default function CrmPage() {
         }
         setSavingProduct(true);
         try {
+            const trimmedStock = productForm.stockQty.trim();
+            const stockQty = trimmedStock === "" ? null : Math.max(0, parseInt(trimmedStock, 10) || 0);
             const payload = {
                 name: productForm.name.trim(),
                 category: productForm.category.trim() || null,
                 priceCents: parseBRLInputToCents(productForm.priceReais),
+                stockQty,
+                imageUrl: productForm.imageUrl.trim() || null,
                 pixKey: productForm.pixKey.trim() || null,
                 description: productForm.description.trim() || null,
                 isActive: productForm.isActive,
@@ -1064,8 +1095,24 @@ export default function CrmPage() {
                                         </div>
                                     </CardHeader>
                                     <CardContent className="space-y-3">
-                                        <div className="text-2xl font-bold text-emerald-600">
-                                            {formatBRL(product.priceCents)}
+                                        {product.imageUrl && (
+                                            <img
+                                                src={product.imageUrl}
+                                                alt={product.name}
+                                                className="h-36 w-full rounded-md object-cover border"
+                                            />
+                                        )}
+                                        <div className="flex items-center justify-between gap-2">
+                                            <div className="text-2xl font-bold text-emerald-600">
+                                                {formatBRL(product.priceCents)}
+                                            </div>
+                                            <Badge variant={product.stockQty === 0 ? "destructive" : "outline"} className="text-xs">
+                                                {product.stockQty === null || product.stockQty === undefined
+                                                    ? "Estoque livre"
+                                                    : product.stockQty > 0
+                                                      ? `${product.stockQty} em estoque`
+                                                      : "Esgotado"}
+                                            </Badge>
                                         </div>
                                         {product.description && (
                                             <p className="text-xs text-muted-foreground line-clamp-2">
@@ -1374,7 +1421,7 @@ export default function CrmPage() {
                                 onChange={(e) => setProductForm({ ...productForm, name: e.target.value })}
                             />
                         </div>
-                        <div className="grid grid-cols-2 gap-3">
+                        <div className="grid grid-cols-3 gap-3">
                             <div className="space-y-1.5">
                                 <Label>Preço (R$) *</Label>
                                 <Input
@@ -1385,12 +1432,41 @@ export default function CrmPage() {
                                 />
                             </div>
                             <div className="space-y-1.5">
+                                <Label>Estoque (un.)</Label>
+                                <Input
+                                    type="number"
+                                    min={0}
+                                    placeholder="Livre"
+                                    value={productForm.stockQty}
+                                    onChange={(e) => setProductForm({ ...productForm, stockQty: e.target.value })}
+                                />
+                            </div>
+                            <div className="space-y-1.5">
                                 <Label>Categoria</Label>
                                 <Input
-                                    placeholder="Ex: Serviços, Planos"
+                                    placeholder="Ex: Serviços, Perfumes"
                                     value={productForm.category}
                                     onChange={(e) => setProductForm({ ...productForm, category: e.target.value })}
                                 />
+                            </div>
+                        </div>
+                        <div className="space-y-1.5">
+                            <Label>Foto do Produto (opcional)</Label>
+                            <div className="flex items-center gap-2">
+                                <Input
+                                    placeholder="URL da foto ou envie uma imagem ->"
+                                    value={productForm.imageUrl}
+                                    onChange={(e) => setProductForm({ ...productForm, imageUrl: e.target.value })}
+                                />
+                                <label className="inline-flex cursor-pointer items-center justify-center rounded-md border px-3 py-2 text-xs font-medium hover:bg-muted shrink-0">
+                                    {uploadingProdPhoto ? <Loader2 className="h-4 w-4 animate-spin" /> : "Enviar Foto"}
+                                    <input
+                                        type="file"
+                                        accept="image/png,image/jpeg,image/webp"
+                                        className="hidden"
+                                        onChange={handleUploadProductPhoto}
+                                    />
+                                </label>
                             </div>
                         </div>
                         <div className="space-y-1.5">
