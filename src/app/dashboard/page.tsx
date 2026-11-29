@@ -21,6 +21,9 @@ import {
     Workflow,
     Package,
     Clock,
+    Sparkles,
+    Cake,
+    Instagram,
 } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { getAccessibleSessions } from "@/lib/api-auth";
@@ -61,10 +64,13 @@ export default async function DashboardPage() {
     let flowsCount = 0;
     let autoReplyCount = 0;
     let productsCount = 0;
+    let celebrationFormsCount = 0;
+    let aiBotsCount = 0;
+    let igOrAutopilotCount = 0;
 
     try {
         if (sessionCuidIds.length > 0) {
-            const [openAgg, wonAgg, totalDeals, ticketsCount, fCount, arCount] = await Promise.all([
+            const [openAgg, wonAgg, totalDeals, ticketsCount, fCount, arCount, aiCount] = await Promise.all([
                 prisma.deal.aggregate({
                     where: { sessionId: { in: sessionCuidIds }, status: "OPEN" },
                     _sum: { valueCents: true },
@@ -89,6 +95,9 @@ export default async function DashboardPage() {
                 prisma.autoReply.count({
                     where: { sessionId: { in: sessionStringIds } },
                 }),
+                prisma.botConfig.count({
+                    where: { sessionId: { in: sessionCuidIds }, aiEnabled: true },
+                }),
             ]);
 
             openDealsValueCents = openAgg._sum.valueCents || 0;
@@ -98,11 +107,18 @@ export default async function DashboardPage() {
             openTicketsCount = ticketsCount;
             flowsCount = fCount;
             autoReplyCount = arCount;
+            aiBotsCount = aiCount;
         }
 
-        productsCount = await prisma.product.count({
-            where: { userId },
-        });
+        const [pCount, celCount, igCount, apCount] = await Promise.all([
+            prisma.product.count({ where: { userId } }),
+            prisma.celebrationForm.count({ where: { userId } }),
+            prisma.instagramAccount.count({ where: { userId } }),
+            prisma.autoPostRule.count({ where: { userId } }),
+        ]);
+        productsCount = pCount;
+        celebrationFormsCount = celCount;
+        igOrAutopilotCount = igCount + apCount;
     } catch {
         // Fallback safely if tables are empty or migrating
     }
@@ -118,9 +134,59 @@ export default async function DashboardPage() {
     }
 
     const step1Done = connectedSessions > 0;
-    const step2Done = flowsCount > 0 || autoReplyCount > 0;
-    const step3Done = productsCount > 0 || totalDealsCount > 0;
-    const completedSteps = [step1Done, step2Done, step3Done].filter(Boolean).length;
+    const step2Done = productsCount > 0 || totalDealsCount > 0;
+    const step3Done = celebrationFormsCount > 0 || flowsCount > 0;
+    const step4Done = aiBotsCount > 0 || autoReplyCount > 0;
+    const step5Done = igOrAutopilotCount > 0;
+    const onboardingSteps = [
+        {
+            step: 1,
+            title: "Conectar WhatsApp",
+            description: "Escaneie o QR Code para ativar seu número comercial.",
+            done: step1Done,
+            href: "/dashboard/sessions",
+            cta: step1Done ? "Gerenciar conexões" : "Conectar agora",
+            icon: Smartphone,
+        },
+        {
+            step: 2,
+            title: "Cadastrar Produtos & Estoque",
+            description: "Suba produtos com foto, preço e link para a IA ofertar no chat.",
+            done: step2Done,
+            href: "/dashboard/crm",
+            cta: step2Done ? "Ver catálogo" : "Cadastrar produto",
+            icon: Package,
+        },
+        {
+            step: 3,
+            title: "Campanha Aniversário / Nicho",
+            description: "Ative um modelo pronto por nicho ou fluxo para capturar leads.",
+            done: step3Done,
+            href: "/dashboard/celebrations",
+            cta: step3Done ? "Abrir Forms IA" : "Usar modelo pronto",
+            icon: Cake,
+        },
+        {
+            step: 4,
+            title: "Ativar IA & Áudio Automático",
+            description: "Ligue o atendente Gemini para ler textos e transcrever áudios.",
+            done: step4Done,
+            href: "/dashboard/bot-settings",
+            cta: step4Done ? "Ajustar Bot IA" : "Ligar IA agora",
+            icon: Sparkles,
+        },
+        {
+            step: 5,
+            title: "Instagram & Auto-Post",
+            description: "Responda comentários no Direct ou agende posts no piloto automático.",
+            done: step5Done,
+            href: "/dashboard/instagram",
+            cta: step5Done ? "Ver automações" : "Conectar Instagram",
+            icon: Instagram,
+        },
+    ];
+    const completedSteps = onboardingSteps.filter((s) => s.done).length;
+    const onboardingPercent = Math.round((completedSteps / onboardingSteps.length) * 100);
 
     const kpis = [
         {
@@ -193,36 +259,6 @@ export default async function DashboardPage() {
                       icon: CreditCard,
                   },
               ]),
-    ];
-
-    const onboardingSteps = [
-        {
-            step: 1,
-            title: "Conectar WhatsApp",
-            description: "Escaneie o QR Code para ativar seu número comercial.",
-            done: step1Done,
-            href: "/dashboard/sessions",
-            cta: step1Done ? "Gerenciar conexões" : "Conectar agora",
-            icon: Smartphone,
-        },
-        {
-            step: 2,
-            title: "Ativar Template de Fluxo",
-            description: "Escolha um fluxo pronto por nicho para qualificar leads 24h.",
-            done: step2Done,
-            href: "/dashboard/flows",
-            cta: step2Done ? "Ver fluxos" : "Ativar template",
-            icon: Workflow,
-        },
-        {
-            step: 3,
-            title: "Criar Produto / Funil",
-            description: "Cadastre seu primeiro produto com chave PIX ou crie um negócio.",
-            done: step3Done,
-            href: "/dashboard/crm",
-            cta: step3Done ? "Abrir CRM" : "Configurar CRM",
-            icon: Package,
-        },
     ];
 
     return (
@@ -322,24 +358,32 @@ export default async function DashboardPage() {
                 })}
             </div>
 
-            {/* 3-Step Onboarding Checklist */}
+            {/* 5-Step Guided Onboarding Checklist */}
             {!isStaff && (
                 <Card className="border-slate-200 shadow-sm">
                     <CardHeader className="pb-3">
-                        <div className="flex items-center justify-between">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                             <div>
-                                <CardTitle className="text-lg">Primeiros Passos para Começar a Vender</CardTitle>
+                                <CardTitle className="text-lg flex items-center gap-2">
+                                    Primeiros Passos para Começar a Vender
+                                </CardTitle>
                                 <CardDescription>
-                                    Complete os 3 passos abaixo para colocar sua máquina comercial no ar.
+                                    Complete a configuração guiada abaixo para colocar todas as automações no ar em poucos minutos.
                                 </CardDescription>
                             </div>
-                            <Badge variant={completedSteps === 3 ? "default" : "secondary"} className="text-xs">
-                                {completedSteps}/3 concluídos
+                            <Badge variant={completedSteps === onboardingSteps.length ? "default" : "secondary"} className="text-xs self-start sm:self-center">
+                                {completedSteps}/{onboardingSteps.length} concluídos ({onboardingPercent}%)
                             </Badge>
+                        </div>
+                        <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden mt-3">
+                            <div
+                                className="h-full bg-emerald-500 transition-all duration-500"
+                                style={{ width: `${onboardingPercent}%` }}
+                            />
                         </div>
                     </CardHeader>
                     <CardContent>
-                        <div className="grid gap-4 md:grid-cols-3">
+                        <div className="grid gap-3 md:grid-cols-5">
                             {onboardingSteps.map((item) => {
                                 const StepIcon = item.icon;
                                 return (

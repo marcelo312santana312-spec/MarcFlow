@@ -34,6 +34,7 @@ export async function proxy(request: NextRequest) {
             pathname === "/api/health" ||
             pathname.startsWith("/api/instagram/media/") ||
             pathname.startsWith("/api/instagram/callback") ||
+            pathname === "/api/instagram/webhook" ||
             pathname.startsWith("/api/forms/public/") ||
             pathname.startsWith("/api/crm/products/media/")
         ) {

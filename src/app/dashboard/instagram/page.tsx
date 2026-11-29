@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { InstagramAutomationsPanel } from "@/components/instagram/automations-panel";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { toast } from "sonner";
@@ -1252,6 +1253,9 @@ function InstagramPageContent() {
         </CardContent>
       </Card>
 
+      {/* Automação de Comentários & Direct (ManyChat-style) */}
+      <InstagramAutomationsPanel accounts={accounts} />
+
       {/* Meta Setup Guide Modal */}
       <Dialog open={guideOpen} onOpenChange={setGuideOpen}>
         <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
@@ -1290,8 +1294,10 @@ function InstagramPageContent() {
               <li>
                 Cole a <strong className="text-foreground">Redirect URI</strong> acima em{" "}
                 <strong className="text-foreground">Valid OAuth Redirect URIs</strong> e habilite as permissões{" "}
-                <code className="px-1 rounded bg-muted">instagram_business_basic</code> e{" "}
-                <code className="px-1 rounded bg-muted">instagram_business_content_publish</code>.
+                <code className="px-1 rounded bg-muted">instagram_business_basic</code>,{" "}
+                <code className="px-1 rounded bg-muted">instagram_business_content_publish</code>,{" "}
+                <code className="px-1 rounded bg-muted">instagram_business_manage_comments</code> e{" "}
+                <code className="px-1 rounded bg-muted">instagram_business_manage_messages</code>.
               </li>
               <li>
                 Copie o <strong className="text-foreground">Instagram App ID</strong> e{" "}

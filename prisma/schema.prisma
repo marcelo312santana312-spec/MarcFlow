@@ -952,6 +952,8 @@ model InstagramAccount {
 
   user              User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   posts             InstagramPost[]
+  keywordRules      InstagramKeywordRule[]
+  automationLogs    InstagramAutomationLog[]
 
   @@unique([userId, igUserId])
   @@index([userId])
@@ -1007,6 +1009,49 @@ model InstagramAccessRequest {
 
   @@index([userId, status])
   @@index([status, createdAt])
+}
+
+model InstagramKeywordRule {
+  id              String   @id @default(cuid())
+  userId          String
+  accountId       String
+  name            String
+  triggerType     String   @default("COMMENT") // COMMENT, DM, BOTH
+  keyword         String   // "*" para qualquer texto, ou palavras separadas por vírgula
+  matchMode       String   @default("CONTAINS") // CONTAINS, EXACT, ANY
+  publicReplyText String?  @db.Text
+  dmMessageText   String   @db.Text
+  mediaId         String?
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  account InstagramAccount         @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  logs    InstagramAutomationLog[]
+
+  @@index([accountId, isActive])
+  @@index([userId, isActive])
+}
+
+model InstagramAutomationLog {
+  id              String   @id @default(cuid())
+  accountId       String
+  ruleId          String?
+  externalEventId String   @unique
+  eventType       String   // COMMENT, DM
+  senderId        String?
+  senderUsername  String?
+  incomingText    String?  @db.Text
+  publicReplySent Boolean  @default(false)
+  dmSent          Boolean  @default(false)
+  status          String   @default("SENT") // SENT, FAILED, SIMULATED
+  errorMessage    String?  @db.Text
+  createdAt       DateTime @default(now())
+
+  account InstagramAccount      @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  rule    InstagramKeywordRule? @relation(fields: [ruleId], references: [id], onDelete: SetNull)
+
+  @@index([accountId, createdAt])
 }
 
 // --- Sales Machine Auto-Pilot (Drive / Manager Repository -> WA & IG) ---

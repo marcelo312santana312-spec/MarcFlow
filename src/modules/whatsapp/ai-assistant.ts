@@ -109,3 +109,46 @@ export async function generateAiReply(opts: AiReplyOptions): Promise<string | nu
         return null;
     }
 }
+
+export async function transcribeAudioWithGemini(opts: {
+    audioBuffer: Buffer;
+    mimeType?: string | null;
+    apiKey?: string | null;
+}): Promise<string | null> {
+    const rawKey = (opts.apiKey || process.env.GEMINI_API_KEY || "").trim();
+    const apiKey = rawKey && !rawKey.startsWith("sk-") ? rawKey : (process.env.GEMINI_API_KEY || "").trim();
+    if (!apiKey || !opts.audioBuffer || opts.audioBuffer.length === 0) {
+        return null;
+    }
+
+    const baseMime = (opts.mimeType || "audio/ogg").split(";")[0].trim() || "audio/ogg";
+
+    try {
+        const ai = new GoogleGenAI({ apiKey });
+        const response = await ai.models.generateContent({
+            model: "gemini-2.5-flash",
+            contents: [
+                {
+                    role: "user",
+                    parts: [
+                        {
+                            inlineData: {
+                                mimeType: baseMime,
+                                data: opts.audioBuffer.toString("base64"),
+                            },
+                        },
+                        {
+                            text: "Transcreva fielmente o que a pessoa fala neste áudio do WhatsApp em Português do Brasil. Retorne apenas a transcrição limpa, sem explicações.",
+                        },
+                    ],
+                },
+            ],
+        });
+
+        const transcript = response.text?.trim() || "";
+        return transcript.length > 0 ? transcript : null;
+    } catch (error: any) {
+        logger.warn("AudioTranscribe", `Falha ao transcrever áudio com Gemini: ${error?.message || error}`);
+        return null;
+    }
+}

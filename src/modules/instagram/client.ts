@@ -50,7 +50,10 @@ export function buildInstagramAuthorizeUrl(state: string): string {
     url.searchParams.set("client_id", cfg.appId);
     url.searchParams.set("redirect_uri", cfg.redirectUri);
     url.searchParams.set("response_type", "code");
-    url.searchParams.set("scope", "instagram_business_basic,instagram_business_content_publish");
+    url.searchParams.set(
+        "scope",
+        "instagram_business_basic,instagram_business_content_publish,instagram_business_manage_comments,instagram_business_manage_messages"
+    );
     url.searchParams.set("state", state);
     return url.toString();
 }
@@ -386,4 +389,123 @@ export async function publishInstagramPost(
         mediaId: publishData.id,
         permalink,
     };
+}
+
+/**
+ * Responde publicamente a um comentário no Instagram.
+ */
+export async function replyToInstagramComment(opts: {
+    accessToken: string;
+    commentId: string;
+    message: string;
+    graphVersion?: string;
+    fetchImpl?: typeof fetch;
+}): Promise<{ id?: string }> {
+    const graphVersion = opts.graphVersion || getInstagramOAuthConfig().graphVersion;
+    const fetchImpl = opts.fetchImpl || fetch;
+    const url = `https://graph.instagram.com/${graphVersion}/${encodeURIComponent(opts.commentId)}/replies`;
+    const body = new URLSearchParams({
+        message: opts.message,
+        access_token: opts.accessToken,
+    });
+    const res = await fetchImpl(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: body.toString(),
+    });
+    return parseMetaResponse<{ id?: string }>(res);
+}
+
+/**
+ * Envia uma mensagem privada no Direct a partir de um comentário (Instagram Private Replies).
+ */
+export async function sendInstagramPrivateReply(opts: {
+    accessToken: string;
+    igUserId: string;
+    commentId: string;
+    message: string;
+    graphVersion?: string;
+    fetchImpl?: typeof fetch;
+}): Promise<{ message_id?: string; recipient_id?: string }> {
+    const graphVersion = opts.graphVersion || getInstagramOAuthConfig().graphVersion;
+    const fetchImpl = opts.fetchImpl || fetch;
+    const url = `https://graph.instagram.com/${graphVersion}/${encodeURIComponent(opts.igUserId)}/messages`;
+    const res = await fetchImpl(url, {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${opts.accessToken}`,
+        },
+        body: JSON.stringify({
+            recipient: { comment_id: opts.commentId },
+            message: { text: opts.message },
+        }),
+    });
+    return parseMetaResponse<{ message_id?: string; recipient_id?: string }>(res);
+}
+
+/**
+ * Envia uma mensagem direta no Instagram (DM) para um IGSID.
+ */
+export async function sendInstagramDirectMessage(opts: {
+    accessToken: string;
+    igUserId: string;
+    recipientId: string;
+    message: string;
+    graphVersion?: string;
+    fetchImpl?: typeof fetch;
+}): Promise<{ message_id?: string; recipient_id?: string }> {
+    const graphVersion = opts.graphVersion || getInstagramOAuthConfig().graphVersion;
+    const fetchImpl = opts.fetchImpl || fetch;
+    const url = `https://graph.instagram.com/${graphVersion}/${encodeURIComponent(opts.igUserId)}/messages`;
+    const res = await fetchImpl(url, {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${opts.accessToken}`,
+        },
+        body: JSON.stringify({
+            recipient: { id: opts.recipientId },
+            message: { text: opts.message },
+        }),
+    });
+    return parseMetaResponse<{ message_id?: string; recipient_id?: string }>(res);
+}
+
+export async function listInstagramAccountMedia(opts: {
+    accessToken: string;
+    igUserId: string;
+    limit?: number;
+    graphVersion?: string;
+    fetchImpl?: typeof fetch;
+}): Promise<Array<{ id: string; caption?: string; timestamp?: string }>> {
+    const graphVersion = opts.graphVersion || getInstagramOAuthConfig().graphVersion;
+    const fetchImpl = opts.fetchImpl || fetch;
+    const url = new URL(`https://graph.instagram.com/${graphVersion}/${encodeURIComponent(opts.igUserId)}/media`);
+    url.searchParams.set("fields", "id,caption,timestamp");
+    url.searchParams.set("limit", String(opts.limit || 5));
+    url.searchParams.set("access_token", opts.accessToken);
+    const res = await fetchImpl(url.toString(), { method: "GET" });
+    const data = await parseMetaResponse<{ data?: Array<{ id: string; caption?: string; timestamp?: string }> }>(res);
+    return Array.isArray(data.data) ? data.data : [];
+}
+
+export async function listInstagramMediaComments(opts: {
+    accessToken: string;
+    mediaId: string;
+    limit?: number;
+    graphVersion?: string;
+    fetchImpl?: typeof fetch;
+}): Promise<Array<{ id: string; text?: string; username?: string; timestamp?: string; from?: { id?: string; username?: string } }>> {
+    const graphVersion = opts.graphVersion || getInstagramOAuthConfig().graphVersion;
+    const fetchImpl = opts.fetchImpl || fetch;
+    const url = new URL(`https://graph.instagram.com/${graphVersion}/${encodeURIComponent(opts.mediaId)}/comments`);
+    url.searchParams.set("fields", "id,text,username,timestamp,from");
+    url.searchParams.set("limit", String(opts.limit || 20));
+    url.searchParams.set("access_token", opts.accessToken);
+    const res = await fetchImpl(url.toString(), { method: "GET" });
+    const data = await parseMetaResponse<{
+        data?: Array<{ id: string; text?: string; username?: string; timestamp?: string; from?: { id?: string; username?: string } }>;
+    }>(res);
+    return Array.isArray(data.data) ? data.data : [];
 }

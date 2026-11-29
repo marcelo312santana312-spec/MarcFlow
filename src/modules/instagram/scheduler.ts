@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import { decryptToken, encryptToken, signMediaPath } from "./crypto";
 import { InstagramApiError, publishInstagramPost, refreshLongLivedToken } from "./client";
+import { pollInstagramCommentsTick } from "./automation";
 import { getPublicBaseUrl, InstagramMediaItem, InstagramPostTypeValue, isPublicHttpsUrl } from "./validation";
 
 export const INSTAGRAM_MEDIA_DIR = path.join(process.cwd(), "data", "instagram-media");
@@ -147,6 +148,7 @@ const gIgScheduler = globalThis as unknown as {
     __instagramSchedulerInterval?: ReturnType<typeof setInterval>;
     __instagramSchedulerRunning?: boolean;
     __instagramLastTokenRefreshAt?: number;
+    __instagramLastCommentPollAt?: number;
 };
 
 async function refreshExpiringTokensIfNeeded() {
@@ -218,6 +220,14 @@ export async function runInstagramSchedulerTick(): Promise<void> {
         }
 
         await refreshExpiringTokensIfNeeded();
+
+        const nowMs = Date.now();
+        if (!gIgScheduler.__instagramLastCommentPollAt || nowMs - gIgScheduler.__instagramLastCommentPollAt >= 2 * 60 * 1000) {
+            gIgScheduler.__instagramLastCommentPollAt = nowMs;
+            await pollInstagramCommentsTick().catch((err) =>
+                logger.warn("InstagramAuto", "Erro no polling de comentários:", err)
+            );
+        }
     } catch (err) {
         logger.error("Instagram", "Erro no loop de agendamento do Instagram:", err);
     } finally {

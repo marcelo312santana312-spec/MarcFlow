@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { QRCodeCanvas } from "qrcode.react";
 import * as XLSX from "xlsx";
+import { CELEBRATION_NICHE_TEMPLATES, type CelebrationNicheTemplate } from "@/modules/celebration/templates";
 import {
     Card,
     CardContent,
@@ -347,6 +348,33 @@ export default function CelebrationsDashboardPage() {
             themeColor: "#10b981",
             isActive: true,
             questions: DEFAULT_QUESTIONS.map((q) => ({ ...q })),
+        });
+        setFormDialogOpen(true);
+    };
+
+    const openCreateFromTemplate = (tpl: CelebrationNicheTemplate) => {
+        setEditingForm(null);
+        setFormDraft({
+            title: tpl.formTitle,
+            description: tpl.formDescription,
+            whatsappSessionId: sessions.find((s) => s.status === "CONNECTED")?.id || "__auto__",
+            daysBefore: 7,
+            followUp2Days: true,
+            followUpSameDay: true,
+            sendHourBr: 9,
+            maxProducts: 2,
+            aiEnabled: true,
+            aiPromptHint: tpl.aiPromptHint,
+            messageTemplate: "",
+            discountPercent: tpl.discountPercent > 0 ? String(tpl.discountPercent) : "",
+            couponPrefix: tpl.couponPrefix,
+            autoCreateDeal: true,
+            labelName: tpl.labelName,
+            productCategories: [],
+            includeAffiliateLink: true,
+            themeColor: "#10b981",
+            isActive: true,
+            questions: tpl.questions.map((q) => ({ ...q })),
         });
         setFormDialogOpen(true);
     };
@@ -804,6 +832,45 @@ export default function CelebrationsDashboardPage() {
 
                     {/* TAB 1: FORMS */}
                     <TabsContent value="forms" className="space-y-4">
+                        <Card className="border-emerald-500/20 bg-emerald-50/40 dark:bg-emerald-950/10">
+                            <CardHeader className="pb-2">
+                                <CardTitle className="text-sm flex items-center gap-2">
+                                    <Sparkles className="h-4 w-4 text-emerald-600" />
+                                    Modelos Prontos por Nicho (1 Clique para Começar)
+                                </CardTitle>
+                                <CardDescription className="text-xs">
+                                    Escolha um nicho abaixo para preencher automaticamente perguntas, cupom, etiqueta CRM e instruções de IA.
+                                </CardDescription>
+                            </CardHeader>
+                            <CardContent>
+                                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+                                    {CELEBRATION_NICHE_TEMPLATES.map((tpl) => (
+                                        <button
+                                            key={tpl.id}
+                                            type="button"
+                                            onClick={() => openCreateFromTemplate(tpl)}
+                                            className="text-left rounded-lg border bg-card p-3 hover:border-emerald-500 hover:shadow-sm transition-all flex flex-col justify-between gap-2"
+                                        >
+                                            <div className="space-y-1">
+                                                <div className="flex items-center justify-between gap-1">
+                                                    <span className="font-semibold text-xs">{tpl.name}</span>
+                                                    <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
+                                                        {tpl.badge}
+                                                    </Badge>
+                                                </div>
+                                                <p className="text-[11px] text-muted-foreground line-clamp-2">
+                                                    {tpl.description}
+                                                </p>
+                                            </div>
+                                            <span className="text-[11px] font-medium text-emerald-600">
+                                                Usar modelo →
+                                            </span>
+                                        </button>
+                                    ))}
+                                </div>
+                            </CardContent>
+                        </Card>
+
                         {forms.length === 0 ? (
                             <Card>
                                 <CardContent className="py-12 text-center space-y-3">

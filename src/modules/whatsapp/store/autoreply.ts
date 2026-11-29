@@ -1,9 +1,9 @@
 import { prisma } from "@/lib/prisma";
 import type { WASocket } from "@whiskeysockets/baileys";
-import { normalizeMessageContent } from "@whiskeysockets/baileys";
+import { normalizeMessageContent, downloadMediaMessage } from "@whiskeysockets/baileys";
 import { logger } from "@/lib/logger";
 import { shouldSuppressAutoReply } from "@/modules/flows/engine";
-import { generateAiReply } from "@/modules/whatsapp/ai-assistant";
+import { generateAiReply, transcribeAudioWithGemini } from "@/modules/whatsapp/ai-assistant";
 import { buildCelebrationChatContext } from "@/modules/celebration/chat-context";
 import {
     getPlatformIntegrationStatus,
@@ -248,12 +248,45 @@ export async function bindAutoReply(sock: WASocket, sessionId: string) {
             if (!canAutoReply(config, fromMe, senderJid)) continue;
 
             const content = normalizeMessageContent(msg.message);
-            const text =
+            let text =
                 content?.conversation ||
                 content?.extendedTextMessage?.text ||
                 content?.imageMessage?.caption ||
                 content?.videoMessage?.caption ||
                 "";
+
+            if (!text && content?.audioMessage && !fromMe) {
+                const geminiKey =
+                    (config.aiApiKey && !String(config.aiApiKey).startsWith("sk-")
+                        ? config.aiApiKey
+                        : process.env.GEMINI_API_KEY) || "";
+                if (geminiKey) {
+                    try {
+                        const rawAudio = await downloadMediaMessage(msg as any, "buffer", {});
+                        if (Buffer.isBuffer(rawAudio) && rawAudio.length > 0) {
+                            const transcript = await transcribeAudioWithGemini({
+                                audioBuffer: rawAudio,
+                                mimeType: content.audioMessage.mimetype,
+                                apiKey: geminiKey,
+                            });
+                            if (transcript) {
+                                text = transcript;
+                                logger.info("AudioTranscribe", `Áudio de ${ticketJid} transcrito (${transcript.length} chars)`);
+                                if (msg.key.id) {
+                                    await prisma.message
+                                        .updateMany({
+                                            where: { sessionId: session.id, keyId: msg.key.id },
+                                            data: { content: `🎙️ [Áudio transcrito]: ${transcript}` },
+                                        })
+                                        .catch(() => {});
+                                }
+                            }
+                        }
+                    } catch (audioErr: any) {
+                        logger.warn("AudioTranscribe", `Não foi possível baixar/transcrever áudio: ${audioErr?.message || audioErr}`);
+                    }
+                }
+            }
 
             if (!text) continue;
 
