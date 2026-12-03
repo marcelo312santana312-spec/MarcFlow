@@ -2,6 +2,7 @@ import { GoogleGenAI } from "@google/genai";
 import { prisma } from "@/lib/prisma";
 import { applyDiscountCents, formatBRL, formatBrDate, isProductInStock } from "./dates";
 import { logger } from "@/lib/logger";
+import { decryptNullableSecret } from "@/lib/crypto-secrets";
 
 export interface CelebrationQuestion {
     id: string;
@@ -218,7 +219,7 @@ export async function resolveGeminiKeyForOwner(
             },
             include: { botConfig: true },
         });
-        const key = session?.botConfig?.aiApiKey?.trim();
+        const key = decryptNullableSecret(session?.botConfig?.aiApiKey);
         if (key && !key.startsWith("sk-")) return key;
     }
 
@@ -234,7 +235,7 @@ export async function resolveGeminiKeyForOwner(
         },
         select: { aiApiKey: true },
     });
-    const ownerKey = ownerSessionWithKey?.aiApiKey?.trim();
+    const ownerKey = decryptNullableSecret(ownerSessionWithKey?.aiApiKey);
     if (ownerKey && !ownerKey.startsWith("sk-")) return ownerKey;
 
     const envKey = process.env.GEMINI_API_KEY?.trim();

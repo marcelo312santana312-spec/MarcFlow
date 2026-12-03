@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import type { WASocket } from "@whiskeysockets/baileys";
 import { normalizeMessageContent, downloadMediaMessage } from "@whiskeysockets/baileys";
 import { logger } from "@/lib/logger";
+import { decryptNullableSecret } from "@/lib/crypto-secrets";
 import { shouldSuppressAutoReply } from "@/modules/flows/engine";
 import { generateAiReply, transcribeAudioWithGemini } from "@/modules/whatsapp/ai-assistant";
 import { buildCelebrationChatContext } from "@/modules/celebration/chat-context";
@@ -477,10 +478,11 @@ export async function bindAutoReply(sock: WASocket, sessionId: string) {
                 content?.videoMessage?.caption ||
                 "";
 
+            const plainAiApiKey = decryptNullableSecret(config.aiApiKey) || "";
             if (!text && content?.audioMessage && !fromMe) {
                 const geminiKey =
-                    (config.aiApiKey && !String(config.aiApiKey).startsWith("sk-")
-                        ? config.aiApiKey
+                    (plainAiApiKey && !plainAiApiKey.startsWith("sk-")
+                        ? plainAiApiKey
                         : process.env.GEMINI_API_KEY) || "";
                 if (geminiKey) {
                     try {
@@ -660,7 +662,7 @@ export async function bindAutoReply(sock: WASocket, sessionId: string) {
                         remoteJid,
                         senderName: msg.pushName,
                         incomingText: text,
-                        apiKey: config.aiApiKey || "",
+                        apiKey: decryptNullableSecret(config.aiApiKey) || "",
                         model: config.aiModel || "gemini-3.8-flash",
                         systemPrompt: enrichedPrompt,
                         contextLimit: config.aiContextLimit || 10,

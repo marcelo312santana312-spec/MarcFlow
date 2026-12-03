@@ -3,6 +3,7 @@ import { waManager } from "@/modules/whatsapp/manager";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser, getAccessibleSessions } from "@/lib/api-auth";
 import { checkPlanLimit } from "@/lib/subscription";
+import { maskSecretValue, redactBotConfigSecrets, redactSessionConfigSecrets } from "@/lib/crypto-secrets";
 
 export const dynamic = 'force-dynamic';
 
@@ -14,9 +15,17 @@ export async function GET(request: NextRequest) {
             return NextResponse.json({ status: false, message: "Unauthorized", error: "Unauthorized" }, { status: 401 });
         }
 
-        // Get sessions based on user role
+        // Get sessions based on user role (redacting stored secrets)
         const sessions = await getAccessibleSessions(user.id, user.role);
-        return NextResponse.json({ status: true, message: "Sessions retrieved successfully", data: sessions });
+        const safeSessions = sessions.map((s: any) => ({
+            ...s,
+            config: redactSessionConfigSecrets(s.config),
+            botConfig: redactBotConfigSecrets(s.botConfig),
+            webhooks: Array.isArray(s.webhooks)
+                ? s.webhooks.map((w: any) => ({ ...w, secret: w.secret ? maskSecretValue(w.secret) : null }))
+                : s.webhooks,
+        }));
+        return NextResponse.json({ status: true, message: "Sessions retrieved successfully", data: safeSessions });
     } catch (error) {
         console.error("Get sessions error:", error);
         return NextResponse.json({ status: false, message: "Failed to fetch sessions", error: "Failed to fetch sessions" }, { status: 500 });

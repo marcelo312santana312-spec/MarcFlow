@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { NextResponse, NextRequest } from "next/server";
 import { getAuthenticatedUser, canAccessSession } from "@/lib/api-auth";
+import { decryptNullableSecret, encryptSecret } from "@/lib/crypto-secrets";
 
 export async function GET(
     request: NextRequest,
@@ -27,6 +28,14 @@ export async function GET(
 
         if (!session) {
             return NextResponse.json({ status: false, message: "Session not found", error: "Session not found" }, { status: 404 });
+        }
+
+        if (session.botConfig) {
+            session.botConfig = {
+                ...session.botConfig,
+                aiApiKey: decryptNullableSecret(session.botConfig.aiApiKey),
+                removeBgApiKey: decryptNullableSecret(session.botConfig.removeBgApiKey),
+            };
         }
 
         // Return config or default if null
@@ -107,7 +116,9 @@ export async function POST(
         if (body.maxStickerDuration !== undefined) updateData.maxStickerDuration = body.maxStickerDuration;
         if (body.enablePing !== undefined) updateData.enablePing = body.enablePing;
         if (body.enableUptime !== undefined) updateData.enableUptime = body.enableUptime;
-        if (body.removeBgApiKey !== undefined) updateData.removeBgApiKey = body.removeBgApiKey || null;
+        if (body.removeBgApiKey !== undefined) {
+            updateData.removeBgApiKey = body.removeBgApiKey ? encryptSecret(String(body.removeBgApiKey).trim()) : null;
+        }
         if (body.prefix !== undefined) updateData.prefix = body.prefix;
         if (body.antiSpamEnabled !== undefined) updateData.antiSpamEnabled = body.antiSpamEnabled;
         if (body.spamLimit !== undefined) updateData.spamLimit = body.spamLimit;
@@ -118,7 +129,9 @@ export async function POST(
         if (body.autoRead !== undefined) updateData.autoRead = body.autoRead;
         if (body.alwaysOnline !== undefined) updateData.alwaysOnline = body.alwaysOnline;
         if (body.aiEnabled !== undefined) updateData.aiEnabled = Boolean(body.aiEnabled);
-        if (body.aiApiKey !== undefined) updateData.aiApiKey = body.aiApiKey || null;
+        if (body.aiApiKey !== undefined) {
+            updateData.aiApiKey = body.aiApiKey ? encryptSecret(String(body.aiApiKey).trim()) : null;
+        }
         if (body.aiModel !== undefined) updateData.aiModel = body.aiModel || "gemini-3.8-flash";
         if (body.aiSystemPrompt !== undefined) updateData.aiSystemPrompt = body.aiSystemPrompt || null;
         if (body.aiTriggerType !== undefined) updateData.aiTriggerType = body.aiTriggerType || "ALL";
@@ -143,7 +156,7 @@ export async function POST(
                 maxStickerDuration: body.maxStickerDuration || 10,
                 enablePing: body.enablePing ?? true,
                 enableUptime: body.enableUptime ?? true,
-                removeBgApiKey: body.removeBgApiKey || null,
+                removeBgApiKey: body.removeBgApiKey ? encryptSecret(String(body.removeBgApiKey).trim()) : null,
                 prefix: body.prefix || "#",
                 antiSpamEnabled: body.antiSpamEnabled ?? false,
                 spamLimit: body.spamLimit || 5,
@@ -154,7 +167,7 @@ export async function POST(
                 autoRead: body.autoRead ?? false,
                 alwaysOnline: body.alwaysOnline ?? false,
                 aiEnabled: body.aiEnabled !== undefined ? Boolean(body.aiEnabled) : false,
-                aiApiKey: body.aiApiKey || null,
+                aiApiKey: body.aiApiKey ? encryptSecret(String(body.aiApiKey).trim()) : null,
                 aiModel: body.aiModel || "gemini-3.8-flash",
                 aiSystemPrompt: body.aiSystemPrompt || null,
                 aiTriggerType: body.aiTriggerType || "ALL",

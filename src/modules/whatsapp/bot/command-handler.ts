@@ -9,6 +9,7 @@ import os from "os";
 import { exec } from "child_process";
 import { promisify } from "util";
 import { logger } from "@/lib/logger";
+import { decryptNullableSecret } from "@/lib/crypto-secrets";
 
 const execAsync = promisify(exec);
 
@@ -276,7 +277,8 @@ export async function handleBotCommand(
 
                     // Check for background removal (Only for Images)
                     const isRemoveBg = args.includes("nobg") || args.includes("removebg");
-                    if (isImage && isRemoveBg && config.removeBgApiKey) {
+                    const plainRemoveBgKey = decryptNullableSecret(config.removeBgApiKey);
+                    if (isImage && isRemoveBg && plainRemoveBgKey) {
                         try {
                             // Convert Buffer to Uint8Array for Blob compatibility
                             const uint8Array = new Uint8Array(buffer);
@@ -289,7 +291,7 @@ export async function handleBotCommand(
                             const res = await fetch('https://api.remove.bg/v1.0/removebg', {
                                 method: 'POST',
                                 headers: {
-                                    'X-Api-Key': config.removeBgApiKey
+                                    'X-Api-Key': plainRemoveBgKey
                                 },
                                 body: formData
                             });
@@ -305,7 +307,7 @@ export async function handleBotCommand(
                             logger.error("Bot", "RemoveBG Failed:", bgError);
                             await sock.sendMessage(remoteJid, { text: `⚠️ Remove BG failed: ${(bgError as any).message}. Sending normal sticker...` }, { quoted: msg });
                         }
-                    } else if (isImage && isRemoveBg && !config.removeBgApiKey) {
+                    } else if (isImage && isRemoveBg && !plainRemoveBgKey) {
                         await sock.sendMessage(remoteJid, { text: `⚠️ Remove BG API Key not configured in dashboard. Sending normal sticker...` }, { quoted: msg });
                     }
 

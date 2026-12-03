@@ -1,6 +1,7 @@
 import { NextResponse, NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser, canAccessSession } from "@/lib/api-auth";
+import { decryptNullableSecret, encryptSecret } from "@/lib/crypto-secrets";
 
 export async function PUT(
     request: NextRequest,
@@ -56,13 +57,13 @@ export async function PUT(
             data: {
                 ...(name !== undefined && { name }),
                 ...(url !== undefined && { url }),
-                ...(secret !== undefined && { secret }),
+                ...(secret !== undefined && { secret: secret ? encryptSecret(String(secret).trim()) : null }),
                 ...(events !== undefined && { events }),
                 ...(isActive !== undefined && { isActive })
             }
         });
 
-        return NextResponse.json(webhook);
+        return NextResponse.json({ ...webhook, secret: decryptNullableSecret(webhook.secret) });
     } catch (error) {
         console.error("Update webhook error:", error);
         return NextResponse.json({ status: false, message: "Failed to update webhook", error: "Failed to update webhook" }, { status: 500 });

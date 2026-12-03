@@ -6,6 +6,7 @@ import { Prisma, type FlowRun } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import { isLidJid, resolveToPhoneJid } from "@/lib/jid-utils";
+import { decryptNullableSecret } from "@/lib/crypto-secrets";
 import {
     type ContentItem, type FlowAction, type FlowGraph, type FlowNode, type MenuData, type NodeDataMap,
     type RandomizerData, type SmartDelayData, type FieldScope,
@@ -369,15 +370,16 @@ async function runAction(ctx: Ctx, nodeId: string, a: FlowAction, vars: Record<s
                 .join("\n");
             const userInput = `Histórico recente:\n${historyText || "(sem histórico)"}\n\nÚltima mensagem: ${ctx.lastText || "(vazia)"}`;
 
+            const plainBotAiKey = decryptNullableSecret(botCfg?.aiApiKey);
             const configuredModel = (a.model || botCfg?.aiModel || "").trim();
             const isOpenAi =
                 a.provider === "openai" ||
                 (a.provider !== "gemini" && /^(gpt-|o1|o3|o4)/i.test(configuredModel)) ||
-                (a.provider !== "gemini" && !botCfg?.aiApiKey && !process.env.GEMINI_API_KEY && !!process.env.OPENAI_API_KEY);
+                (a.provider !== "gemini" && !plainBotAiKey && !process.env.GEMINI_API_KEY && !!process.env.OPENAI_API_KEY);
 
             let aiOutput = "";
             if (isOpenAi) {
-                const openAiKey = (botCfg?.aiApiKey?.startsWith("sk-") ? botCfg.aiApiKey : "") || process.env.OPENAI_API_KEY || "";
+                const openAiKey = (plainBotAiKey?.startsWith("sk-") ? plainBotAiKey : "") || process.env.OPENAI_API_KEY || "";
                 if (openAiKey) {
                     const res = await fetch("https://api.openai.com/v1/chat/completions", {
                         method: "POST",
@@ -397,7 +399,7 @@ async function runAction(ctx: Ctx, nodeId: string, a: FlowAction, vars: Record<s
                     aiOutput = json.choices?.[0]?.message?.content?.trim() || "";
                 }
             } else {
-                const geminiKey = (botCfg?.aiApiKey && !botCfg.aiApiKey.startsWith("sk-") ? botCfg.aiApiKey : "") || process.env.GEMINI_API_KEY || "";
+                const geminiKey = (plainBotAiKey && !plainBotAiKey.startsWith("sk-") ? plainBotAiKey : "") || process.env.GEMINI_API_KEY || "";
                 if (geminiKey) {
                     const { GoogleGenAI } = await import("@google/genai");
                     const ai = new GoogleGenAI({ apiKey: geminiKey });

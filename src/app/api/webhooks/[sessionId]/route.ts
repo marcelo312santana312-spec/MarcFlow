@@ -1,6 +1,7 @@
 import { NextResponse, NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser, canAccessSession } from "@/lib/api-auth";
+import { decryptNullableSecret, encryptSecret, redactSessionConfigSecrets } from "@/lib/crypto-secrets";
 
 export async function GET(
     request: NextRequest,
@@ -44,7 +45,15 @@ export async function GET(
             orderBy: { createdAt: 'desc' }
         });
 
-        return NextResponse.json({ status: true, message: "Webhooks retrieved successfully", data: webhooks });
+        const sanitized = webhooks.map((w) => ({
+            ...w,
+            secret: decryptNullableSecret(w.secret),
+            session: w.session
+                ? { ...w.session, config: redactSessionConfigSecrets(w.session.config) }
+                : w.session,
+        }));
+
+        return NextResponse.json({ status: true, message: "Webhooks retrieved successfully", data: sanitized });
     } catch (error) {
         console.error("Fetch webhooks error:", error);
         return NextResponse.json({ status: false, message: "Failed to fetch webhooks", error: "Failed to fetch webhooks" }, { status: 500 });
@@ -89,14 +98,18 @@ export async function POST(
                 userId: user.id,
                 name,
                 url,
-                secret: secret || null,
+                secret: secret ? encryptSecret(String(secret).trim()) : null,
                 sessionId: session.id, // Strictly link to this session
                 events,
                 isActive: true
             }
         });
 
-        return NextResponse.json({ status: true, message: "Webhook created successfully", data: webhook });
+        return NextResponse.json({
+            status: true,
+            message: "Webhook created successfully",
+            data: { ...webhook, secret: decryptNullableSecret(webhook.secret) },
+        });
     } catch (error: any) {
         console.error("Create webhook error detailed:", error);
         return NextResponse.json({ status: false, message: "Failed to create webhook", error: "Failed to create webhook", details: error.message }, { status: 500 });

@@ -9,6 +9,7 @@
  */
 
 import { loadEnvConfig } from "@next/env";
+import { decryptSecret } from "@/lib/crypto-secrets";
 
 export type AffiliatePlatform = "mercadolivre" | "shopee";
 
@@ -143,7 +144,7 @@ export function resolveAffiliateEnv(
             merged.SHOPEE_AFFILIATE_APP_ID = stored.shopee.appId.trim();
         }
         if (stored.shopee.secret !== undefined && stored.shopee.secret.trim() !== "") {
-            merged.SHOPEE_AFFILIATE_SECRET = stored.shopee.secret.trim();
+            merged.SHOPEE_AFFILIATE_SECRET = decryptSecret(stored.shopee.secret.trim()).trim();
         }
         if (stored.shopee.apiUrl !== undefined && stored.shopee.apiUrl.trim() !== "") {
             merged.SHOPEE_AFFILIATE_API_URL = stored.shopee.apiUrl.trim();
@@ -158,7 +159,7 @@ export function resolveAffiliateEnv(
             merged.MERCADOLIVRE_AFFILIATE_API_URL = stored.mercadolivre.apiUrl.trim();
         }
         if (stored.mercadolivre.token !== undefined && stored.mercadolivre.token.trim() !== "") {
-            merged.MERCADOLIVRE_AFFILIATE_TOKEN = stored.mercadolivre.token.trim();
+            merged.MERCADOLIVRE_AFFILIATE_TOKEN = decryptSecret(stored.mercadolivre.token.trim()).trim();
         }
         if (stored.mercadolivre.tag !== undefined && stored.mercadolivre.tag.trim() !== "") {
             merged.MERCADOLIVRE_AFFILIATE_TAG = stored.mercadolivre.tag.trim();

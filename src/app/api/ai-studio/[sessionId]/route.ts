@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser, canAccessSession } from "@/lib/api-auth";
+import { decryptNullableSecret, encryptSecret } from "@/lib/crypto-secrets";
 import { GoogleGenAI } from "@google/genai";
 import { sendScheduledMessage } from "@/modules/whatsapp/scheduler";
 import { logger } from "@/lib/logger";
@@ -72,7 +73,7 @@ async function resolveGeminiApiKey(sessionId: string): Promise<{ apiKey: string 
         },
     });
 
-    const keyFromDb = session?.botConfig?.aiApiKey?.trim() || null;
+    const keyFromDb = decryptNullableSecret(session?.botConfig?.aiApiKey) || null;
     const keyFromEnv = process.env.GEMINI_API_KEY?.trim() || null;
 
     return {
@@ -1108,15 +1109,16 @@ export async function POST(
                 return NextResponse.json({ status: false, message: "Informe uma chave de API válida" }, { status: 400 });
             }
 
+            const encryptedKey = encryptSecret(newKey);
             await (prisma as any).botConfig.upsert({
                 where: { sessionId: dbSessionId },
                 create: {
                     sessionId: dbSessionId,
-                    aiApiKey: newKey,
+                    aiApiKey: encryptedKey,
                     aiEnabled: true,
                 },
                 update: {
-                    aiApiKey: newKey,
+                    aiApiKey: encryptedKey,
                 },
             });
 

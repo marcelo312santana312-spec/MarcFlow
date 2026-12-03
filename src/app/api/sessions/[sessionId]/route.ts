@@ -2,6 +2,7 @@ import { NextResponse, NextRequest } from "next/server";
 import { waManager } from "@/modules/whatsapp/manager";
 import { getAuthenticatedUser, canAccessSession } from "@/lib/api-auth";
 import { prisma } from "@/lib/prisma";
+import { maskSecretValue, redactBotConfigSecrets, redactSessionConfigSecrets } from "@/lib/crypto-secrets";
 
 export async function GET(
     request: NextRequest,
@@ -63,6 +64,11 @@ export async function GET(
             message: "Session details retrieved successfully",
             data: {
                 ...session,
+                config: redactSessionConfigSecrets(session.config),
+                botConfig: redactBotConfigSecrets(session.botConfig),
+                webhooks: Array.isArray(session.webhooks)
+                    ? session.webhooks.map((w: any) => ({ ...w, secret: w.secret ? maskSecretValue(w.secret) : null }))
+                    : session.webhooks,
                 status: instance?.status || session.status, // Prefer live status
                 uptime,
                 me,

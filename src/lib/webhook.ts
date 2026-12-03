@@ -6,6 +6,7 @@ import path from "path";
 import pino from "pino";
 import { resolveToPhoneJidBySessionId as resolveToPhoneJid, isLidJid } from "./jid-utils";
 import { logger } from "./logger";
+import { decryptNullableSecret } from "./crypto-secrets";
 import { waManager } from "@/modules/whatsapp/manager";
 import { ensureAffiliateSocketBound } from "@/modules/whatsapp/store/autoreply";
 import {
@@ -155,10 +156,11 @@ async function sendWebhookRequest(url: string, payload: WebhookPayload, secret?:
         "User-Agent": "MarcFlow-Webhook/1.0"
     };
 
-    // Add HMAC signature if secret is provided
-    if (secret) {
+    // Add HMAC signature if secret is provided (decrypting encrypted-at-rest secrets first)
+    const plainSecret = decryptNullableSecret(secret);
+    if (plainSecret) {
         const signature = crypto
-            .createHmac("sha256", secret)
+            .createHmac("sha256", plainSecret)
             .update(body)
             .digest("hex");
         headers["X-Webhook-Signature"] = `sha256=${signature}`;

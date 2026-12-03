@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser, canAccessSession } from "@/lib/api-auth";
+import { encryptSecret, maskSecretValue } from "@/lib/crypto-secrets";
 import { waManager } from "@/modules/whatsapp/manager";
 import { ensureAffiliateSocketBound } from "@/modules/whatsapp/store/autoreply";
 import {
@@ -14,8 +15,7 @@ import {
 } from "@/modules/affiliate";
 
 function maskSecret(secret?: string | null): string {
-    if (!secret || secret.length < 6) return "";
-    return `${secret.slice(0, 3)}${"•".repeat(8)}${secret.slice(-3)}`;
+    return maskSecretValue(secret);
 }
 
 export async function GET(
@@ -201,13 +201,17 @@ export async function PUT(
 
         const newShopeeSecret =
             typeof body.shopee?.secret === "string" && body.shopee.secret.trim() !== ""
-                ? body.shopee.secret.trim()
-                : prevAffiliate.shopee?.secret;
+                ? encryptSecret(body.shopee.secret.trim()) || undefined
+                : prevAffiliate.shopee?.secret
+                  ? encryptSecret(prevAffiliate.shopee.secret) || undefined
+                  : undefined;
 
         const newMlToken =
             typeof body.mercadolivre?.token === "string" && body.mercadolivre.token.trim() !== ""
-                ? body.mercadolivre.token.trim()
-                : prevAffiliate.mercadolivre?.token;
+                ? encryptSecret(body.mercadolivre.token.trim()) || undefined
+                : prevAffiliate.mercadolivre?.token
+                  ? encryptSecret(prevAffiliate.mercadolivre.token) || undefined
+                  : undefined;
 
         const updatedAffiliate: StoredAffiliateSettings = {
             enabled: body.enabled !== undefined ? Boolean(body.enabled) : prevAffiliate.enabled ?? true,

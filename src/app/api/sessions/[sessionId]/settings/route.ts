@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { NextResponse, NextRequest } from "next/server";
 import { waManager } from "@/modules/whatsapp/manager";
 import { getAuthenticatedUser, canAccessSession, isAdmin } from "@/lib/api-auth";
+import { redactSessionConfigSecrets } from "@/lib/crypto-secrets";
 
 // GET: Retrieve session settings
 export async function GET(
@@ -30,7 +31,11 @@ export async function GET(
             return NextResponse.json({ status: false, message: "Session not found", error: "Session not found" }, { status: 404 });
         }
 
-        return NextResponse.json({ status: true, message: "Session settings fetched successfully", data: session });
+        return NextResponse.json({
+            status: true,
+            message: "Session settings fetched successfully",
+            data: { ...session, config: redactSessionConfigSecrets(session.config) },
+        });
     } catch (e) {
         console.error("Get session settings error:", e);
         return NextResponse.json({ status: false, message: "Failed to get settings", error: "Failed to get settings" }, { status: 500 });
@@ -59,9 +64,18 @@ export async function PATCH(
         const body = await request.json();
         const { config } = body;
 
+        const existing = await prisma.session.findUnique({
+            where: { sessionId },
+            select: { config: true }
+        });
+        const mergedConfig = {
+            ...((existing?.config as Record<string, any>) || {}),
+            ...((config as Record<string, any>) || {}),
+        };
+
         const updated = await prisma.session.update({
             where: { sessionId },
-            data: { config }
+            data: { config: mergedConfig }
         });
 
         // Update active instance if exists
@@ -70,7 +84,11 @@ export async function PATCH(
             // In a real app we might update internal instance state
         }
 
-        return NextResponse.json({ status: true, message: "Session settings updated successfully", data: updated });
+        return NextResponse.json({
+            status: true,
+            message: "Session settings updated successfully",
+            data: { ...updated, config: redactSessionConfigSecrets(updated.config) },
+        });
 
     } catch (e) {
         console.error("Update session settings error:", e);
