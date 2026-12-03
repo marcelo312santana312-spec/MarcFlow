@@ -69,6 +69,9 @@ export class WhatsAppInstance {
             browser: ["Ubuntu", "Chrome", "20.0.04"],
             markOnlineOnConnect: botConfig?.alwaysOnline ?? true,
             syncFullHistory: true,
+            keepAliveIntervalMs: 20_000,
+            defaultQueryTimeoutMs: 60_000,
+            retryRequestDelayMs: 500,
         });
 
         // Apply Anti-Spam Wrapper to sendMessage
@@ -79,8 +82,9 @@ export class WhatsAppInstance {
             return originalSendMessage(jid, content, options);
         } as any;
 
-        // Bind Store for DB Sync
+        // Bind Store for DB Sync & Auto-Reply/Affiliate immediately so offline queue on open isn't missed
         bindSessionStore(this.socket, this.sessionId, this.io);
+        void bindAutoReply(this.socket, this.sessionId);
 
         // Bind Contact Sync
         bindContactSync(this.socket, this.sessionId);
@@ -174,7 +178,7 @@ export class WhatsAppInstance {
                     }).catch(() => {});
 
                     logger.warn("Instance",
-                        `Session ${this.sessionId} disconnected. Reconnecting (${this.reconnectCount}/${MAX_RECONNECT_ATTEMPTS})...`
+                        `Session ${this.sessionId} disconnected (code=${code ?? "unknown"}, reason=${lastDisconnect?.error?.message || "unknown"}). Reconnecting (${this.reconnectCount}/${MAX_RECONNECT_ATTEMPTS})...`
                     );
                     setTimeout(() => {
                         if (!this.isStopped) this.init();
@@ -210,14 +214,14 @@ export class WhatsAppInstance {
 
                 this.io?.to(this.sessionId).emit("connection.update", { status: "CONNECTED", qr: null });
 
+                bindAutoReply(this.socket as WASocket, this.sessionId);
+                bindPpGuard(this.socket as WASocket, this.sessionId);
+
                 try {
                     await syncGroups(this.socket as WASocket, this.sessionId);
                 } catch (e) {
                     logger.error("Instance", "Group sync failed:", e);
                 }
-
-                bindAutoReply(this.socket as WASocket, this.sessionId);
-                bindPpGuard(this.socket as WASocket, this.sessionId);
 
                 await prisma.session.update({
                     where: { sessionId: this.sessionId },

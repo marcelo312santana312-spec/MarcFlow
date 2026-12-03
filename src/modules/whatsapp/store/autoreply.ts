@@ -103,9 +103,17 @@ function extractAffiliateTextFromMessage(msg: { message?: any }): string {
     );
 }
 
-function resolveReplyTargetJid(remoteJid: string, remoteJidAlt?: string | null): string {
-    if (remoteJid.endsWith("@lid") && remoteJidAlt && remoteJidAlt.endsWith("@s.whatsapp.net")) {
-        return remoteJidAlt;
+function resolveReplyTargetJid(remoteJid: string, remoteJidAlt?: string | null, sock?: WASocket): string {
+    if (remoteJid.endsWith("@lid")) {
+        if (remoteJidAlt && remoteJidAlt.endsWith("@s.whatsapp.net")) {
+            return remoteJidAlt;
+        }
+        const lidUser = normalizeJidIdentifier(remoteJid);
+        const selfLidUser = normalizeJidIdentifier((sock?.user as any)?.lid);
+        const selfPhoneUser = normalizeJidIdentifier(sock?.user?.id);
+        if (lidUser && selfLidUser && selfPhoneUser && lidUser === selfLidUser) {
+            return `${selfPhoneUser}@s.whatsapp.net`;
+        }
     }
     return remoteJid;
 }
@@ -118,22 +126,26 @@ async function sendAffiliateSocketReply(
     msg: any,
     replyText: string
 ) {
+    const primaryTarget = effectiveRemoteJid || remoteJid;
     try {
-        const sent = await sock.sendMessage(remoteJid, { text: replyText }, { quoted: msg });
+        const sent = await sock.sendMessage(primaryTarget, { text: replyText }, { quoted: msg });
         trackBotSent(sent);
-        logger.info("Affiliate", `[${sessionId}] Resposta enviada para ${remoteJid}`);
+        logger.info("Affiliate", `[${sessionId}] Resposta enviada para ${primaryTarget}`);
         return;
     } catch (err) {
-        logger.warn("Affiliate", `[${sessionId}] Falha ao responder com quoted para ${remoteJid}, tentando fallback`, err);
+        logger.warn("Affiliate", `[${sessionId}] Falha ao responder com quoted para ${primaryTarget}, tentando fallback`, err);
     }
 
-    const fallbackTarget = effectiveRemoteJid || remoteJid;
-    try {
-        const sentFallback = await sock.sendMessage(fallbackTarget, { text: replyText });
-        trackBotSent(sentFallback);
-        logger.info("Affiliate", `[${sessionId}] Resposta enviada via fallback para ${fallbackTarget}`);
-    } catch (fallbackErr) {
-        logger.error("Affiliate", `[${sessionId}] Falha definitiva ao enviar resposta de afiliado para ${fallbackTarget}`, fallbackErr);
+    const fallbackTargets = Array.from(new Set([primaryTarget, remoteJid].filter(Boolean)));
+    for (const target of fallbackTargets) {
+        try {
+            const sentFallback = await sock.sendMessage(target, { text: replyText });
+            trackBotSent(sentFallback);
+            logger.info("Affiliate", `[${sessionId}] Resposta enviada via fallback para ${target}`);
+            return;
+        } catch (fallbackErr) {
+            logger.error("Affiliate", `[${sessionId}] Falha no fallback para ${target}`, fallbackErr);
+        }
     }
 }
 
@@ -176,7 +188,7 @@ async function handleAffiliateMessageForSocket(params: {
     }
 
     const remoteJidAlt = (msg?.key as any)?.remoteJidAlt as string | undefined;
-    const effectiveRemoteJid = resolveReplyTargetJid(remoteJid, remoteJidAlt);
+    const effectiveRemoteJid = resolveReplyTargetJid(remoteJid, remoteJidAlt, sock);
 
     const result = await processIncomingAffiliateMessage(
         {
@@ -307,9 +319,22 @@ export async function bindAutoReply(sock: WASocket, sessionId: string) {
         if (type !== 'notify' && type !== 'append') return;
         if (type === 'append') {
             const selfMsgs = messages.filter((m) => Boolean(m.key?.fromMe) && isSelfNoteChat(sock, m));
-            if (selfMsgs.length === 0) return;
-            const sess = await prisma.session.findUnique({ where: { sessionId }, select: { config: true } }).catch(() => null);
+            const tenMinutesAgoMs = Date.now() - 10 * 60 * 1000;
+            const recentOfflineDms =
+                messages.length <= 25
+                    ? messages.filter((m) => {
+                          const rJid = m.key?.remoteJid;
+                          if (!rJid || m.key?.fromMe || rJid.endsWith("@g.us") || rJid === "status@broadcast") return false;
+                          const tsSec = typeof m.messageTimestamp === "number" ? m.messageTimestamp : Number(m.messageTimestamp || 0);
+                          return tsSec > 0 && tsSec * 1000 >= tenMinutesAgoMs;
+                      })
+                    : [];
+
+            if (selfMsgs.length === 0 && recentOfflineDms.length === 0) return;
+
+            const sess = await prisma.session.findUnique({ where: { sessionId }, select: { id: true, config: true } }).catch(() => null);
             const affSettings = ((sess as any)?.config?.affiliate as StoredAffiliateSettings) || null;
+
             for (const m of selfMsgs) {
                 await handleAffiliateMessageForSocket({
                     sock,
@@ -318,6 +343,23 @@ export async function bindAutoReply(sock: WASocket, sessionId: string) {
                     affiliateSettings: affSettings,
                     allowSelfChat: true,
                 }).catch((err) => logger.error("Affiliate", `[${sessionId}] Erro no self-chat (append)`, err));
+            }
+
+            for (const m of recentOfflineDms) {
+                const mId = m.key?.id;
+                if (mId && sess?.id) {
+                    const alreadyReplied = await prisma.message
+                        .findFirst({ where: { sessionId: sess.id, quoteId: mId }, select: { id: true } })
+                        .catch(() => null);
+                    if (alreadyReplied) continue;
+                }
+                await handleAffiliateMessageForSocket({
+                    sock,
+                    sessionId,
+                    msg: m,
+                    affiliateSettings: affSettings,
+                    allowSelfChat: false,
+                }).catch((err) => logger.error("Affiliate", `[${sessionId}] Erro ao processar fila offline (append)`, err));
             }
             return;
         }
@@ -584,7 +626,7 @@ export async function bindAutoReply(sock: WASocket, sessionId: string) {
                         {
                             settings: affiliateSettings,
                             sendText: async (_recipientJid, replyText) => {
-                                const fallbackJid = resolveReplyTargetJid(remoteJid, (msg.key as any)?.remoteJidAlt);
+                                const fallbackJid = resolveReplyTargetJid(remoteJid, (msg.key as any)?.remoteJidAlt, sock);
                                 await sendAffiliateSocketReply(sock, sessionId, remoteJid, fallbackJid, msg, replyText);
                             },
                         }

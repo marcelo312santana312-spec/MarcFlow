@@ -285,6 +285,33 @@ export const bindSessionStore = (sock: WASocket, sessionId: string, io: Server |
     });
 };
 
+async function resolveLidWithSocket(
+    jid: string,
+    dbSessionId: string,
+    inlineAlt?: string | null,
+    sock?: WASocket
+): Promise<string> {
+    const resolved = await resolveToPhoneJid(jid, dbSessionId, inlineAlt);
+    if (!isLidJid(resolved)) return resolved;
+
+    const lidUser = resolved.split("@")[0]?.split(":")[0];
+    const selfLidUser = (sock?.user as any)?.lid?.split("@")[0]?.split(":")[0];
+    const selfPhoneUser = sock?.user?.id?.split("@")[0]?.split(":")[0];
+    if (lidUser && selfLidUser && selfPhoneUser && lidUser === selfLidUser) {
+        return `${selfPhoneUser}@s.whatsapp.net`;
+    }
+
+    try {
+        const mapped = await (sock as any)?.signalRepository?.lidMapping?.getPNForLID?.(resolved);
+        if (mapped && typeof mapped === "string" && !isLidJid(mapped)) {
+            const phone = mapped.split("@")[0]?.split(":")[0];
+            if (phone) return `${phone}@s.whatsapp.net`;
+        }
+    } catch {}
+
+    return resolved;
+}
+
 async function processAndSaveMessage(
     msg: WAMessage,
     dbSessionId: string,
@@ -304,7 +331,12 @@ async function processAndSaveMessage(
         : new Date();
 
     // Filter out Protocol & Empty Messages
-    if (!msg.message) return false;
+    if (!msg.message) {
+        if (msg.messageStubType) {
+            logger.warn("Store", `[${sessionId}] Mensagem sem payload (stub=${msg.messageStubType}, jid=${remoteJid}, id=${keyId}, fromMe=${fromMe})`);
+        }
+        return false;
+    }
     if (!keyId || !remoteJid) return false;
 
     // Ignore specific technical message types
@@ -493,10 +525,10 @@ async function processAndSaveMessage(
     // --- Normalize LID JIDs to @s.whatsapp.net ---
     let normalizedRemoteJid = remoteJid;
     if (isLidJid(remoteJid)) {
-        normalizedRemoteJid = await resolveToPhoneJid(remoteJid, dbSessionId, remoteJidAlt);
+        normalizedRemoteJid = await resolveLidWithSocket(remoteJid, dbSessionId, remoteJidAlt, sock);
     }
     if (senderJid && isLidJid(senderJid)) {
-        senderJid = await resolveToPhoneJid(senderJid, dbSessionId, remoteJidAlt);
+        senderJid = await resolveLidWithSocket(senderJid, dbSessionId, remoteJidAlt, sock);
     }
 
 
