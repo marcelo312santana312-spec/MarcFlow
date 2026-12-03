@@ -4,7 +4,7 @@ import { normalizeMessageContent, downloadMediaMessage } from "@whiskeysockets/b
 import { logger } from "@/lib/logger";
 import { decryptNullableSecret } from "@/lib/crypto-secrets";
 import { redactCrmSettings } from "@/lib/crm-settings";
-import { ensureDefaultPipeline, getTeamOwnerId } from "@/app/api/crm/_helpers";
+import { ensureDefaultPipeline, getTeamOwnerId } from "@/lib/crm-pipeline";
 import { shouldSuppressAutoReply } from "@/modules/flows/engine";
 import { generateAiReply, transcribeAudioWithGemini } from "@/modules/whatsapp/ai-assistant";
 import { buildCelebrationChatContext } from "@/modules/celebration/chat-context";
