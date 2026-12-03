@@ -57,7 +57,7 @@ export interface FlowBlueprint {
     suggestedKeyword?: string;
 }
 
-const TEXT_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"];
+const TEXT_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.5-flash", "gemini-2.5-flash"];
 
 export async function resolveFlowGeminiKey(
     sessionSlug: string
@@ -84,18 +84,31 @@ export async function resolveFlowGeminiKey(
 }
 
 export function createClients(apiKey: string): GoogleGenAI[] {
-    const isVertexExpressKey = apiKey.startsWith("AQ.");
-    const primary = new GoogleGenAI(
-        isVertexExpressKey
-            ? { vertexai: true, apiKey }
-            : { apiKey }
-    );
-    const secondary = new GoogleGenAI(
-        isVertexExpressKey
-            ? { apiKey }
-            : { vertexai: true, apiKey }
-    );
-    return [primary, secondary];
+    // Novas chaves do Google AI Studio (inclusive prefixo AQ.) usam primeiro a Gemini API;
+    // se a chave for exclusiva de Vertex Express Mode, faz fallback para vertexai: true.
+    const geminiApi = new GoogleGenAI({ apiKey });
+    const vertexExpress = new GoogleGenAI({ vertexai: true, apiKey });
+    return [geminiApi, vertexExpress];
+}
+
+function formatGeminiError(err: unknown): Error {
+    const raw = err instanceof Error ? err.message : String(err || "");
+    if (raw.includes("402") || raw.includes("prepayment credits") || raw.includes("RESOURCE_EXHAUSTED")) {
+        return new Error("Créditos pré-pagos do projeto Google esgotados (erro 402). Verifique em https://ai.studio/projects.");
+    }
+    if (raw.includes("429") || raw.includes("rate limit") || raw.includes("Quota exceeded")) {
+        return new Error("Limite temporário de requisições no Google Gemini (erro 429). Tente novamente em alguns segundos.");
+    }
+    if (raw.includes("503") || raw.includes("high demand") || raw.includes("UNAVAILABLE")) {
+        return new Error("O modelo do Google Gemini está com alta demanda no momento (erro 503). Tente novamente em instantes.");
+    }
+    if (raw.includes("403") || raw.includes("API_KEY_SERVICE_BLOCKED") || raw.includes("PERMISSION_DENIED")) {
+        return new Error("Chave de API sem permissão no Google (erro 403). Gere uma chave no Google AI Studio.");
+    }
+    if (raw.includes("401") || raw.includes("API_KEY_INVALID")) {
+        return new Error("Chave de API do Google inválida. Verifique se colou a chave completa.");
+    }
+    return err instanceof Error ? err : new Error("Não foi possível comunicar com o Google Gemini.");
 }
 
 async function generateJsonWithGemini<T>(apiKey: string, prompt: string): Promise<T> {
@@ -123,9 +136,7 @@ async function generateJsonWithGemini<T>(apiKey: string, prompt: string): Promis
         }
     }
 
-    throw lastError instanceof Error
-        ? lastError
-        : new Error("Não foi possível comunicar com o Google Gemini.");
+    throw formatGeminiError(lastError);
 }
 
 function slugifyFieldKey(raw: string, fallbackIndex: number): string {

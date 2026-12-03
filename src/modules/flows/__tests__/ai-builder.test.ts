@@ -54,9 +54,11 @@ test("compileBlueprintToFlowGraph gera grafo válido sem erros de validação pa
 });
 
 
-test("createClients ativa Vertex AI Express Mode sem project fixo para chaves AQ.", () => {
+test("createClients inclui cliente Gemini API e fallback Vertex Express Mode sem project fixo", () => {
     const clients = createClients("AQ.Ab8RN6JM3Vb_dummy");
-    const primary = clients[0] as unknown as { vertexai: boolean; apiClient?: { getBaseUrl?: () => string } };
-    assert.equal(primary.vertexai, true);
-    assert.equal(primary.apiClient?.getBaseUrl?.(), "https://aiplatform.googleapis.com/");
+    const geminiApi = clients[0] as unknown as { vertexai: boolean };
+    const vertexExpress = clients[1] as unknown as { vertexai: boolean; apiClient?: { getBaseUrl?: () => string } };
+    assert.equal(geminiApi.vertexai, false);
+    assert.equal(vertexExpress.vertexai, true);
+    assert.equal(vertexExpress.apiClient?.getBaseUrl?.(), "https://aiplatform.googleapis.com/");
 });
