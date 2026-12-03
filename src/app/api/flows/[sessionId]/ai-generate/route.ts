@@ -5,9 +5,12 @@ import { fail, ok, resolveSession } from "@/lib/flow-api";
 import { encryptSecret } from "@/lib/crypto-secrets";
 import {
     askFlowFormatQuestions,
+    compileBlueprintToFlowGraph,
     generateFlowFromPromptAndAnswers,
     resolveFlowGeminiKey,
 } from "@/modules/flows/ai-builder";
+import { parseSurveyTextToBlueprint } from "@/modules/flows/text-parser";
+import { validateGraph, type FlowGraph } from "@/modules/flows/types";
 
 type P = { params: Promise<{ sessionId: string }> };
 
@@ -34,7 +37,82 @@ const postSchema = z.discriminatedUnion("action", [
             )
             .default([]),
     }),
+    z.object({
+        action: z.literal("import-text"),
+        rawText: z.string().min(5, "Cole o texto com pelo menos uma pergunta").max(15000),
+        flowName: z.string().max(120).optional(),
+        mode: z.enum(["poll", "number", "list"]).default("poll"),
+        buttonText: z.string().max(20).optional(),
+        welcomeMessage: z.string().max(1000).optional(),
+        closingMessage: z.string().max(1000).optional(),
+        suggestedKeyword: z.string().max(40).optional(),
+        autoPublish: z.boolean().optional(),
+    }),
 ]);
+
+async function persistCompiledFlow(params: {
+    dbSessionId: string;
+    flowName: string;
+    graph: FlowGraph;
+    fields: { key: string; label: string }[];
+    autoPublish?: boolean;
+    suggestedKeyword?: string;
+}) {
+    for (const f of params.fields) {
+        await prisma.fieldDefinition.upsert({
+            where: {
+                sessionId_scope_key: {
+                    sessionId: params.dbSessionId,
+                    scope: "CONTACT",
+                    key: f.key,
+                },
+            },
+            create: {
+                sessionId: params.dbSessionId,
+                scope: "CONTACT",
+                key: f.key,
+                label: f.label,
+                type: "TEXT",
+            },
+            update: {
+                label: f.label,
+            },
+        });
+    }
+
+    const shouldPublish = params.autoPublish === true;
+    const keyword = params.suggestedKeyword?.trim();
+
+    return prisma.flow.create({
+        data: {
+            sessionId: params.dbSessionId,
+            name: params.flowName,
+            status: shouldPublish ? "ACTIVE" : "DRAFT",
+            draftGraph: params.graph as object,
+            ...(shouldPublish
+                ? {
+                      publishedGraph: params.graph as object,
+                      publishedAt: new Date(),
+                  }
+                : {}),
+            ...(keyword
+                ? {
+                      triggers: {
+                          create: [
+                              {
+                                  type: "KEYWORD",
+                                  keyword,
+                                  matchType: "CONTAINS",
+                                  priority: 0,
+                              },
+                          ],
+                      },
+                  }
+                : {}),
+        },
+        select: { id: true, name: true, status: true },
+    });
+}
 
 /**
  * Verifica se a sessão já possui chave do Google Gemini configurada (sem expor a chave).
@@ -85,6 +163,41 @@ export async function POST(request: NextRequest, { params }: P) {
         return ok({ hasKey: true, source: "session" }, "Chave do Google Gemini salva com criptografia!");
     }
 
+    if (body.action === "import-text") {
+        const parsedSurvey = parseSurveyTextToBlueprint(body.rawText, {
+            flowName: body.flowName,
+            mode: body.mode,
+            buttonText: body.buttonText,
+            welcomeMessage: body.welcomeMessage,
+            closingMessage: body.closingMessage,
+        });
+
+        if (parsedSurvey.blueprint.steps.length === 0) {
+            return fail("Não foi possível identificar perguntas no texto. Numere as perguntas (ex.: 1. Qual...?) ou termine com '?'.");
+        }
+
+        const { graph, fields } = compileBlueprintToFlowGraph(parsedSurvey.blueprint);
+        const issues = validateGraph(graph);
+        const errors = issues.filter((i) => i.level === "error");
+        if (errors.length > 0) {
+            return fail(`Erro na estrutura gerada: ${errors[0].message}`);
+        }
+
+        const created = await persistCompiledFlow({
+            dbSessionId: r.session.id,
+            flowName: parsedSurvey.blueprint.flowName,
+            graph,
+            fields,
+            autoPublish: body.autoPublish,
+            suggestedKeyword: body.suggestedKeyword,
+        });
+
+        return ok(
+            { ...created, questionCount: parsedSurvey.blueprint.steps.length, warnings: parsedSurvey.warnings },
+            `Fluxo "${created.name}" criado com ${parsedSurvey.blueprint.steps.length} pergunta(s)!`
+        );
+    }
+
     const { apiKey } = await resolveFlowGeminiKey(sessionId);
     if (!apiKey) {
         return fail(
@@ -106,57 +219,13 @@ export async function POST(request: NextRequest, { params }: P) {
             preferredName: body.flowName,
         });
 
-        for (const f of generated.fields) {
-            await prisma.fieldDefinition.upsert({
-                where: {
-                    sessionId_scope_key: {
-                        sessionId: r.session.id,
-                        scope: "CONTACT",
-                        key: f.key,
-                    },
-                },
-                create: {
-                    sessionId: r.session.id,
-                    scope: "CONTACT",
-                    key: f.key,
-                    label: f.label,
-                    type: "TEXT",
-                },
-                update: {
-                    label: f.label,
-                },
-            });
-        }
-
-        const shouldPublish = body.autoPublish === true;
-        const created = await prisma.flow.create({
-            data: {
-                sessionId: r.session.id,
-                name: generated.flowName,
-                status: shouldPublish ? "ACTIVE" : "DRAFT",
-                draftGraph: generated.graph as object,
-                ...(shouldPublish
-                    ? {
-                          publishedGraph: generated.graph as object,
-                          publishedAt: new Date(),
-                      }
-                    : {}),
-                ...(generated.suggestedKeyword
-                    ? {
-                          triggers: {
-                              create: [
-                                  {
-                                      type: "KEYWORD",
-                                      keyword: generated.suggestedKeyword,
-                                      matchType: "CONTAINS",
-                                      priority: 0,
-                                  },
-                              ],
-                          },
-                      }
-                    : {}),
-            },
-            select: { id: true, name: true, status: true },
+        const created = await persistCompiledFlow({
+            dbSessionId: r.session.id,
+            flowName: generated.flowName,
+            graph: generated.graph,
+            fields: generated.fields,
+            autoPublish: body.autoPublish,
+            suggestedKeyword: generated.suggestedKeyword,
         });
 
         return ok(created, "Fluxo criado pela IA do Google Gemini!");

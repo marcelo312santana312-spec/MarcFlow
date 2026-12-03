@@ -178,7 +178,7 @@ export default function FlowsPage() {
                     </div>
                     <div className="flex flex-wrap gap-3">
                         <Button variant="outline" onClick={() => setAiOpen(true)} className="h-12 rounded-xl border-violet-500/40 px-5 text-[15px] font-semibold text-violet-700 hover:bg-violet-500/10 dark:text-violet-300">
-                            <Wand2 className="h-5 w-5" /> Criar com IA (Gemini)
+                            <Wand2 className="h-5 w-5" /> Colar Perguntas / IA
                         </Button>
                         <Button variant="outline" onClick={() => setTemplatesOpen(true)} className="h-12 rounded-xl border-[#12A35E]/40 px-5 text-[15px] font-semibold text-[#0E8A4F] hover:bg-[#E7F6EE]">
                             <Sparkles className="h-5 w-5" /> Usar Template de Nicho

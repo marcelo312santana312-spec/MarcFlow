@@ -114,6 +114,7 @@ function formatGeminiError(err: unknown): Error {
 async function generateJsonWithGemini<T>(apiKey: string, prompt: string): Promise<T> {
     const clients = createClients(apiKey);
     let lastError: unknown = null;
+    let priorityError: unknown = null;
 
     for (const client of clients) {
         for (const model of TEXT_MODELS) {
@@ -132,11 +133,16 @@ async function generateJsonWithGemini<T>(apiKey: string, prompt: string): Promis
                 return JSON.parse(cleaned) as T;
             } catch (err) {
                 lastError = err;
+                const msg = err instanceof Error ? err.message : String(err || "");
+                // Não deixa um 403 secundário do fallback Vertex mascarar erro real de créditos (402) ou chave inválida (401)
+                if (!priorityError && (msg.includes("402") || msg.includes("RESOURCE_EXHAUSTED") || msg.includes("401"))) {
+                    priorityError = err;
+                }
             }
         }
     }
 
-    throw formatGeminiError(lastError);
+    throw formatGeminiError(priorityError || lastError);
 }
 
 function slugifyFieldKey(raw: string, fallbackIndex: number): string {

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { compileBlueprintToFlowGraph, createClients } from "../ai-builder";
+import { parseSurveyTextToBlueprint } from "../text-parser";
 import { validateGraph } from "../types";
 
 test("compileBlueprintToFlowGraph gera grafo válido sem erros de validação para menu e input", () => {
@@ -61,4 +62,79 @@ test("createClients inclui cliente Gemini API e fallback Vertex Express Mode sem
     assert.equal(geminiApi.vertexai, false);
     assert.equal(vertexExpress.vertexai, true);
     assert.equal(vertexExpress.apiClient?.getBaseUrl?.(), "https://aiplatform.googleapis.com/");
+});
+
+
+test("parseSurveyTextToBlueprint converte roteiro colado com ( ) e perguntas abertas em FlowGraph válido", () => {
+    const raw = `
+2. Qual tipo de gelinho você prefere?
+
+( ) Cremoso, feito com leite e bastante recheio
+
+( ) Frutado, mais refrescante
+
+( ) Com pedaços de frutas ou chocolate
+
+( ) Recheado, com uma surpresa no meio
+
+( ) Gosto de todos!
+
+3. Qual tamanho você prefere comprar?
+
+( ) Pequeno — para experimentar
+
+( ) Médio — tamanho tradicional
+
+( ) Grande — para aproveitar mais
+
+( ) Não tenho preferência
+
+4. Quanto você pagaria por um gelinho gourmet de boa qualidade?
+
+( ) R$ 3,00 a R$ 4,00
+
+( ) R$ 5,00 a R$ 6,00
+
+( ) R$ 7,00 a R$ 8,00
+
+( ) Mais de R$ 8,00, dependendo do sabor e dos ingredientes
+
+5. O que mais importa para você na hora de comprar um gelinho gourmet?
+
+( ) Sabor e qualidade
+
+( ) Preço acessível
+
+( ) Bastante recheio e cremosidade
+
+( ) Ingredientes de qualidade
+
+( ) Tamanho e quantidade
+
+( ) Variedade de sabores
+
+6. Tem algum outro sabor que você gostaria de sugerir?
+`;
+
+    const parsed = parseSurveyTextToBlueprint(raw, {
+        flowName: "Pesquisa Gelinho",
+        mode: "poll",
+    });
+
+    assert.equal(parsed.blueprint.steps.length, 5);
+    assert.equal(parsed.blueprint.steps[0].kind, "menu");
+    if (parsed.blueprint.steps[0].kind === "menu") {
+        assert.equal(parsed.blueprint.steps[0].options.length, 5);
+        assert.equal(parsed.blueprint.steps[0].options[0], "Cremoso, feito com leite e bastante recheio");
+    }
+    assert.equal(parsed.blueprint.steps[3].kind, "menu");
+    if (parsed.blueprint.steps[3].kind === "menu") {
+        assert.equal(parsed.blueprint.steps[3].options.length, 6);
+    }
+    assert.equal(parsed.blueprint.steps[4].kind, "input");
+
+    const { graph, fields } = compileBlueprintToFlowGraph(parsed.blueprint);
+    const issues = validateGraph(graph);
+    assert.equal(issues.filter((i) => i.level === "error").length, 0);
+    assert.equal(fields.length, 1);
 });
