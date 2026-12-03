@@ -6,6 +6,7 @@ export interface ParseSurveyOptions {
     welcomeMessage?: string;
     closingMessage?: string;
     buttonText?: string;
+    multiIndices?: number[];
 }
 
 export interface ParsedSurveyPreview {
@@ -132,10 +133,16 @@ export function parseSurveyTextToBlueprint(
                     `Pergunta ${index} tinha ${item.options.length} opções e foi limitada a ${maxOpts} pelo formato escolhido.`
                 );
             }
+            const autoMulti = /m[uú]ltipla\s+escolha|mais\s+de\s+um|quantas\s+quiser|v[aá]rias\s+op[cç][oõ]es/i.test(
+                item.question
+            );
+            const allowMultiple =
+                mode !== "list" && (opts.multiIndices ? opts.multiIndices.includes(idx) : autoMulti);
             return {
                 kind: "menu",
                 blockName,
                 mode,
+                ...(allowMultiple ? { allowMultiple: true } : {}),
                 ...(mode === "list" && opts.buttonText ? { buttonText: opts.buttonText } : {}),
                 question: item.question,
                 options: item.options,

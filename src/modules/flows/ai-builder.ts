@@ -31,6 +31,7 @@ export type BlueprintStep =
           kind: "menu";
           blockName: string;
           mode: "poll" | "list" | "number";
+          allowMultiple?: boolean;
           question: string;
           options: string[];
           buttonText?: string;
@@ -315,6 +316,7 @@ export function compileBlueprintToFlowGraph(blueprint: FlowBlueprint): {
                 data: {
                     name: String(step.blockName || `Pergunta ${stepCounter}`).trim().slice(0, 50),
                     mode,
+                    ...(step.allowMultiple && mode !== "list" ? { allowMultiple: true } : {}),
                     ...(mode === "list" && step.buttonText ? { buttonText: String(step.buttonText).trim().slice(0, 20) } : {}),
                     question,
                     invalidText: "Por favor, escolha uma das opções acima para continuar.",

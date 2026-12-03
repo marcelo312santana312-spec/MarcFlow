@@ -288,7 +288,7 @@ function MenuEditor({ node, set, color }: { node: FlowNode<"menu">; set: (d: Men
     return (
         <div className="space-y-4">
             <Section title="Como o contato responde">
-                <RadioGroup value={d.mode || "number"} onValueChange={v => set({ ...d, mode: v as "poll" | "number" | "list" })} className="gap-2">
+                <RadioGroup value={d.mode || "number"} onValueChange={v => { const nextMode = v as "poll" | "number" | "list"; set({ ...d, mode: nextMode, ...(nextMode === "list" ? { allowMultiple: false } : {}) }); }} className="gap-2">
                     <label className="flex cursor-pointer items-start gap-2.5">
                         <RadioGroupItem value="list" className="mt-0.5" />
                         <span className="text-[13px]"><b>Lista suspensa (&quot;Ver opções&quot;)</b> — abre menu suspenso na tela<span className="block text-[11px] text-muted-foreground">Até {LIST_MAX_OPTIONS} opções com botão &quot;Ver opções&quot; (nativeFlow single_select).</span></span>
@@ -302,11 +302,21 @@ function MenuEditor({ node, set, color }: { node: FlowNode<"menu">; set: (d: Men
                         <span className="text-[13px]"><b>Número</b> — digita o número<span className="block text-[11px] text-muted-foreground">Pergunta e opções numeradas numa mensagem de texto.</span></span>
                     </label>
                 </RadioGroup>
-                {list && (
+                {list ? (
                     <div className="pt-2 space-y-1">
                         <Label className="text-xs">Texto do botão suspenso</Label>
                         <Input className="h-9" maxLength={20} placeholder="Ver opções" value={d.buttonText || ""} onChange={e => set({ ...d, buttonText: e.target.value })} />
                     </div>
+                ) : (
+                    <label className="mt-2 flex cursor-pointer items-start gap-2 rounded-lg border bg-muted/30 p-2.5">
+                        <Checkbox checked={Boolean(d.allowMultiple)} onCheckedChange={v => set({ ...d, allowMultiple: v === true })} className="mt-0.5" />
+                        <span className="text-[12px] leading-snug">
+                            <b>Permitir marcar mais de uma opção</b>
+                            <span className="block text-[11px] text-muted-foreground">
+                                {poll ? "Cliente pode marcar várias caixinhas na enquete (avança 10s após o último toque ou ao digitar \"ok\")." : "Cliente pode digitar várias opções juntas (ex.: 1 e 3 ou 1, 2)."}
+                            </span>
+                        </span>
+                    </label>
                 )}
             </Section>
             <Section title={poll ? "Pergunta da enquete" : "Pergunta"} hint={poll

@@ -145,7 +145,7 @@ function describe(l: RunLog, nodes: { id: string; type: string }[]): string {
     if (l.event === "ENTER") return type ? BLOCKS[type].label : "";
     if (l.event === "SEND") return String(d.summary || "") + (d.to ? ` → ${d.to}` : "");
     if (l.event === "WAIT") return d.until ? `até ${new Date(String(d.until)).toLocaleString("pt-BR")}` : "";
-    if (l.event === "INPUT") return d.option ? `opção ${d.option} (${d.text})` : `${d.field ? d.field + " = " : ""}${d.value ?? ""}`;
+    if (l.event === "INPUT") return Array.isArray(d.texts) ? `opções ${(d.options as number[] | undefined)?.join(", ") || ""} (${d.text})` : d.option ? `opção ${d.option} (${d.text})` : `${d.field ? d.field + " = " : ""}${d.value ?? ""}`;
     if (l.event === "INVALID") return `"${d.answer}" (${d.attempts ?? d.errors}ª)`;
     if (l.event === "BRANCH") return d.result !== undefined ? (d.result ? "Verdadeiro" : "Falso") : d.option ? `Opção ${d.option}` : String(d.path || d.skipped || "");
     if (l.event === "ERROR") return String(d.error || "");

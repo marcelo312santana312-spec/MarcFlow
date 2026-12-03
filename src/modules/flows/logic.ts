@@ -34,8 +34,43 @@ export function matchMenuOption(input: string, options: MenuOption[]): MenuOptio
     return options.find(o => fold(o.text) === f) ?? null;
 }
 
-export function menuText(question: string, options: MenuOption[]): string {
-    return `${question}\n\n${options.map((o, i) => `${i + 1}. ${o.text}`).join("\n")}`;
+/**
+ * Matches one or more menu options from input like "1, 3", "1 e 3", "1 2", or option texts separated by comma/newline.
+ */
+export function matchMultipleMenuOptions(input: string, options: MenuOption[]): MenuOption[] {
+    const single = matchMenuOption(input, options);
+    if (single) return [single];
+
+    const parts = input
+        .split(/[,;\n/+&]+|\s+e\s+/i)
+        .map(p => p.trim())
+        .filter(Boolean);
+
+    // Também suporta números separados apenas por espaço, ex: "1 3 4"
+    const expanded: string[] = [];
+    for (const part of parts) {
+        const spaceNums = part.split(/\s+/).filter(Boolean);
+        if (spaceNums.length > 1 && spaceNums.every(t => /^\d+[.)]?$/.test(t))) {
+            expanded.push(...spaceNums);
+        } else {
+            expanded.push(part);
+        }
+    }
+
+    const picked: MenuOption[] = [];
+    const seen = new Set<string>();
+    for (const token of expanded) {
+        const opt = matchMenuOption(token, options);
+        if (!opt || seen.has(opt.id)) continue;
+        seen.add(opt.id);
+        picked.push(opt);
+    }
+    return picked;
+}
+
+export function menuText(question: string, options: MenuOption[], allowMultiple?: boolean): string {
+    const hint = allowMultiple ? "\n\n_(Pode responder mais de uma opção, ex.: 1 e 3)_" : "";
+    return `${question}\n\n${options.map((o, i) => `${i + 1}. ${o.text}`).join("\n")}${hint}`;
 }
 
 function validCpf(v: string): boolean {

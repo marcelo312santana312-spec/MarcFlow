@@ -175,12 +175,24 @@ export async function GET(request: NextRequest, { params }: P) {
 
     const rows = runs.map((run) => {
         const answers: Record<string, string> = {};
+        const multiAnswers: Record<string, string[]> = {};
 
         for (const l of run.logs) {
             const d = (l.detail as Record<string, unknown> | null) || {};
-            if (d.text !== undefined && l.nodeId) {
+            if (Array.isArray(d.texts) && l.nodeId) {
                 const col = columnsMap.get(`node:${l.nodeId}`);
-                if (col) answers[col.id] = String(d.text);
+                if (col) {
+                    const list = d.texts.map((x) => String(x)).filter(Boolean);
+                    multiAnswers[col.id] = list;
+                    answers[col.id] = list.join(", ");
+                }
+            } else if (d.text !== undefined && l.nodeId) {
+                const col = columnsMap.get(`node:${l.nodeId}`);
+                if (col) {
+                    const textVal = String(d.text);
+                    answers[col.id] = textVal;
+                    multiAnswers[col.id] = [textVal];
+                }
             } else if (d.value !== undefined) {
                 const fieldKey = d.field ? String(d.field) : "";
                 const itemId = d.itemId ? String(d.itemId) : "";
@@ -189,7 +201,9 @@ export async function GET(request: NextRequest, { params }: P) {
                 const fallbackNodeCols = l.nodeId ? colByNodeId.get(l.nodeId)?.filter((c) => c.kind === "input") : undefined;
                 const targetCol = byItem || byField || fallbackNodeCols?.find((c) => !answers[c.id]) || fallbackNodeCols?.[0];
                 if (targetCol) {
-                    answers[targetCol.id] = String(d.value);
+                    const val = String(d.value);
+                    answers[targetCol.id] = val;
+                    multiAnswers[targetCol.id] = [val];
                 }
             }
         }
@@ -198,7 +212,9 @@ export async function GET(request: NextRequest, { params }: P) {
         const savedFields = flowDataMap.get(run.contactJid) || {};
         for (const col of columns) {
             if (!answers[col.id] && col.fieldKey && savedFields[col.fieldKey]) {
-                answers[col.id] = String(savedFields[col.fieldKey]);
+                const val = String(savedFields[col.fieldKey]);
+                answers[col.id] = val;
+                multiAnswers[col.id] = [val];
             }
         }
 
@@ -217,6 +233,7 @@ export async function GET(request: NextRequest, { params }: P) {
             startedAt: run.startedAt.toISOString(),
             updatedAt: run.updatedAt.toISOString(),
             answers,
+            _multiAnswers: multiAnswers,
         };
     });
 
@@ -234,17 +251,22 @@ export async function GET(request: NextRequest, { params }: P) {
             }
         }
 
-        let totalAnswers = 0;
+        let totalSelections = 0;
+        let totalRespondents = 0;
         for (const row of rows) {
-            const raw = (row.answers[col.id] || "").trim();
-            if (!raw) continue;
-            totalAnswers++;
-            const norm = raw.toLowerCase();
-            const existing = counts.get(norm);
-            if (existing) {
-                existing.count += 1;
-            } else {
-                counts.set(norm, { label: raw, count: 1 });
+            const values = row._multiAnswers[col.id] || [];
+            const cleaned = values.map((v) => v.trim()).filter(Boolean);
+            if (cleaned.length === 0) continue;
+            totalRespondents++;
+            for (const raw of cleaned) {
+                totalSelections++;
+                const norm = raw.toLowerCase();
+                const existing = counts.get(norm);
+                if (existing) {
+                    existing.count += 1;
+                } else {
+                    counts.set(norm, { label: raw, count: 1 });
+                }
             }
         }
 
@@ -253,15 +275,18 @@ export async function GET(request: NextRequest, { params }: P) {
             .map((entry) => ({
                 label: entry.label,
                 count: entry.count,
-                percentage: totalAnswers > 0 ? Math.round((entry.count / totalAnswers) * 100) : 0,
+                percentage: totalRespondents > 0 ? Math.round((entry.count / totalRespondents) * 100) : 0,
             }));
 
         return {
             ...col,
-            totalAnswers,
+            totalAnswers: totalRespondents,
+            totalSelections,
             breakdown,
         };
     });
+
+    const publicRows = rows.map(({ _multiAnswers: _, ...rest }) => rest);
 
     if (format === "csv") {
         const header = ["Contato", "Telefone", "Status", "Teste", "Iniciado em", ...columns.map((c) => c.label)];
@@ -301,6 +326,6 @@ export async function GET(request: NextRequest, { params }: P) {
         },
         columns,
         questions,
-        rows,
+        rows: publicRows,
     });
 }

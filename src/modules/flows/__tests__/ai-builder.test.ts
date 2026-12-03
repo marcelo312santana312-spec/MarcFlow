@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { compileBlueprintToFlowGraph, createClients } from "../ai-builder";
 import { parseSurveyTextToBlueprint } from "../text-parser";
 import { validateGraph } from "../types";
+import { matchMultipleMenuOptions } from "../logic";
 
 test("compileBlueprintToFlowGraph gera grafo válido sem erros de validação para menu e input", () => {
     const { graph, fields } = compileBlueprintToFlowGraph({
@@ -137,4 +138,56 @@ test("parseSurveyTextToBlueprint converte roteiro colado com ( ) e perguntas abe
     const issues = validateGraph(graph);
     assert.equal(issues.filter((i) => i.level === "error").length, 0);
     assert.equal(fields.length, 1);
+});
+
+
+test("matchMultipleMenuOptions reconhece múltiplas escolhas (ex.: '1, 3', '1 e 4', '2 3')", () => {
+    const opts = [
+        { id: "a", text: "Cremoso, feito com leite" },
+        { id: "b", text: "Frutado, mais refrescante" },
+        { id: "c", text: "Com pedaços de frutas" },
+        { id: "d", text: "Recheado" },
+    ];
+    assert.deepEqual(matchMultipleMenuOptions("1 e 3", opts).map((o) => o.id), ["a", "c"]);
+    assert.deepEqual(matchMultipleMenuOptions("1, 2, 4", opts).map((o) => o.id), ["a", "b", "d"]);
+    assert.deepEqual(matchMultipleMenuOptions("2 4", opts).map((o) => o.id), ["b", "d"]);
+    assert.deepEqual(matchMultipleMenuOptions("Recheado, Frutado, mais refrescante", opts).map((o) => o.id), ["d"]);
+});
+
+test("validateGraph aceita saída unificada 'next' quando allowMultiple está ativo", () => {
+    const g = {
+        nodes: [
+            { id: "start", type: "start" as const, position: { x: 0, y: 0 }, data: {} },
+            {
+                id: "m1",
+                type: "menu" as const,
+                position: { x: 200, y: 0 },
+                data: {
+                    mode: "poll" as const,
+                    allowMultiple: true,
+                    question: "Quais sabores?",
+                    invalidText: "Inválido",
+                    maxErrors: 2,
+                    expireValue: 1,
+                    expireUnit: "days" as const,
+                    options: [
+                        { id: "o1", text: "Morango" },
+                        { id: "o2", text: "Maracujá" },
+                    ],
+                },
+            },
+            {
+                id: "c1",
+                type: "content" as const,
+                position: { x: 400, y: 0 },
+                data: { items: [{ id: "t1", kind: "text" as const, text: "Obrigado!" }] },
+            },
+        ],
+        edges: [
+            { id: "e1", source: "start", sourceHandle: "next", target: "m1" },
+            { id: "e2", source: "m1", sourceHandle: "next", target: "c1" },
+        ],
+    };
+    const errors = validateGraph(g).filter((i) => i.level === "error");
+    assert.equal(errors.length, 0);
 });

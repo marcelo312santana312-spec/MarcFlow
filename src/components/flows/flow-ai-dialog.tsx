@@ -100,6 +100,7 @@ export function AiFlowDialog({
     const [pasteWelcome, setPasteWelcome] = useState("");
     const [pasteClosing, setPasteClosing] = useState("");
     const [pasteAutoPublish, setPasteAutoPublish] = useState(true);
+    const [pasteMultiIndices, setPasteMultiIndices] = useState<number[]>([]);
     const [importingText, setImportingText] = useState(false);
 
     // Estado da aba "Gemini API"
@@ -149,8 +150,13 @@ export function AiFlowDialog({
             buttonText: pasteButtonText,
             welcomeMessage: pasteWelcome,
             closingMessage: pasteClosing,
+            multiIndices: pasteMultiIndices,
         });
-    }, [pasteText, pasteName, pasteMode, pasteButtonText, pasteWelcome, pasteClosing]);
+    }, [pasteText, pasteName, pasteMode, pasteButtonText, pasteWelcome, pasteClosing, pasteMultiIndices]);
+
+    const toggleMultiQuestion = (idx: number) => {
+        setPasteMultiIndices((prev) => (prev.includes(idx) ? prev.filter((x) => x !== idx) : [...prev, idx]));
+    };
 
     const handleImportText = async () => {
         if (!parsedPreview || parsedPreview.blueprint.steps.length === 0) {
@@ -170,6 +176,7 @@ export function AiFlowDialog({
                     welcomeMessage: pasteWelcome.trim() || undefined,
                     closingMessage: pasteClosing.trim() || undefined,
                     autoPublish: pasteAutoPublish,
+                    multiIndices: pasteMode === "list" ? [] : pasteMultiIndices,
                 }),
             });
             const json = await res.json().catch(() => ({}));
@@ -410,13 +417,29 @@ export function AiFlowDialog({
                                                     <span className="font-semibold text-foreground">
                                                         {idx + 1}. {s.kind === "menu" ? s.question : s.kind === "input" ? s.question : s.blockName}
                                                     </span>
-                                                    <Badge variant="outline" className="shrink-0 text-[10px]">
-                                                        {s.kind === "menu"
-                                                            ? `${s.options.length} opções`
-                                                            : s.kind === "input"
-                                                            ? "Texto aberto"
-                                                            : "Mensagem"}
-                                                    </Badge>
+                                                    <div className="flex shrink-0 items-center gap-1.5">
+                                                        {s.kind === "menu" && pasteMode !== "list" && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => toggleMultiQuestion(idx)}
+                                                                title="Permitir escolher 2 ou mais opções nesta pergunta"
+                                                                className={`rounded-full border px-2 py-0.5 text-[10px] font-medium transition ${
+                                                                    pasteMultiIndices.includes(idx)
+                                                                        ? "border-primary bg-primary text-primary-foreground"
+                                                                        : "text-muted-foreground hover:bg-muted"
+                                                                }`}
+                                                            >
+                                                                {pasteMultiIndices.includes(idx) ? "Múltipla ✓" : "1 escolha"}
+                                                            </button>
+                                                        )}
+                                                        <Badge variant="outline" className="shrink-0 text-[10px]">
+                                                            {s.kind === "menu"
+                                                                ? `${s.options.length} opções`
+                                                                : s.kind === "input"
+                                                                ? "Texto aberto"
+                                                                : "Mensagem"}
+                                                        </Badge>
+                                                    </div>
                                                 </div>
                                                 {s.kind === "menu" && (
                                                     <ul className="mt-1 space-y-0.5 pl-2 text-[11px] text-muted-foreground">

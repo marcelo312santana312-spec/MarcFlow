@@ -47,6 +47,7 @@ const postSchema = z.discriminatedUnion("action", [
         closingMessage: z.string().max(1000).optional(),
         suggestedKeyword: z.string().max(40).optional(),
         autoPublish: z.boolean().optional(),
+        multiIndices: z.array(z.number().int().min(0)).optional(),
     }),
 ]);
 
@@ -170,6 +171,7 @@ export async function POST(request: NextRequest, { params }: P) {
             buttonText: body.buttonText,
             welcomeMessage: body.welcomeMessage,
             closingMessage: body.closingMessage,
+            multiIndices: body.multiIndices,
         });
 
         if (parsedSurvey.blueprint.steps.length === 0) {

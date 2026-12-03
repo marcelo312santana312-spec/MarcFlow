@@ -42,6 +42,7 @@ export const LIST_MAX_OPTIONS = 10;
 export interface MenuData {
     /** "number" (default) = numbered text; "poll" = WhatsApp poll, the contact taps the option */
     mode?: "number" | "poll" | "list";
+    allowMultiple?: boolean;
     buttonText?: string;
     question: string;
     invalidText: string;
@@ -198,6 +199,7 @@ export function outputsOf(node: FlowNode): { id: string; label: string }[] {
         case "menu": {
             const d = node.data as MenuData;
             return [
+                ...(d.allowMultiple ? [{ id: "next", label: "Próximo passo (qualquer escolha)" }] : []),
                 ...d.options.map((o, i) => ({ id: `option:${o.id}`, label: `${i + 1}. ${o.text || "Resposta " + (i + 1)}` })),
                 ...(d.maxErrors > 0 ? [{ id: "error", label: "Saída de erro" }] : []),
                 { id: "timeout", label: "Se não responder" },
@@ -240,7 +242,8 @@ export function validateGraph(graph: FlowGraph): GraphIssue[] {
                 if (!d.question.trim()) err("escreva a pergunta.");
                 if (!d.options.length) err("adicione pelo menos uma resposta.");
                 if (d.options.some(o => !o.text.trim())) err("há uma resposta vazia.");
-                if (d.options.some(o => !graph.edges.some(e => e.source === n.id && e.sourceHandle === `option:${o.id}`))) err("há uma resposta sem caminho conectado.");
+                const hasUnifiedNext = d.allowMultiple && graph.edges.some(e => e.source === n.id && e.sourceHandle === "next");
+                if (!hasUnifiedNext && d.options.some(o => !graph.edges.some(e => e.source === n.id && e.sourceHandle === `option:${o.id}`))) err("há uma resposta sem caminho conectado.");
                 if (d.mode === "poll") {
                     if (d.options.length > POLL_MAX_OPTIONS) err(`a enquete do WhatsApp aceita no máximo ${POLL_MAX_OPTIONS} respostas.`);
                     if (d.question.length > POLL_MAX_QUESTION) err(`a pergunta da enquete passa de ${POLL_MAX_QUESTION} caracteres.`);

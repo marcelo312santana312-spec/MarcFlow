@@ -11,7 +11,7 @@ import {
     type ContentItem, type FlowAction, type FlowGraph, type FlowNode, type MenuData, type NodeDataMap,
     type RandomizerData, type SmartDelayData, type FieldScope,
 } from "./types";
-import { evalConditions, matchKeyword, matchMenuOption, menuText, pickWeighted, renderTemplate, unitMs, validateAnswer, zonedParts } from "./logic";
+import { evalConditions, fold, matchKeyword, matchMenuOption, matchMultipleMenuOptions, menuText, pickWeighted, renderTemplate, unitMs, validateAnswer, zonedParts } from "./logic";
 
 // Generous on purpose: a free-text router is a chain of ~30 conditions walked on every message.
 // Real cycles are caught by MAX_VISITS_PER_ADVANCE long before these.
@@ -23,7 +23,7 @@ const ACTIVE: FlowRun["status"][] = ["RUNNING", "WAITING_INPUT", "WAITING_DELAY"
 
 type Wait =
     | { kind: "input"; nodeId: string; itemIndex: number; attempts: number }
-    | { kind: "menu"; nodeId: string; errors: number; poll?: PollRef }
+    | { kind: "menu"; nodeId: string; errors: number; poll?: PollRef; multiSelected?: number[] }
     | { kind: "delay"; nodeId: string };
 
 /** A poll sent by a Menu block: what's needed to decrypt and read a vote on it. */
@@ -56,8 +56,9 @@ class StopRun extends Error { }
 export const isSimJid = (jid: string) => jid.endsWith("@sim");
 
 // ---------- per-contact serialization (single process: the custom server runs Next + Baileys together) ----------
-const g = global as unknown as { __flowQueues?: Map<string, Promise<unknown>>; __flowTimer?: NodeJS.Timeout };
+const g = global as unknown as { __flowQueues?: Map<string, Promise<unknown>>; __flowTimer?: NodeJS.Timeout; __flowMultiTimers?: Map<string, NodeJS.Timeout> };
 const queues = (g.__flowQueues ??= new Map());
+const multiTimers = (g.__flowMultiTimers ??= new Map());
 
 function enqueue<T>(key: string, job: () => Promise<T>): Promise<T> {
     const prev = queues.get(key) ?? Promise.resolve();
@@ -217,10 +218,10 @@ async function sendItem(ctx: Ctx, nodeId: string, item: ContentItem, vars: Recor
 }
 
 /** Sends a single-choice WhatsApp poll. We pick the secret so a vote can be decrypted later (Baileys 7 doesn't do it). */
-async function sendPoll(ctx: Ctx, nodeId: string, name: string, values: string[]): Promise<PollRef> {
+async function sendPoll(ctx: Ctx, nodeId: string, name: string, values: string[], selectableCount = 1): Promise<PollRef> {
     const secret = crypto.randomBytes(32);
     const shown = `📊 ${name}\n\n${values.map(v => `○ ${v}`).join("\n")}`;
-    const sent = await send(ctx, nodeId, { poll: { name, values, selectableCount: 1, messageSecret: secret } }, shown);
+    const sent = await send(ctx, nodeId, { poll: { name, values, selectableCount, messageSecret: secret } }, shown);
     if (isSimJid(ctx.jid)) return { id: `SIMPOLL${crypto.randomUUID()}`, secret: secret.toString("base64"), creators: [SIM_POLL_CREATOR], values };
     const me = (await getSocket(ctx.sessionId))?.user;
     if (!sent?.key.id) throw new Error("Enquete enviada sem id");
@@ -537,10 +538,10 @@ async function execute(ctx: Ctx, startNodeId: string | null, startItem = 0): Pro
                 case "menu": {
                     const d = node.data as MenuData;
                     const poll = d.mode === "poll"
-                        ? await sendPoll(ctx, node.id, renderTemplate(d.question, vars), d.options.map(o => renderTemplate(o.text, vars)))
+                        ? await sendPoll(ctx, node.id, renderTemplate(d.allowMultiple ? `${d.question} (pode marcar mais de uma)`.slice(0, 255) : d.question, vars), d.options.map(o => renderTemplate(o.text, vars)), d.allowMultiple ? 0 : 1)
                         : d.mode === "list"
                         ? (await sendList(ctx, node.id, renderTemplate(d.question, vars), renderTemplate(d.buttonText || "Ver opções", vars), d.options.map(o => renderTemplate(o.text, vars))), undefined)
-                        : (await send(ctx, node.id, { text: renderTemplate(menuText(d.question, d.options), vars) }, d.question.slice(0, 80)), undefined);
+                        : (await send(ctx, node.id, { text: renderTemplate(menuText(d.question, d.options, d.allowMultiple), vars) }, d.question.slice(0, 80)), undefined);
                     const resumeAt = new Date(Date.now() + Math.max(1, d.expireValue) * unitMs[d.expireUnit]);
                     await save(ctx, { status: "WAITING_INPUT", wait: { kind: "menu", nodeId: node.id, errors: 0, ...(poll ? { poll } : {}) }, resumeAt });
                     await log(ctx.run.id, node.id, "WAIT", { menu: d.options.length, until: resumeAt.toISOString() });
@@ -693,6 +694,16 @@ async function handleInput(ctx: Ctx, msg: IncomingMessage) {
     }
 
     const d = node.data as MenuData;
+    if (d.allowMultiple) {
+        const confirmWords = new Set(["ok", "pronto", "continuar", "enviar", "fim", "confirmar", "confirmado"]);
+        const isConfirm = wait.multiSelected?.length && confirmWords.has(fold(answer.text));
+        const selected = isConfirm
+            ? wait.multiSelected!.map(idx => d.options[idx]).filter(Boolean)
+            : matchMultipleMenuOptions(answer.text, d.options);
+        if (selected.length > 0) {
+            return finalizeMultiMenuSelection(ctx, node.id, d, selected, msg.keyId);
+        }
+    }
     const opt = matchMenuOption(answer.text, d.options);
     if (opt) {
         await bumpStat(ctx, node.id, `option:${opt.id}`);
@@ -750,6 +761,79 @@ export function onIncomingMessage(sessionId: string, dbSessionId: string, msg: I
 }
 
 /** Option index chosen in a vote, or null when it can't be decrypted or the vote was withdrawn. */
+function clearMultiTimer(runId: string) {
+    const t = multiTimers.get(runId);
+    if (t) {
+        clearTimeout(t);
+        multiTimers.delete(runId);
+    }
+}
+
+async function finalizeMultiMenuSelection(
+    ctx: Ctx,
+    nodeId: string,
+    d: MenuData,
+    selected: MenuData["options"],
+    keyId?: string
+) {
+    clearMultiTimer(ctx.run.id);
+    for (const opt of selected) {
+        await bumpStat(ctx, nodeId, `option:${opt.id}`);
+    }
+    const indices = selected.map(o => d.options.indexOf(o) + 1);
+    const texts = selected.map(o => o.text);
+    await log(ctx.run.id, nodeId, "INPUT", {
+        options: indices,
+        texts,
+        text: texts.join(" | "),
+    });
+    if (keyId) {
+        await save(ctx, { lastKeyId: keyId });
+    }
+    const nextTarget = follow(ctx, nodeId, "next") || follow(ctx, nodeId, `option:${selected[0].id}`);
+    return execute(ctx, nextTarget);
+}
+
+function scheduleMultiPollFinalize(runId: string, dbSessionId: string, sessionId: string, jid: string) {
+    clearMultiTimer(runId);
+    const t = setTimeout(() => {
+        multiTimers.delete(runId);
+        enqueue(`${dbSessionId}:${jid}`, async () => {
+            const run = await prisma.flowRun.findUnique({ where: { id: runId } });
+            if (!run || run.status !== "WAITING_INPUT") return;
+            const wait = run.wait as Wait | null;
+            if (!wait || wait.kind !== "menu" || !wait.multiSelected?.length) return;
+            const ctx = await loadCtx(run, sessionId);
+            const node = nodeById(ctx, wait.nodeId);
+            if (!node || node.type !== "menu") return;
+            const d = node.data as MenuData;
+            const selected = wait.multiSelected.map(idx => d.options[idx]).filter(Boolean);
+            if (!selected.length) return;
+            await finalizeMultiMenuSelection(ctx, node.id, d, selected);
+        }).catch(e => logger.error("Flow", "multi poll finalize failed", e));
+    }, 10_000);
+    multiTimers.set(runId, t);
+}
+
+/** All option indices chosen in a poll vote, or empty when withdrawn / undecryptable. */
+export function readPollVotes(vote: { encPayload?: Uint8Array | null; encIv?: Uint8Array | null }, poll: PollRef, voters: string[]): number[] {
+    if (!vote.encPayload || !vote.encIv) return [];
+    const enc = { encPayload: vote.encPayload, encIv: vote.encIv };
+    for (const pollCreatorJid of poll.creators) for (const voterJid of voters) {
+        try {
+            const { selectedOptions } = decryptPollVote(enc, { pollCreatorJid, pollMsgId: poll.id, pollEncKey: Buffer.from(poll.secret, "base64"), voterJid });
+            const out: number[] = [];
+            for (const rawOpt of selectedOptions || []) {
+                const hash = rawOpt ? Buffer.from(rawOpt).toString("hex") : null;
+                const i = hash ? poll.values.findIndex(v => crypto.createHash("sha256").update(v).digest("hex") === hash) : -1;
+                if (i >= 0 && !out.includes(i)) out.push(i);
+            }
+            return out;
+        } catch { /* wrong jid pair: GCM auth fails, try the next */ }
+    }
+    return [];
+}
+
 export function readPollVote(vote: { encPayload?: Uint8Array | null; encIv?: Uint8Array | null }, poll: PollRef, voters: string[]): number | null {
     if (!vote.encPayload || !vote.encIv) return null;
     const enc = { encPayload: vote.encPayload, encIv: vote.encIv };
@@ -778,6 +862,22 @@ export function onPollVote(sessionId: string, dbSessionId: string, msg: Pick<WAM
             const poll = (active?.wait as Wait | null)?.kind === "menu" ? (active!.wait as { poll?: PollRef }).poll : undefined;
             if (!active || poll?.id !== pollId) return; // vote on an old poll or on a poll sent by hand
             const voters = [...new Set([raw, alt, jid, isSimJid(jid) ? jid : null].filter((j): j is string => !!j))];
+            const ctx = await loadCtx(active, sessionId);
+            const node = nodeById(ctx, active.wait && (active.wait as Wait).nodeId ? (active.wait as { nodeId: string }).nodeId : "");
+            const menuData = node?.type === "menu" ? (node.data as MenuData) : null;
+            if (menuData?.allowMultiple) {
+                const indices = readPollVotes(upd.vote!, poll, voters);
+                if (!indices.length) {
+                    clearMultiTimer(active.id);
+                    const expireAt = new Date(Date.now() + Math.max(1, menuData.expireValue) * unitMs[menuData.expireUnit]);
+                    await save(ctx, { wait: { kind: "menu", nodeId: node!.id, errors: (active.wait as { errors?: number })?.errors ?? 0, poll, multiSelected: [] }, resumeAt: expireAt });
+                    return;
+                }
+                const debounceAt = new Date(Date.now() + 12_000);
+                await save(ctx, { wait: { kind: "menu", nodeId: node!.id, errors: (active.wait as { errors?: number })?.errors ?? 0, poll, multiSelected: indices }, resumeAt: debounceAt });
+                scheduleMultiPollFinalize(active.id, dbSessionId, sessionId, jid);
+                return;
+            }
             const i = readPollVote(upd.vote!, poll, voters);
             if (i === null) return logger.warn("Flow", `poll vote on run ${active.id} could not be read or was withdrawn`);
             const keyId = msg.key.id || `POLL${Date.now()}`;
@@ -832,7 +932,17 @@ export async function tick() {
             const wait = ctx.run.wait;
             if (!wait) return finish(ctx, "FAILED", "Espera sem estado");
             if (wait.kind === "delay") return execute(ctx, follow(ctx, wait.nodeId, "next"));
-            if (wait.kind === "menu") return timeoutPath(ctx, "timeout");
+            if (wait.kind === "menu") {
+                if (wait.multiSelected?.length) {
+                    const node = nodeById(ctx, wait.nodeId);
+                    if (node?.type === "menu") {
+                        const d = node.data as MenuData;
+                        const selected = wait.multiSelected.map(idx => d.options[idx]).filter(Boolean);
+                        if (selected.length) return finalizeMultiMenuSelection(ctx, node.id, d, selected);
+                    }
+                }
+                return timeoutPath(ctx, "timeout");
+            }
             const item = (nodeById(ctx, wait.nodeId)?.data as NodeDataMap["content"] | undefined)?.items[wait.itemIndex];
             return timeoutPath(ctx, `input:${item?.id}:timeout`);
         }).catch(e => logger.error("Flow", "tick failed", e));
