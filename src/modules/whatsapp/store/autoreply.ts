@@ -62,6 +62,144 @@ function canAutoReply(config: any, fromMe: boolean, senderJid: string): boolean 
     return false;
 }
 
+function normalizeJidIdentifier(jid: string | null | undefined): string {
+    if (!jid) return "";
+    const userPart = jid.split("@")[0] || "";
+    return userPart.split(":")[0] || "";
+}
+
+function isSelfNoteChat(sock: WASocket, msg: { key?: { remoteJid?: string | null; [k: string]: any } }): boolean {
+    const remoteJid = msg.key?.remoteJid;
+    if (!remoteJid || remoteJid.endsWith("@g.us") || remoteJid === "status@broadcast") return false;
+    const remoteJidAlt = (msg.key as any)?.remoteJidAlt as string | undefined;
+
+    const selfIds = new Set(
+        [sock.user?.id, (sock.user as any)?.lid]
+            .map((id) => normalizeJidIdentifier(id))
+            .filter(Boolean)
+    );
+    if (selfIds.size === 0) return false;
+
+    const targets = [remoteJid, remoteJidAlt]
+        .map((id) => normalizeJidIdentifier(id))
+        .filter(Boolean);
+
+    return targets.some((t) => selfIds.has(t));
+}
+
+function extractAffiliateTextFromMessage(msg: { message?: any }): string {
+    let content = msg.message;
+    if (!content) return "";
+    if (content.ephemeralMessage?.message) content = content.ephemeralMessage.message;
+    if (content.viewOnceMessage?.message) content = content.viewOnceMessage.message;
+    if (content.viewOnceMessageV2?.message) content = content.viewOnceMessageV2.message;
+
+    return (
+        content.conversation ||
+        content.extendedTextMessage?.text ||
+        content.imageMessage?.caption ||
+        content.videoMessage?.caption ||
+        ""
+    );
+}
+
+function resolveReplyTargetJid(remoteJid: string, remoteJidAlt?: string | null): string {
+    if (remoteJid.endsWith("@lid") && remoteJidAlt && remoteJidAlt.endsWith("@s.whatsapp.net")) {
+        return remoteJidAlt;
+    }
+    return remoteJid;
+}
+
+async function sendAffiliateSocketReply(
+    sock: WASocket,
+    sessionId: string,
+    remoteJid: string,
+    effectiveRemoteJid: string,
+    msg: any,
+    replyText: string
+) {
+    try {
+        const sent = await sock.sendMessage(remoteJid, { text: replyText }, { quoted: msg });
+        trackBotSent(sent);
+        logger.info("Affiliate", `[${sessionId}] Resposta enviada para ${remoteJid}`);
+        return;
+    } catch (err) {
+        logger.warn("Affiliate", `[${sessionId}] Falha ao responder com quoted para ${remoteJid}, tentando fallback`, err);
+    }
+
+    const fallbackTarget = effectiveRemoteJid || remoteJid;
+    try {
+        const sentFallback = await sock.sendMessage(fallbackTarget, { text: replyText });
+        trackBotSent(sentFallback);
+        logger.info("Affiliate", `[${sessionId}] Resposta enviada via fallback para ${fallbackTarget}`);
+    } catch (fallbackErr) {
+        logger.error("Affiliate", `[${sessionId}] Falha definitiva ao enviar resposta de afiliado para ${fallbackTarget}`, fallbackErr);
+    }
+}
+
+function isAffiliateAutoReplyEnabled(affiliateSettings: StoredAffiliateSettings | null): boolean {
+    const effectiveEnv = resolveAffiliateEnv(affiliateSettings, process.env);
+    return affiliateSettings?.enabled !== undefined
+        ? Boolean(affiliateSettings.enabled)
+        : effectiveEnv.AFFILIATE_AUTO_REPLY_ENABLED === "true" ||
+          (effectiveEnv.AFFILIATE_AUTO_REPLY_ENABLED !== "false" &&
+              (getPlatformIntegrationStatus("mercadolivre", effectiveEnv).configured ||
+                  getPlatformIntegrationStatus("shopee", effectiveEnv).configured));
+}
+
+async function handleAffiliateMessageForSocket(params: {
+    sock: WASocket;
+    sessionId: string;
+    msg: any;
+    affiliateSettings: StoredAffiliateSettings | null;
+    allowSelfChat?: boolean;
+}) {
+    const { sock, sessionId, msg, affiliateSettings, allowSelfChat = false } = params;
+    const remoteJid = msg?.key?.remoteJid as string | undefined;
+    if (!remoteJid || remoteJid === "status@broadcast") return { handled: false };
+
+    const msgId = (msg?.key?.id as string | undefined) || `${Date.now()}`;
+    if (botSentMessageIds.has(msgId)) return { handled: false };
+
+    const fromMe = Boolean(msg?.key?.fromMe);
+    const isGroup = remoteJid.endsWith("@g.us");
+    if (isGroup) return { handled: false };
+    if (fromMe && !allowSelfChat) return { handled: false };
+
+    const text = extractAffiliateTextFromMessage(msg);
+    if (!text || !hasCandidateUrlsInText(text)) return { handled: false };
+
+    const isAutoReplyOn = isAffiliateAutoReplyEnabled(affiliateSettings);
+    if (!isAutoReplyOn) {
+        logger.info("Affiliate", `[${sessionId}] Link detectado em ${remoteJid}, mas conversão automática WhatsApp está desativada`);
+        return { handled: false };
+    }
+
+    const remoteJidAlt = (msg?.key as any)?.remoteJidAlt as string | undefined;
+    const effectiveRemoteJid = resolveReplyTargetJid(remoteJid, remoteJidAlt);
+
+    const result = await processIncomingAffiliateMessage(
+        {
+            sessionId,
+            messageId: msgId,
+            remoteJid: effectiveRemoteJid,
+            fromMe,
+            allowSelfChat,
+            isGroup,
+            text,
+        },
+        {
+            settings: affiliateSettings,
+            sendText: async (_recipientJid, replyText) => {
+                await sendAffiliateSocketReply(sock, sessionId, remoteJid, effectiveRemoteJid, msg, replyText);
+            },
+        }
+    );
+
+    logger.info("Affiliate", `[${sessionId}] Processado ${msgId} (${remoteJid}, fromMe=${fromMe}, selfChat=${allowSelfChat}): ${result.action}`);
+    return { handled: result.action === "replied" || result.action === "ignored_duplicate", result };
+}
+
 export function ensureAffiliateSocketBound(sock: WASocket, sessionId: string) {
     try {
         const { waManager } = require("../manager");
@@ -84,7 +222,8 @@ export function ensureAffiliateSocketBound(sock: WASocket, sessionId: string) {
     (sock as any).__affiliateAutoReplyBound = true;
 
     sock.ev.on('messages.upsert', async ({ messages, type }) => {
-        if (type !== 'notify') return;
+        if ((sock as any).__autoReplyBound) return;
+        if (type !== 'notify' && type !== 'append') return;
 
         let affiliateSettings: StoredAffiliateSettings | null = null;
         try {
@@ -110,7 +249,10 @@ export function ensureAffiliateSocketBound(sock: WASocket, sessionId: string) {
             try {
                 const fromMe = msg.key.fromMe || false;
                 const remoteJid = msg.key.remoteJid;
-                if (!remoteJid || fromMe) continue;
+                const selfChat = fromMe && isSelfNoteChat(sock, msg);
+                if (!remoteJid || (fromMe && !selfChat)) continue;
+                if (type === 'append' && !selfChat) continue;
+                if (msg.key.id && botSentMessageIds.has(msg.key.id)) continue;
 
                 const isGroup = remoteJid.endsWith("@g.us");
                 if (isGroup || remoteJid === "status@broadcast" || remoteJid.endsWith("@newsletter")) continue;
@@ -137,13 +279,14 @@ export function ensureAffiliateSocketBound(sock: WASocket, sessionId: string) {
                         messageId: msg.key.id || `${Date.now()}`,
                         remoteJid: effectiveRemoteJid,
                         fromMe,
+                        allowSelfChat: selfChat,
                         isGroup,
                         text,
                     },
                     {
                         settings: affiliateSettings,
                         sendText: async (_recipientJid, replyText) => {
-                            await sock.sendMessage(remoteJid, { text: replyText }, { quoted: msg });
+                            await sendAffiliateSocketReply(sock, sessionId, remoteJid, effectiveRemoteJid, msg, replyText);
                         },
                     }
                 );
@@ -156,12 +299,28 @@ export function ensureAffiliateSocketBound(sock: WASocket, sessionId: string) {
 }
 
 export async function bindAutoReply(sock: WASocket, sessionId: string) {
-    ensureAffiliateSocketBound(sock, sessionId);
     // connection.open fires on every reconnect; bind once per socket or replies get duplicated
     if ((sock as any).__autoReplyBound) return;
     (sock as any).__autoReplyBound = true;
+    ensureAffiliateSocketBound(sock, sessionId);
     sock.ev.on('messages.upsert', async ({ messages, type }) => {
-        if (type !== 'notify') return;
+        if (type !== 'notify' && type !== 'append') return;
+        if (type === 'append') {
+            const selfMsgs = messages.filter((m) => Boolean(m.key?.fromMe) && isSelfNoteChat(sock, m));
+            if (selfMsgs.length === 0) return;
+            const sess = await prisma.session.findUnique({ where: { sessionId }, select: { config: true } }).catch(() => null);
+            const affSettings = ((sess as any)?.config?.affiliate as StoredAffiliateSettings) || null;
+            for (const m of selfMsgs) {
+                await handleAffiliateMessageForSocket({
+                    sock,
+                    sessionId,
+                    msg: m,
+                    affiliateSettings: affSettings,
+                    allowSelfChat: true,
+                }).catch((err) => logger.error("Affiliate", `[${sessionId}] Erro no self-chat (append)`, err));
+            }
+            return;
+        }
 
         // Fetch session ID and Bot Config once per batch (optimization)
         const session = await prisma.session.findUnique({
@@ -225,6 +384,20 @@ export async function bindAutoReply(sock: WASocket, sessionId: string) {
                 }
             }
 
+            // Permite testar links de afiliado no próprio chat ("Você / Recados") sem disparar auto-resposta de atendimento
+            const selfChatMsg = fromMe && !isGroup && isSelfNoteChat(sock, msg);
+            if (selfChatMsg) {
+                const affSettings = ((session as any)?.config?.affiliate as StoredAffiliateSettings) || null;
+                await handleAffiliateMessageForSocket({
+                    sock,
+                    sessionId,
+                    msg,
+                    affiliateSettings: affSettings,
+                    allowSelfChat: true,
+                }).catch((err) => logger.error("Affiliate", `[${sessionId}] Erro no self-chat (notify)`, err));
+                continue;
+            }
+
             // Respeita botPausedUntil no ConversationTicket antes de responder
             if (!fromMe && !isGroup) {
                 const candidates = [...new Set([ticketJid, remoteJid, senderJid].filter(Boolean))];
@@ -239,6 +412,13 @@ export async function bindAutoReply(sock: WASocket, sessionId: string) {
                     })
                     .catch(() => null);
                 if (pausedTicket) {
+                    const affSettings = ((session as any)?.config?.affiliate as StoredAffiliateSettings) || null;
+                    await handleAffiliateMessageForSocket({
+                        sock,
+                        sessionId,
+                        msg,
+                        affiliateSettings: affSettings,
+                    }).catch((err) => logger.error("Affiliate", `[${sessionId}] Erro ao processar afiliado com bot pausado`, err));
                     logger.debug("AutoReply", `Ignorando ${ticketJid}: bot pausado até ${pausedTicket.botPausedUntil?.toISOString()}`);
                     continue;
                 }
@@ -382,14 +562,7 @@ export async function bindAutoReply(sock: WASocket, sessionId: string) {
 
                 // Conversão automática de links de afiliado (Mercado Livre / Shopee) em chat direto (DM)
                 const affiliateSettings = ((session as any)?.config?.affiliate as StoredAffiliateSettings) || null;
-                const effectiveEnv = resolveAffiliateEnv(affiliateSettings, process.env);
-                const affiliateAutoReplyEnabled =
-                    affiliateSettings?.enabled !== undefined
-                        ? affiliateSettings.enabled
-                        : effectiveEnv.AFFILIATE_AUTO_REPLY_ENABLED === "true" ||
-                          (effectiveEnv.AFFILIATE_AUTO_REPLY_ENABLED !== "false" &&
-                              (getPlatformIntegrationStatus("mercadolivre", effectiveEnv).configured ||
-                                  getPlatformIntegrationStatus("shopee", effectiveEnv).configured));
+                const affiliateAutoReplyEnabled = isAffiliateAutoReplyEnabled(affiliateSettings);
 
                 let isAffiliateCandidate = false;
 
@@ -411,7 +584,8 @@ export async function bindAutoReply(sock: WASocket, sessionId: string) {
                         {
                             settings: affiliateSettings,
                             sendText: async (_recipientJid, replyText) => {
-                                await sock.sendMessage(remoteJid, { text: replyText }, { quoted: msg });
+                                const fallbackJid = resolveReplyTargetJid(remoteJid, (msg.key as any)?.remoteJidAlt);
+                                await sendAffiliateSocketReply(sock, sessionId, remoteJid, fallbackJid, msg, replyText);
                             },
                         }
                     );

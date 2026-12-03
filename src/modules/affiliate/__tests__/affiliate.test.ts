@@ -463,3 +463,57 @@ test("11. Instruções maliciosas (prompt injection) na mensagem ou no HTML do p
     assert.equal(verifyWebhookHmacSignature(body, validSig, secret), true);
     assert.equal(verifyWebhookHmacSignature(body, "sha256=" + "0".repeat(64), secret), false);
 });
+
+test("12. Chat próprio (allowSelfChat: true) permite teste sem quebrar bloqueio fromMe em terceiros", async () => {
+    const sentMessages: Array<{ jid: string; text: string }> = [];
+
+    const thirdPartySelf = await processIncomingAffiliateMessage(
+        {
+            sessionId: "sess-1",
+            messageId: "msg-self-third-party",
+            remoteJid: "5511999999999@s.whatsapp.net",
+            fromMe: true,
+            text: "https://produto.mercadolivre.com.br/MLB-111222333-mouse-_JM",
+        },
+        {
+            idempotencyStore: new IdempotencyStore(),
+            sendText: async (jid, text) => {
+                sentMessages.push({ jid, text });
+            },
+        }
+    );
+    assert.equal(thirdPartySelf.action, "ignored_self");
+
+    const selfNoteChat = await processIncomingAffiliateMessage(
+        {
+            sessionId: "sess-1",
+            messageId: "msg-self-note-chat",
+            remoteJid: "5511888888888@s.whatsapp.net",
+            fromMe: true,
+            allowSelfChat: true,
+            text: "https://produto.mercadolivre.com.br/MLB-111222333-mouse-_JM",
+        },
+        {
+            idempotencyStore: new IdempotencyStore(),
+            dnsLookupFn: publicDnsMock,
+            generators: {
+                mercadolivre: {
+                    async generate() {
+                        return {
+                            ok: true,
+                            platform: "mercadolivre",
+                            affiliateUrl: "https://mercadolivre.com/sec/selfOk",
+                        };
+                    },
+                },
+            },
+            sendText: async (jid, text) => {
+                sentMessages.push({ jid, text });
+            },
+        }
+    );
+
+    assert.equal(selfNoteChat.action, "replied");
+    assert.equal(sentMessages.length, 1);
+    assert.match(sentMessages[0].text, /mercadolivre\.com\/sec\/selfOk/);
+});

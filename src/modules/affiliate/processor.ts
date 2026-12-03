@@ -27,6 +27,7 @@ export interface IncomingAffiliateMessageEvent {
     messageId: string;
     remoteJid: string;
     fromMe: boolean;
+    allowSelfChat?: boolean;
     isGroup?: boolean;
     text: string;
 }
@@ -159,8 +160,8 @@ export async function processIncomingAffiliateMessage(
         return { action: "ignored_invalid_payload", items: [] };
     }
 
-    // 1. Ignorar mensagens enviadas pela própria conta
-    if (event.fromMe === true) {
+    // 1. Ignorar mensagens enviadas pela própria conta (exceto chat próprio "Você", quando explicitamente permitido)
+    if (event.fromMe === true && !event.allowSelfChat) {
         return { action: "ignored_self", items: [] };
     }
 
