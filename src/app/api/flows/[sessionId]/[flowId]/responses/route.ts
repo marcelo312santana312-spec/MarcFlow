@@ -233,7 +233,7 @@ export async function GET(request: NextRequest, { params }: P) {
             startedAt: run.startedAt.toISOString(),
             updatedAt: run.updatedAt.toISOString(),
             answers,
-            _multiAnswers: multiAnswers,
+            answerValues: multiAnswers,
         };
     });
 
@@ -254,7 +254,7 @@ export async function GET(request: NextRequest, { params }: P) {
         let totalSelections = 0;
         let totalRespondents = 0;
         for (const row of rows) {
-            const values = row._multiAnswers[col.id] || [];
+            const values = row.answerValues[col.id] || [];
             const cleaned = values.map((v) => v.trim()).filter(Boolean);
             if (cleaned.length === 0) continue;
             totalRespondents++;
@@ -286,7 +286,7 @@ export async function GET(request: NextRequest, { params }: P) {
         };
     });
 
-    const publicRows = rows.map(({ _multiAnswers: _, ...rest }) => rest);
+    const publicRows = rows;
 
     if (format === "csv") {
         const header = ["Contato", "Telefone", "Status", "Teste", "Iniciado em", ...columns.map((c) => c.label)];

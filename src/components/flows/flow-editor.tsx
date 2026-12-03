@@ -25,7 +25,8 @@ import { BlockNode, BLOCK_ICONS } from "./block-node";
 import { BlockPanel } from "./block-panel";
 import { EditorContext, type EditorApi, type FlowMeta } from "./editor-context";
 import { BotVarsDialog, IssuesList, RunsSheet, SimulatorSheet, TestDialog, TriggersDialog, type Trigger } from "./flow-dialogs";
-import { DispatchFlowDialog, ResponsesSheet } from "./flow-survey-dialogs";
+import { DispatchFlowDialog } from "./flow-survey-dialogs";
+import { ResponsesSheet } from "./flow-responses-sheet";
 
 export interface LoadedFlow {
     id: string;
