@@ -340,7 +340,7 @@ export function createMercadoLivreAffiliateGenerator(
                 };
             }
 
-            const endpoint = String(env.MERCADOLIVRE_AFFILIATE_API_URL).trim();
+            const endpoint = String(env.MERCADOLIVRE_AFFILIATE_API_URL || "").trim();
             const token = String(env.MERCADOLIVRE_AFFILIATE_TOKEN || "").trim();
             const tag = String(env.MERCADOLIVRE_AFFILIATE_TAG || "venddor17").trim();
 
@@ -351,6 +351,18 @@ export function createMercadoLivreAffiliateGenerator(
                 if (directResult?.ok) {
                     return directResult;
                 }
+                if (!endpoint) {
+                    return { ok: false, platform: "mercadolivre", reason: "auth_error" };
+                }
+            }
+
+            if (!endpoint) {
+                return {
+                    ok: false,
+                    platform: "mercadolivre",
+                    reason: "integration_unconfigured",
+                    missingEnvVars: ["MERCADOLIVRE_AFFILIATE_API_URL"],
+                };
             }
 
             try {

@@ -202,7 +202,14 @@ export function getPlatformIntegrationStatus(
     }
 
     if (platform === "mercadolivre") {
-        const required = ["MERCADOLIVRE_AFFILIATE_API_URL", "MERCADOLIVRE_AFFILIATE_TOKEN"];
+        const tokenVal = String(env.MERCADOLIVRE_AFFILIATE_TOKEN || "").trim();
+        const isCookieToken =
+            tokenVal.includes("ssid=") ||
+            tokenVal.includes("orguserid=") ||
+            tokenVal.includes("orgnickp=");
+        const required = isCookieToken
+            ? ["MERCADOLIVRE_AFFILIATE_TOKEN"]
+            : ["MERCADOLIVRE_AFFILIATE_API_URL", "MERCADOLIVRE_AFFILIATE_TOKEN"];
         const missing = required.filter((k) => !env[k] || !String(env[k]).trim());
         const enabledFlag = env.MERCADOLIVRE_AFFILIATE_ENABLED !== "false";
         return {

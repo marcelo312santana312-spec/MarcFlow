@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { getPlatformIntegrationStatus } from "../config";
 import {
     PublicRateLimiter,
     issuePortalChallengeToken,
@@ -121,4 +122,18 @@ test("converte URLs válidas de produto Shopee e Mercado Livre com geradores con
     assert.equal(ml.ok, true);
     assert.equal(ml.platform, "mercadolivre");
     assert.equal(ml.affiliateUrl, "https://mercadolivre.com/sec/mockML456");
+});
+
+test("Mercado Livre aceita Cookie de sessão sem exigir URL de webhook externa", () => {
+    const cookieOnly = getPlatformIntegrationStatus("mercadolivre", {
+        MERCADOLIVRE_AFFILIATE_TOKEN: "ssid=abc123; orguserid=999",
+    });
+    assert.equal(cookieOnly.configured, true);
+    assert.equal(cookieOnly.enabled, true);
+
+    const bearerWithoutUrl = getPlatformIntegrationStatus("mercadolivre", {
+        MERCADOLIVRE_AFFILIATE_TOKEN: "meu-bearer-token-simples",
+    });
+    assert.equal(bearerWithoutUrl.configured, false);
+    assert.deepEqual(bearerWithoutUrl.missingEnvVars, ["MERCADOLIVRE_AFFILIATE_API_URL"]);
 });

@@ -19,6 +19,14 @@ import {
     TableRow,
 } from "@/components/ui/table";
 import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from "@/components/ui/dialog";
+import {
     ShoppingBag,
     Save,
     RefreshCw,
@@ -44,6 +52,8 @@ import {
     Search,
     X,
     Filter,
+    HelpCircle,
+    BookOpen,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -124,6 +134,7 @@ export default function AffiliatesPage() {
     const [mlTokenPreview, setMlTokenPreview] = useState("");
     const [mlConfigured, setMlConfigured] = useState(false);
     const [showMlToken, setShowMlToken] = useState(false);
+    const [mlGuideOpen, setMlGuideOpen] = useState(false);
 
     // Templates de mensagem
     const [templates, setTemplates] = useState<AffiliateTemplatesState>(DEFAULT_TEMPLATES);
@@ -1064,20 +1075,32 @@ export default function AffiliatesPage() {
                                         )}
                                     </CardTitle>
                                     <CardDescription>
-                                        Endpoint / Builder autorizado para geração de link do Mercado Livre.
+                                        Gere links direto com seu Cookie de Afiliado ou via Webhook autorizado.
                                     </CardDescription>
                                 </div>
-                                <Switch
-                                    checked={mlEnabled}
-                                    onCheckedChange={setMlEnabled}
-                                    aria-label="Ativar Mercado Livre"
-                                />
+                                <div className="flex items-center gap-2">
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        className="h-8 text-xs gap-1.5"
+                                        onClick={() => setMlGuideOpen(true)}
+                                    >
+                                        <HelpCircle className="h-3.5 w-3.5 text-yellow-600" />
+                                        Como pegar o Token
+                                    </Button>
+                                    <Switch
+                                        checked={mlEnabled}
+                                        onCheckedChange={setMlEnabled}
+                                        aria-label="Ativar Mercado Livre"
+                                    />
+                                </div>
                             </div>
                         </CardHeader>
                         <CardContent className="space-y-4">
                             <div className="grid sm:grid-cols-2 gap-3">
                                 <div className="grid gap-2">
-                                    <Label htmlFor="ml-tag">Etiqueta de Afiliado (Tag opcional)</Label>
+                                    <Label htmlFor="ml-tag">Etiqueta de Afiliado (Tag) *</Label>
                                     <Input
                                         id="ml-tag"
                                         placeholder="Ex: sua-tag-afiliado"
@@ -1089,7 +1112,7 @@ export default function AffiliatesPage() {
                                     <Label htmlFor="ml-api-url">URL do Webhook de Conversão (opcional)</Label>
                                     <Input
                                         id="ml-api-url"
-                                        placeholder="https://seu-webhook.empresa.com/afiliados"
+                                        placeholder="Deixe vazio se usar Cookie direto"
                                         value={mlApiUrl}
                                         onChange={(e) => setMlApiUrl(e.target.value)}
                                     />
@@ -1097,8 +1120,18 @@ export default function AffiliatesPage() {
                             </div>
 
                             <div className="grid gap-2">
-                                <div className="flex items-center justify-between">
-                                    <Label htmlFor="ml-token">Token / Bearer Secret</Label>
+                                <div className="flex items-center justify-between gap-2">
+                                    <div className="flex items-center gap-2">
+                                        <Label htmlFor="ml-token">Token / Cookie de Sessão</Label>
+                                        <button
+                                            type="button"
+                                            onClick={() => setMlGuideOpen(true)}
+                                            className="text-[11px] font-medium text-primary hover:underline inline-flex items-center gap-1"
+                                        >
+                                            <BookOpen className="h-3 w-3" />
+                                            Ver passo a passo
+                                        </button>
+                                    </div>
                                     {mlHasToken && (
                                         <span className="text-[11px] text-emerald-600 font-mono">
                                             Salvo: {mlTokenPreview}
@@ -1380,6 +1413,111 @@ export default function AffiliatesPage() {
                         )}
                     </CardContent>
                 </Card>
+
+                {/* Modal de Instruções: Como obter o Token/Cookie do Mercado Livre */}
+                <Dialog open={mlGuideOpen} onOpenChange={setMlGuideOpen}>
+                    <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+                        <DialogHeader>
+                            <DialogTitle className="flex items-center gap-2">
+                                <BookOpen className="h-5 w-5 text-yellow-600" />
+                                Como obter o Token / Cookie do Mercado Livre Afiliados
+                            </DialogTitle>
+                            <DialogDescription>
+                                Siga estes passos para gerar links comissionados direto pela sua conta do Programa de Afiliados do Mercado Livre.
+                            </DialogDescription>
+                        </DialogHeader>
+
+                        <div className="space-y-4 text-sm">
+                            <div className="rounded-lg border border-yellow-500/30 bg-yellow-500/5 p-3 space-y-1 text-xs">
+                                <p className="font-semibold text-yellow-700 dark:text-yellow-400">
+                                    Pré-requisito obrigatório
+                                </p>
+                                <p className="text-muted-foreground">
+                                    Sua conta precisa estar aprovada no{" "}
+                                    <a
+                                        href="https://www.mercadolivre.com.br/afiliados"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="underline font-medium text-foreground"
+                                    >
+                                        Programa de Afiliados do Mercado Livre
+                                    </a>{" "}
+                                    e possuir uma <strong>Etiqueta / Tag de rastreamento</strong> ativa.
+                                </p>
+                            </div>
+
+                            <ol className="list-decimal list-inside space-y-3 text-muted-foreground">
+                                <li>
+                                    <strong className="text-foreground">Acesse o Gerador de Links logado:</strong> abra{" "}
+                                    <a
+                                        href="https://www.mercadolivre.com.br/afiliados/linkbuilder"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="underline text-primary"
+                                    >
+                                        mercadolivre.com.br/afiliados/linkbuilder
+                                    </a>{" "}
+                                    no navegador Chrome ou Edge usando a sua conta de afiliado.
+                                </li>
+                                <li>
+                                    <strong className="text-foreground">Abra o DevTools (Inspecionar):</strong> pressione{" "}
+                                    <code className="px-1.5 py-0.5 rounded bg-muted text-foreground">F12</code> (ou{" "}
+                                    <code className="px-1.5 py-0.5 rounded bg-muted text-foreground">Ctrl + Shift + I</code>) e clique na aba{" "}
+                                    <strong className="text-foreground">Rede (Network)</strong>.
+                                </li>
+                                <li>
+                                    <strong className="text-foreground">Gere 1 link qualquer de teste:</strong> cole a URL de qualquer produto no Gerador do Mercado Livre e clique em <em>Gerar</em>.
+                                </li>
+                                <li>
+                                    <strong className="text-foreground">Copie o Cookie de sessão:</strong> na aba <em>Rede</em>, clique na requisição chamada{" "}
+                                    <code className="px-1.5 py-0.5 rounded bg-muted text-foreground">createLink</code> (ou{" "}
+                                    <code className="px-1.5 py-0.5 rounded bg-muted text-foreground">linkbuilder</code>), abra{" "}
+                                    <strong className="text-foreground">Cabeçalhos da Requisição (Request Headers)</strong>, localize{" "}
+                                    <code className="px-1.5 py-0.5 rounded bg-muted text-foreground">cookie:</code> e copie todo o conteúdo dele (onde aparecem valores como{" "}
+                                    <code className="px-1 rounded bg-muted">ssid=...</code> e{" "}
+                                    <code className="px-1 rounded bg-muted">orguserid=...</code>).
+                                </li>
+                                <li>
+                                    <strong className="text-foreground">Cole no MarcFlow e salve:</strong>
+                                    <ul className="list-disc list-inside ml-4 mt-1.5 space-y-1 text-xs">
+                                        <li>
+                                            Em <strong>Etiqueta de Afiliado (Tag)</strong>: digite a sua tag do painel ML.
+                                        </li>
+                                        <li>
+                                            Em <strong>Token / Cookie de Sessão</strong>: cole o valor completo do <code className="px-1 rounded bg-muted">cookie</code> copiado.
+                                        </li>
+                                        <li>
+                                            Em <strong>URL do Webhook de Conversão</strong>: pode deixar <strong>em branco</strong> ao usar o Cookie direto (ou informe a URL do seu webhook n8n/API própria caso utilize Bearer Token externo).
+                                        </li>
+                                    </ul>
+                                </li>
+                            </ol>
+
+                            <div className="rounded-lg border bg-muted/40 p-3 text-xs text-muted-foreground space-y-1">
+                                <p className="font-semibold text-foreground">Dica de segurança e renovação:</p>
+                                <p>
+                                    O Cookie funciona apenas para gerar links de afiliado pela sua conta aqui no servidor e não fica visível no site público. Evite clicar em &quot;Sair&quot; nessa aba do navegador para não invalidar o token; caso expire após semanas, basta repetir o passo 4 e salvar novamente.
+                                </p>
+                            </div>
+                        </div>
+
+                        <DialogFooter className="gap-2 sm:justify-between">
+                            <Button type="button" variant="outline" asChild>
+                                <a
+                                    href="https://www.mercadolivre.com.br/afiliados/linkbuilder"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                >
+                                    <ExternalLink className="h-4 w-4 mr-1.5" />
+                                    Abrir Linkbuilder do Mercado Livre
+                                </a>
+                            </Button>
+                            <Button type="button" onClick={() => setMlGuideOpen(false)}>
+                                Entendi
+                            </Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
             </div>
         </SessionGuard>
     );
