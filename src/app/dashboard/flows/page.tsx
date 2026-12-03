@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Check, ChevronLeft, ChevronRight, Copy, FileText, Loader2, MoreVertical, Pause, Pencil, Play, Plus, Search, SlidersHorizontal, Sparkles, Trash2, Workflow, type LucideIcon } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Copy, FileText, Loader2, MoreVertical, Pause, Pencil, Play, Plus, Search, SlidersHorizontal, Sparkles, Trash2, Wand2, Workflow, type LucideIcon } from "lucide-react";
+import { AiFlowDialog } from "@/components/flows/flow-ai-dialog";
 import { FLOW_TEMPLATES, type FlowTemplate } from "@/modules/flows/templates";
 import { useSession } from "@/components/dashboard/session-provider";
 import { SessionGuard } from "@/components/dashboard/session-guard";
@@ -49,6 +50,7 @@ export default function FlowsPage() {
     const [loading, setLoading] = useState(false);
     const [createOpen, setCreateOpen] = useState(false);
     const [templatesOpen, setTemplatesOpen] = useState(false);
+    const [aiOpen, setAiOpen] = useState(false);
     const [creatingTemplateId, setCreatingTemplateId] = useState<string | null>(null);
     const [name, setName] = useState("");
     const [busy, setBusy] = useState(false);
@@ -175,6 +177,9 @@ export default function FlowsPage() {
                         <p className="mt-2 text-[17px] text-muted-foreground">Crie jornadas automáticas e organize suas conversas.</p>
                     </div>
                     <div className="flex flex-wrap gap-3">
+                        <Button variant="outline" onClick={() => setAiOpen(true)} className="h-12 rounded-xl border-violet-500/40 px-5 text-[15px] font-semibold text-violet-700 hover:bg-violet-500/10 dark:text-violet-300">
+                            <Wand2 className="h-5 w-5" /> Criar com IA (Gemini)
+                        </Button>
                         <Button variant="outline" onClick={() => setTemplatesOpen(true)} className="h-12 rounded-xl border-[#12A35E]/40 px-5 text-[15px] font-semibold text-[#0E8A4F] hover:bg-[#E7F6EE]">
                             <Sparkles className="h-5 w-5" /> Usar Template de Nicho
                         </Button>
@@ -343,6 +348,8 @@ export default function FlowsPage() {
                     </div>
                 </DialogContent>
             </Dialog>
+
+            {sessionId && <AiFlowDialog open={aiOpen} onOpenChange={setAiOpen} sessionId={sessionId} />}
 
             <Dialog open={createOpen} onOpenChange={setCreateOpen}>
                 <DialogContent>
