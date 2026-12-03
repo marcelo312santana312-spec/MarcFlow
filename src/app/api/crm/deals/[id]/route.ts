@@ -2,6 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { canAccessSession, getAuthenticatedUser } from "@/lib/api-auth";
 import { z } from "zod";
+import {
+    canAccessDealRecord,
+    DEAL_INCLUDE,
+    formatCentsBRL,
+    isStaffRole,
+    recordDealAudit,
+    triggerStageAutomationAndStock,
+} from "../../_audit";
 
 const updateDealSchema = z.object({
     stageId: z.string().optional(),
@@ -11,6 +19,11 @@ const updateDealSchema = z.object({
     followUpAt: z.string().datetime().nullable().optional(),
     contactName: z.string().nullable().optional(),
     contactPhone: z.string().nullable().optional(),
+    assignedUserId: z.string().nullable().optional(),
+    productId: z.string().nullable().optional(),
+    lostReason: z.string().max(300).nullable().optional(),
+    pauseFollowUpOnReply: z.boolean().optional(),
+    restore: z.boolean().optional(),
 });
 
 export async function GET(
@@ -29,11 +42,7 @@ export async function GET(
         const { id } = await params;
         const deal = await prisma.deal.findUnique({
             where: { id },
-            include: {
-                stage: true,
-                session: { select: { id: true, sessionId: true, name: true } },
-                notes: { orderBy: { createdAt: "desc" } },
-            },
+            include: DEAL_INCLUDE,
         });
 
         if (!deal) {
@@ -48,7 +57,7 @@ export async function GET(
             user.role,
             deal.sessionId
         );
-        if (!canAccess) {
+        if (!canAccess || !canAccessDealRecord(user, deal)) {
             return NextResponse.json(
                 { status: false, message: "Sem permissão" },
                 { status: 403 }
@@ -79,7 +88,13 @@ export async function PATCH(
         }
 
         const { id } = await params;
-        const existing = await prisma.deal.findUnique({ where: { id } });
+        const existing = await prisma.deal.findUnique({
+            where: { id },
+            include: {
+                stage: true,
+                session: { select: { id: true, sessionId: true, name: true } },
+            },
+        });
         if (!existing) {
             return NextResponse.json(
                 { status: false, message: "Negócio não encontrado" },
@@ -92,7 +107,7 @@ export async function PATCH(
             user.role,
             existing.sessionId
         );
-        if (!canAccess) {
+        if (!canAccess || !canAccessDealRecord(user, existing)) {
             return NextResponse.json(
                 { status: false, message: "Sem permissão" },
                 { status: 403 }
@@ -121,10 +136,20 @@ export async function PATCH(
         if (input.valueCents !== undefined) data.valueCents = input.valueCents;
         if (input.contactName !== undefined) data.contactName = input.contactName;
         if (input.contactPhone !== undefined) data.contactPhone = input.contactPhone;
+        if (input.lostReason !== undefined) data.lostReason = input.lostReason?.trim() || null;
+        if (input.pauseFollowUpOnReply !== undefined) data.pauseFollowUpOnReply = input.pauseFollowUpOnReply;
+        if (input.productId !== undefined) data.productId = input.productId || null;
+        if (input.assignedUserId !== undefined && !isStaffRole(user.role)) {
+            data.assignedUserId = input.assignedUserId || null;
+        }
         if (input.followUpAt !== undefined) {
             data.followUpAt = input.followUpAt ? new Date(input.followUpAt) : null;
         }
+        if (input.restore === true) {
+            data.archivedAt = null;
+        }
 
+        let targetStage = existing.stage;
         if (input.stageId) {
             const stage = await prisma.pipelineStage.findFirst({
                 where: { id: input.stageId, pipelineId: existing.pipelineId },
@@ -135,6 +160,7 @@ export async function PATCH(
                     { status: 400 }
                 );
             }
+            targetStage = stage;
             data.stageId = stage.id;
             if (!input.status) {
                 data.status = stage.isWon ? "WON" : stage.isLost ? "LOST" : "OPEN";
@@ -148,17 +174,77 @@ export async function PATCH(
         const updated = await prisma.deal.update({
             where: { id },
             data,
-            include: {
-                stage: true,
-                session: { select: { id: true, sessionId: true, name: true } },
-                notes: { orderBy: { createdAt: "desc" } },
-            },
+            include: DEAL_INCLUDE,
         });
+
+        const actorName = user.name || user.email;
+        const stageChanged = Boolean(input.stageId && input.stageId !== existing.stageId);
+
+        if (input.restore === true && existing.archivedAt) {
+            await recordDealAudit({
+                dealId: id,
+                userId: user.id,
+                actorName,
+                action: "RESTORED",
+                summary: "Negócio restaurado do arquivo para o funil.",
+            });
+        }
+        if (stageChanged) {
+            await recordDealAudit({
+                dealId: id,
+                userId: user.id,
+                actorName,
+                action: "STAGE_CHANGED",
+                summary: `Etapa alterada de "${existing.stage.name}" para "${targetStage.name}"${input.lostReason ? ` (Motivo: ${input.lostReason})` : ""}.`,
+                metadata: { fromStageId: existing.stageId, toStageId: targetStage.id, lostReason: input.lostReason || null },
+            });
+        }
+        if (input.valueCents !== undefined && input.valueCents !== existing.valueCents) {
+            await recordDealAudit({
+                dealId: id,
+                userId: user.id,
+                actorName,
+                action: "VALUE_CHANGED",
+                summary: `Valor alterado de ${formatCentsBRL(existing.valueCents)} para ${formatCentsBRL(input.valueCents)}.`,
+                metadata: { fromValueCents: existing.valueCents, toValueCents: input.valueCents },
+            });
+        }
+        if (input.assignedUserId !== undefined && input.assignedUserId !== existing.assignedUserId && !isStaffRole(user.role)) {
+            await recordDealAudit({
+                dealId: id,
+                userId: user.id,
+                actorName,
+                action: "ASSIGNED",
+                summary: updated.assignedUser
+                    ? `Responsável alterado para ${updated.assignedUser.name || updated.assignedUser.email}.`
+                    : "Responsável removido do negócio.",
+                metadata: { assignedUserId: updated.assignedUserId },
+            });
+        }
+        if (stageChanged) {
+            await triggerStageAutomationAndStock({
+                dealId: id,
+                sessionDbId: existing.session.id,
+                sessionSlug: existing.session.sessionId,
+                contactJid: updated.contactJid,
+                contactName: updated.contactName,
+                dealTitle: updated.title,
+                valueCents: updated.valueCents,
+                stageName: targetStage.name,
+                stageAutoMessage: targetStage.autoMessage,
+                becameWon: existing.status !== "WON" && updated.status === "WON",
+                productId: updated.productId,
+                actorName,
+                userId: user.id,
+            });
+        }
+
+        const fresh = await prisma.deal.findUnique({ where: { id }, include: DEAL_INCLUDE });
 
         return NextResponse.json({
             status: true,
             message: "Negócio atualizado",
-            data: updated,
+            data: fresh || updated,
         });
     } catch (error) {
         console.error("PATCH /api/crm/deals/[id] error:", error);
@@ -196,18 +282,47 @@ export async function DELETE(
             user.role,
             existing.sessionId
         );
-        if (!canAccess) {
+        if (!canAccess || !canAccessDealRecord(user, existing)) {
             return NextResponse.json(
                 { status: false, message: "Sem permissão" },
                 { status: 403 }
             );
         }
 
-        await prisma.deal.delete({ where: { id } });
+        if (existing.status === "WON" && isStaffRole(user.role)) {
+            return NextResponse.json(
+                { status: false, message: "Negócios ganhos não podem ser arquivados por atendentes." },
+                { status: 403 }
+            );
+        }
+
+        const forcePurge = new URL(req.url).searchParams.get("force") === "true";
+        if (forcePurge && existing.archivedAt && !isStaffRole(user.role)) {
+            await prisma.deal.delete({ where: { id } });
+            return NextResponse.json({
+                status: true,
+                message: "Negócio excluído permanentemente",
+            });
+        }
+
+        const archived = await prisma.deal.update({
+            where: { id },
+            data: { archivedAt: new Date(), followUpAt: null },
+            include: DEAL_INCLUDE,
+        });
+
+        await recordDealAudit({
+            dealId: id,
+            userId: user.id,
+            actorName: user.name || user.email,
+            action: "ARCHIVED",
+            summary: `Negócio "${existing.title}" arquivado com histórico preservado.`,
+        });
 
         return NextResponse.json({
             status: true,
-            message: "Negócio removido",
+            message: "Negócio arquivado com sucesso",
+            data: archived,
         });
     } catch (error) {
         console.error("DELETE /api/crm/deals/[id] error:", error);

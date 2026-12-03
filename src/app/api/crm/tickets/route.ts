@@ -113,7 +113,9 @@ export async function GET(req: NextRequest) {
         if (status && status !== "ALL") where.status = status;
         if (priority && priority !== "ALL") where.priority = priority;
         if (contactJid) where.contactJid = contactJid;
-        if (assignedUserId === "UNASSIGNED") {
+        if (user.role === "STAFF") {
+            where.OR = [{ assignedUserId: user.id }, { assignedUserId: null }];
+        } else if (assignedUserId === "UNASSIGNED") {
             where.assignedUserId = null;
         } else if (assignedUserId && assignedUserId !== "ALL") {
             where.assignedUserId = assignedUserId;

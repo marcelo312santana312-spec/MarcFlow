@@ -9,6 +9,13 @@ import {
     getUserAccessibleSessionIds,
     resolveSession,
 } from "../_helpers";
+import {
+    DEAL_INCLUDE,
+    formatCentsBRL,
+    isStaffRole,
+    recordDealAudit,
+    triggerStageAutomationAndStock,
+} from "../_audit";
 
 const createDealSchema = z.object({
     sessionId: z.string().min(1),
@@ -19,6 +26,9 @@ const createDealSchema = z.object({
     valueCents: z.number().int().min(0).optional().default(0),
     pipelineId: z.string().optional(),
     stageId: z.string().optional(),
+    assignedUserId: z.string().optional().nullable(),
+    productId: z.string().optional().nullable(),
+    pauseFollowUpOnReply: z.boolean().optional().default(true),
     followUpAt: z.string().datetime().optional().nullable(),
 });
 
@@ -38,6 +48,8 @@ export async function GET(req: NextRequest) {
         const stageId = searchParams.get("stageId");
         const status = searchParams.get("status");
         const contactJid = searchParams.get("contactJid");
+        const assignedUserId = searchParams.get("assignedUserId");
+        const includeArchived = searchParams.get("includeArchived") === "true";
         const search = searchParams.get("search")?.trim();
 
         let sessionIds = await getUserAccessibleSessionIds(user.id, user.role);
@@ -67,11 +79,20 @@ export async function GET(req: NextRequest) {
 
         const where: Record<string, unknown> = {
             sessionId: { in: sessionIds },
+            ...(includeArchived ? {} : { archivedAt: null }),
         };
+
+        if (isStaffRole(user.role)) {
+            where.assignedUserId = user.id;
+        } else if (assignedUserId === "UNASSIGNED") {
+            where.assignedUserId = null;
+        } else if (assignedUserId && assignedUserId !== "ALL") {
+            where.assignedUserId = assignedUserId;
+        }
 
         if (pipelineId) where.pipelineId = pipelineId;
         if (stageId) where.stageId = stageId;
-        if (status) where.status = status;
+        if (status && status !== "ALL") where.status = status;
         if (contactJid) where.contactJid = contactJid;
         if (search) {
             where.OR = [
@@ -85,15 +106,7 @@ export async function GET(req: NextRequest) {
         const deals = await prisma.deal.findMany({
             where,
             orderBy: [{ updatedAt: "desc" }],
-            include: {
-                stage: true,
-                session: {
-                    select: { id: true, sessionId: true, name: true },
-                },
-                notes: {
-                    orderBy: { createdAt: "desc" },
-                },
-            },
+            include: DEAL_INCLUDE,
         });
 
         return NextResponse.json({
@@ -188,6 +201,24 @@ export async function POST(req: NextRequest) {
         }
 
         const initialStatus = stage.isWon ? "WON" : stage.isLost ? "LOST" : "OPEN";
+        let resolvedValueCents = input.valueCents;
+        let resolvedProductId: string | null = input.productId || null;
+
+        if (resolvedProductId) {
+            const product = await prisma.product.findFirst({
+                where: { id: resolvedProductId, userId: ownerId },
+                select: { id: true, priceCents: true },
+            });
+            if (!product) {
+                resolvedProductId = null;
+            } else if (resolvedValueCents === 0) {
+                resolvedValueCents = product.priceCents;
+            }
+        }
+
+        const assignedUserId = isStaffRole(user.role)
+            ? user.id
+            : input.assignedUserId ?? null;
 
         const deal = await prisma.deal.create({
             data: {
@@ -199,22 +230,52 @@ export async function POST(req: NextRequest) {
                 contactPhone:
                     input.contactPhone || cleanPhoneFromJid(input.contactJid),
                 title: input.title,
-                valueCents: input.valueCents,
+                valueCents: resolvedValueCents,
                 status: initialStatus,
+                assignedUserId,
+                productId: resolvedProductId,
+                pauseFollowUpOnReply: input.pauseFollowUpOnReply,
                 followUpAt: input.followUpAt ? new Date(input.followUpAt) : null,
             },
-            include: {
-                stage: true,
-                session: { select: { id: true, sessionId: true, name: true } },
-                notes: { orderBy: { createdAt: "desc" } },
-            },
+            include: DEAL_INCLUDE,
+        });
+
+        const actorName = user.name || user.email;
+        await recordDealAudit({
+            dealId: deal.id,
+            userId: user.id,
+            actorName,
+            action: "CREATED",
+            summary: `Negócio criado na etapa "${stage.name}" no valor de ${formatCentsBRL(deal.valueCents)}.`,
+            metadata: { stageId: stage.id, valueCents: deal.valueCents, assignedUserId },
+        });
+
+        await triggerStageAutomationAndStock({
+            dealId: deal.id,
+            sessionDbId: resolvedSession.id,
+            sessionSlug: resolvedSession.sessionId,
+            contactJid: deal.contactJid,
+            contactName: deal.contactName,
+            dealTitle: deal.title,
+            valueCents: deal.valueCents,
+            stageName: stage.name,
+            stageAutoMessage: stage.autoMessage,
+            becameWon: initialStatus === "WON",
+            productId: deal.productId,
+            actorName,
+            userId: user.id,
+        });
+
+        const freshDeal = await prisma.deal.findUnique({
+            where: { id: deal.id },
+            include: DEAL_INCLUDE,
         });
 
         return NextResponse.json(
             {
                 status: true,
                 message: "Negócio criado com sucesso",
-                data: deal,
+                data: freshDeal || deal,
             },
             { status: 201 }
         );

@@ -55,6 +55,12 @@ import {
     StickyNote,
     Send,
     Calendar,
+    Archive,
+    RotateCcw,
+    History,
+    Settings2,
+    Sparkles,
+    Package,
 } from "lucide-react";
 
 interface PipelineStage {
@@ -65,6 +71,7 @@ interface PipelineStage {
     order: number;
     isWon: boolean;
     isLost: boolean;
+    autoMessage?: string | null;
 }
 
 interface Pipeline {
@@ -82,6 +89,15 @@ interface DealNote {
     createdAt: string;
 }
 
+interface DealAuditLog {
+    id: string;
+    dealId: string;
+    actorName: string;
+    action: string;
+    summary: string;
+    createdAt: string;
+}
+
 interface Deal {
     id: string;
     pipelineId: string;
@@ -93,12 +109,20 @@ interface Deal {
     title: string;
     valueCents: number;
     status: "OPEN" | "WON" | "LOST";
+    assignedUserId?: string | null;
+    assignedUser?: Agent | null;
+    productId?: string | null;
+    product?: { id: string; name: string; priceCents: number; stockQty: number | null } | null;
+    lostReason?: string | null;
+    pauseFollowUpOnReply?: boolean;
     followUpAt: string | null;
     lastInteractionAt: string;
+    archivedAt?: string | null;
     createdAt: string;
     stage: PipelineStage;
     session: { id: string; sessionId: string; name: string };
     notes: DealNote[];
+    audits?: DealAuditLog[];
 }
 
 interface Agent {
@@ -188,7 +212,41 @@ export default function CrmPage() {
     const [selectedPipelineId, setSelectedPipelineId] = useState<string>("");
     const [deals, setDeals] = useState<Deal[]>([]);
     const [dealSearch, setDealSearch] = useState("");
+    const [dealStatusFilter, setDealStatusFilter] = useState<"ACTIVE" | "OPEN" | "WON" | "LOST" | "ARCHIVED">("ACTIVE");
+    const [dealOwnerFilter, setDealOwnerFilter] = useState<string>("ALL");
     const [draggedDealId, setDraggedDealId] = useState<string | null>(null);
+
+    // Pipeline Manager Modal
+    const [pipelineModalOpen, setPipelineModalOpen] = useState(false);
+    const [pipelineForm, setPipelineForm] = useState<{
+        id?: string;
+        name: string;
+        stages: Array<{
+            id?: string;
+            name: string;
+            color: string;
+            isWon: boolean;
+            isLost: boolean;
+            autoMessage: string;
+        }>;
+    }>({ name: "", stages: [] });
+    const [savingPipeline, setSavingPipeline] = useState(false);
+
+    // CRM Automation Settings Modal
+    const [crmAutoModalOpen, setCrmAutoModalOpen] = useState(false);
+    const [crmAutoForm, setCrmAutoForm] = useState({
+        autoLeadEnabled: false,
+        autoLeadPipelineId: "",
+        autoSlaMinutes: 30,
+        followUp1: "",
+        followUp2: "",
+        followUp3: "",
+    });
+    const [savingCrmAuto, setSavingCrmAuto] = useState(false);
+
+    // Lost Reason Prompt
+    const [lostModal, setLostModal] = useState<{ dealId: string; stageId: string; stageName: string } | null>(null);
+    const [lostReasonInput, setLostReasonInput] = useState("");
 
     // New Deal Modal
     const [newDealOpen, setNewDealOpen] = useState(false);
@@ -199,16 +257,24 @@ export default function CrmPage() {
         valueReais: "",
         stageId: "",
         sessionId: "",
+        assignedUserId: "",
+        productId: "",
+        pauseFollowUpOnReply: true,
         followUpAt: "",
     });
     const [savingDeal, setSavingDeal] = useState(false);
 
     // Deal Details Modal
     const [selectedDeal, setSelectedDeal] = useState<Deal | null>(null);
+    const [dealModalTab, setDealModalTab] = useState<"notes" | "audit">("notes");
     const [editDealForm, setEditDealForm] = useState({
         title: "",
         valueReais: "",
         stageId: "",
+        assignedUserId: "",
+        productId: "",
+        lostReason: "",
+        pauseFollowUpOnReply: true,
         followUpAt: "",
     });
     const [newNoteText, setNewNoteText] = useState("");
@@ -242,9 +308,10 @@ export default function CrmPage() {
     const loadAll = useCallback(async () => {
         setLoading(true);
         try {
+            const includeArchivedQuery = dealStatusFilter === "ARCHIVED" ? "?includeArchived=true" : "";
             const [pRes, dRes, tRes, prRes] = await Promise.all([
                 fetch("/api/crm/pipelines"),
-                fetch("/api/crm/deals"),
+                fetch(`/api/crm/deals${includeArchivedQuery}`),
                 fetch("/api/crm/tickets"),
                 fetch("/api/crm/products"),
             ]);
@@ -278,7 +345,7 @@ export default function CrmPage() {
         } finally {
             setLoading(false);
         }
-    }, []);
+    }, [dealStatusFilter]);
 
     useEffect(() => {
         loadAll();
@@ -293,6 +360,22 @@ export default function CrmPage() {
         const q = dealSearch.trim().toLowerCase();
         return deals.filter((d) => {
             if (currentPipeline && d.pipelineId !== currentPipeline.id) return false;
+            if (dealStatusFilter === "ARCHIVED") {
+                if (!d.archivedAt) return false;
+            } else {
+                if (d.archivedAt) return false;
+                if (dealStatusFilter !== "ACTIVE" && d.status !== dealStatusFilter) return false;
+            }
+            if (dealOwnerFilter === "MINE" && currentUserId && d.assignedUserId !== currentUserId) return false;
+            if (dealOwnerFilter === "UNASSIGNED" && d.assignedUserId) return false;
+            if (
+                dealOwnerFilter !== "ALL" &&
+                dealOwnerFilter !== "MINE" &&
+                dealOwnerFilter !== "UNASSIGNED" &&
+                d.assignedUserId !== dealOwnerFilter
+            ) {
+                return false;
+            }
             if (!q) return true;
             return (
                 d.title.toLowerCase().includes(q) ||
@@ -301,7 +384,7 @@ export default function CrmPage() {
                 d.contactJid.toLowerCase().includes(q)
             );
         });
-    }, [deals, currentPipeline, dealSearch]);
+    }, [deals, currentPipeline, dealSearch, dealStatusFilter, dealOwnerFilter, currentUserId]);
 
     const kpis = useMemo(() => {
         const openDeals = filteredDeals.filter((d) => d.status === "OPEN");
@@ -318,7 +401,7 @@ export default function CrmPage() {
         };
     }, [filteredDeals]);
 
-    const handleMoveDealStage = async (dealId: string, newStageId: string) => {
+    const executeMoveDealStage = async (dealId: string, newStageId: string, lostReason?: string) => {
         const targetStage = currentPipeline?.stages.find((s) => s.id === newStageId);
         if (!targetStage) return;
 
@@ -331,6 +414,7 @@ export default function CrmPage() {
                           stageId: newStageId,
                           stage: targetStage,
                           status: targetStage.isWon ? "WON" : targetStage.isLost ? "LOST" : "OPEN",
+                          ...(lostReason !== undefined ? { lostReason } : {}),
                       }
                     : d
             )
@@ -340,7 +424,10 @@ export default function CrmPage() {
             const res = await fetch(`/api/crm/deals/${dealId}`, {
                 method: "PATCH",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ stageId: newStageId }),
+                body: JSON.stringify({
+                    stageId: newStageId,
+                    ...(lostReason !== undefined ? { lostReason: lostReason || null } : {}),
+                }),
             });
             const json = await res.json();
             if (!res.ok) throw new Error(json.message);
@@ -351,6 +438,20 @@ export default function CrmPage() {
             toast.error(err.message || "Erro ao mover negócio");
             loadAll();
         }
+    };
+
+    const handleMoveDealStage = async (dealId: string, newStageId: string) => {
+        const targetStage = currentPipeline?.stages.find((s) => s.id === newStageId);
+        if (!targetStage) return;
+        const currentDeal = deals.find((d) => d.id === dealId);
+        if (currentDeal?.stageId === newStageId) return;
+
+        if (targetStage.isLost && !currentDeal?.lostReason) {
+            setLostReasonInput("");
+            setLostModal({ dealId, stageId: newStageId, stageName: targetStage.name });
+            return;
+        }
+        await executeMoveDealStage(dealId, newStageId);
     };
 
     const handleCreateDeal = async (e: React.FormEvent) => {
@@ -383,6 +484,9 @@ export default function CrmPage() {
                     valueCents: parseBRLInputToCents(newDealForm.valueReais),
                     pipelineId: currentPipeline?.id,
                     stageId: newDealForm.stageId || currentPipeline?.stages[0]?.id,
+                    assignedUserId: newDealForm.assignedUserId || null,
+                    productId: newDealForm.productId || null,
+                    pauseFollowUpOnReply: newDealForm.pauseFollowUpOnReply,
                     followUpAt: newDealForm.followUpAt
                         ? new Date(newDealForm.followUpAt).toISOString()
                         : null,
@@ -399,6 +503,9 @@ export default function CrmPage() {
                 valueReais: "",
                 stageId: "",
                 sessionId: "",
+                assignedUserId: "",
+                productId: "",
+                pauseFollowUpOnReply: true,
                 followUpAt: "",
             });
             toast.success("Negócio criado!");
@@ -411,10 +518,15 @@ export default function CrmPage() {
 
     const openDealDetails = (deal: Deal) => {
         setSelectedDeal(deal);
+        setDealModalTab("notes");
         setEditDealForm({
             title: deal.title,
             valueReais: (deal.valueCents / 100).toFixed(2).replace(".", ","),
             stageId: deal.stageId,
+            assignedUserId: deal.assignedUserId || "",
+            productId: deal.productId || "",
+            lostReason: deal.lostReason || "",
+            pauseFollowUpOnReply: deal.pauseFollowUpOnReply ?? true,
             followUpAt: deal.followUpAt ? deal.followUpAt.slice(0, 16) : "",
         });
         setNewNoteText("");
@@ -430,6 +542,10 @@ export default function CrmPage() {
                     title: editDealForm.title.trim(),
                     valueCents: parseBRLInputToCents(editDealForm.valueReais),
                     stageId: editDealForm.stageId,
+                    assignedUserId: editDealForm.assignedUserId || null,
+                    productId: editDealForm.productId || null,
+                    lostReason: editDealForm.lostReason.trim() || null,
+                    pauseFollowUpOnReply: editDealForm.pauseFollowUpOnReply,
                     followUpAt: editDealForm.followUpAt
                         ? new Date(editDealForm.followUpAt).toISOString()
                         : null,
@@ -445,15 +561,163 @@ export default function CrmPage() {
         }
     };
 
-    const handleDeleteDeal = async (dealId: string) => {
+    const handleArchiveDeal = async (dealId: string) => {
         try {
             const res = await fetch(`/api/crm/deals/${dealId}`, { method: "DELETE" });
-            if (!res.ok) throw new Error("Falha ao remover");
-            setDeals((prev) => prev.filter((d) => d.id !== dealId));
+            const json = await res.json();
+            if (!res.ok) throw new Error(json.message || "Falha ao arquivar");
+            setDeals((prev) =>
+                dealStatusFilter === "ARCHIVED"
+                    ? prev.map((d) => (d.id === dealId ? json.data : d))
+                    : prev.filter((d) => d.id !== dealId)
+            );
             setSelectedDeal(null);
-            toast.success("Negócio removido");
+            toast.success("Negócio arquivado com histórico preservado");
         } catch (err: any) {
-            toast.error(err.message || "Erro ao remover negócio");
+            toast.error(err.message || "Erro ao arquivar negócio");
+        }
+    };
+
+    const handleRestoreDeal = async (dealId: string) => {
+        try {
+            const res = await fetch(`/api/crm/deals/${dealId}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ restore: true }),
+            });
+            const json = await res.json();
+            if (!res.ok) throw new Error(json.message || "Falha ao restaurar");
+            setDeals((prev) => prev.map((d) => (d.id === dealId ? json.data : d)));
+            if (selectedDeal?.id === dealId) setSelectedDeal(json.data);
+            toast.success("Negócio restaurado ao funil!");
+        } catch (err: any) {
+            toast.error(err.message || "Erro ao restaurar negócio");
+        }
+    };
+
+    const openPipelineModal = (createNew = false) => {
+        if (createNew || !currentPipeline) {
+            setPipelineForm({
+                name: "",
+                stages: [
+                    { name: "Novo Lead", color: "#3B82F6", isWon: false, isLost: false, autoMessage: "" },
+                    { name: "Em Atendimento", color: "#F59E0B", isWon: false, isLost: false, autoMessage: "" },
+                    { name: "Proposta Enviada", color: "#8B5CF6", isWon: false, isLost: false, autoMessage: "" },
+                    { name: "Fechado (Ganho)", color: "#10B981", isWon: true, isLost: false, autoMessage: "" },
+                    { name: "Perdido", color: "#EF4444", isWon: false, isLost: true, autoMessage: "" },
+                ],
+            });
+        } else {
+            setPipelineForm({
+                id: currentPipeline.id,
+                name: currentPipeline.name,
+                stages: currentPipeline.stages.map((s) => ({
+                    id: s.id,
+                    name: s.name,
+                    color: s.color,
+                    isWon: s.isWon,
+                    isLost: s.isLost,
+                    autoMessage: s.autoMessage || "",
+                })),
+            });
+        }
+        setPipelineModalOpen(true);
+    };
+
+    const handleSavePipeline = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!pipelineForm.name.trim() || pipelineForm.stages.length === 0) {
+            toast.error("Informe o nome do funil e pelo menos 1 etapa");
+            return;
+        }
+        setSavingPipeline(true);
+        try {
+            const res = await fetch("/api/crm/pipelines", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    id: pipelineForm.id,
+                    name: pipelineForm.name.trim(),
+                    isDefault: pipelineForm.id ? currentPipeline?.isDefault : pipelines.length === 0,
+                    stages: pipelineForm.stages.map((s, idx) => ({
+                        ...(s.id ? { id: s.id } : {}),
+                        name: s.name.trim() || `Etapa ${idx + 1}`,
+                        color: s.color || "#3B82F6",
+                        order: idx,
+                        isWon: s.isWon,
+                        isLost: s.isLost,
+                        autoMessage: s.autoMessage.trim() || null,
+                    })),
+                }),
+            });
+            const json = await res.json();
+            if (!res.ok) throw new Error(json.message);
+            toast.success(pipelineForm.id ? "Funil atualizado!" : "Funil criado!");
+            setPipelineModalOpen(false);
+            await loadAll();
+            if (json.data?.id) setSelectedPipelineId(json.data.id);
+        } catch (err: any) {
+            toast.error(err.message || "Erro ao salvar funil");
+        } finally {
+            setSavingPipeline(false);
+        }
+    };
+
+    const openCrmAutoModal = async () => {
+        const sessSlug = activeSessionSlug || sessions[0]?.sessionId;
+        if (!sessSlug) {
+            toast.error("Nenhuma sessão do WhatsApp disponível");
+            return;
+        }
+        try {
+            const res = await fetch(`/api/crm/settings?sessionId=${encodeURIComponent(sessSlug)}`);
+            const json = await res.json();
+            if (res.ok && json.data) {
+                const d = json.data;
+                setCrmAutoForm({
+                    autoLeadEnabled: Boolean(d.autoLeadEnabled),
+                    autoLeadPipelineId: d.autoLeadPipelineId || currentPipeline?.id || "",
+                    autoSlaMinutes: Number(d.autoSlaMinutes) || 30,
+                    followUp1: d.followUpTemplates?.[0] || "",
+                    followUp2: d.followUpTemplates?.[1] || "",
+                    followUp3: d.followUpTemplates?.[2] || "",
+                });
+            }
+            setCrmAutoModalOpen(true);
+        } catch {
+            toast.error("Erro ao carregar configurações de automação");
+        }
+    };
+
+    const handleSaveCrmAuto = async (e: React.FormEvent) => {
+        e.preventDefault();
+        const sessSlug = activeSessionSlug || sessions[0]?.sessionId;
+        if (!sessSlug) return;
+        setSavingCrmAuto(true);
+        try {
+            const res = await fetch("/api/crm/settings", {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    sessionId: sessSlug,
+                    autoLeadEnabled: crmAutoForm.autoLeadEnabled,
+                    autoLeadPipelineId: crmAutoForm.autoLeadPipelineId || null,
+                    autoSlaMinutes: Number(crmAutoForm.autoSlaMinutes) || 30,
+                    followUpTemplates: [
+                        crmAutoForm.followUp1.trim(),
+                        crmAutoForm.followUp2.trim(),
+                        crmAutoForm.followUp3.trim(),
+                    ],
+                }),
+            });
+            const json = await res.json();
+            if (!res.ok) throw new Error(json.message);
+            toast.success("Automações WhatsApp ↔ CRM salvas!");
+            setCrmAutoModalOpen(false);
+        } catch (err: any) {
+            toast.error(err.message || "Erro ao salvar automações");
+        } finally {
+            setSavingCrmAuto(false);
         }
     };
 
@@ -661,21 +925,45 @@ export default function CrmPage() {
                         Gerencie seu funil de vendas, fila de atendimento multi-atendente e catálogo PIX.
                     </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                     {activeTab === "kanban" && (
-                        <Button
-                            onClick={() => {
-                                setNewDealForm((f) => ({
-                                    ...f,
-                                    stageId: currentPipeline?.stages[0]?.id || "",
-                                    sessionId: activeSessionSlug || sessions[0]?.sessionId || "",
-                                }));
-                                setNewDealOpen(true);
-                            }}
-                        >
-                            <Plus className="h-4 w-4 mr-2" />
-                            Novo Negócio
-                        </Button>
+                        <>
+                            {pipelines.length > 0 && (
+                                <Select value={selectedPipelineId} onValueChange={setSelectedPipelineId}>
+                                    <SelectTrigger className="w-[185px] h-9">
+                                        <SelectValue placeholder="Funil..." />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {pipelines.map((p) => (
+                                            <SelectItem key={p.id} value={p.id}>
+                                                {p.name}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            )}
+                            <Button variant="outline" size="sm" onClick={() => openPipelineModal(false)}>
+                                <Settings2 className="h-4 w-4 mr-1.5" />
+                                Funis & Etapas
+                            </Button>
+                            <Button variant="outline" size="sm" onClick={openCrmAutoModal}>
+                                <Sparkles className="h-4 w-4 mr-1.5" />
+                                Automações
+                            </Button>
+                            <Button
+                                onClick={() => {
+                                    setNewDealForm((f) => ({
+                                        ...f,
+                                        stageId: currentPipeline?.stages[0]?.id || "",
+                                        sessionId: activeSessionSlug || sessions[0]?.sessionId || "",
+                                    }));
+                                    setNewDealOpen(true);
+                                }}
+                            >
+                                <Plus className="h-4 w-4 mr-2" />
+                                Novo Negócio
+                            </Button>
+                        </>
                     )}
                     {activeTab === "catalog" && (
                         <Button onClick={() => openProductModal()}>
@@ -743,16 +1031,48 @@ export default function CrmPage() {
                         </Card>
                         <Card>
                             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                                <CardTitle className="text-sm font-medium">Buscar Negócio</CardTitle>
+                                <CardTitle className="text-sm font-medium">Filtros do Funil</CardTitle>
                                 <Search className="h-4 w-4 text-muted-foreground" />
                             </CardHeader>
-                            <CardContent>
+                            <CardContent className="space-y-2">
                                 <Input
                                     placeholder="Nome, título ou telefone..."
                                     value={dealSearch}
                                     onChange={(e) => setDealSearch(e.target.value)}
-                                    className="h-9"
+                                    className="h-8 text-xs"
                                 />
+                                <div className="grid grid-cols-2 gap-1.5">
+                                    <Select
+                                        value={dealStatusFilter}
+                                        onValueChange={(v) => setDealStatusFilter(v as any)}
+                                    >
+                                        <SelectTrigger className="h-7 text-[11px]">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="ACTIVE">Ativos</SelectItem>
+                                            <SelectItem value="OPEN">Em aberto</SelectItem>
+                                            <SelectItem value="WON">Ganhos</SelectItem>
+                                            <SelectItem value="LOST">Perdidos</SelectItem>
+                                            <SelectItem value="ARCHIVED">Arquivados</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                    <Select value={dealOwnerFilter} onValueChange={setDealOwnerFilter}>
+                                        <SelectTrigger className="h-7 text-[11px]">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="ALL">Todos resp.</SelectItem>
+                                            {currentUserId && <SelectItem value="MINE">Meus negócios</SelectItem>}
+                                            <SelectItem value="UNASSIGNED">Sem resp.</SelectItem>
+                                            {agents.map((a) => (
+                                                <SelectItem key={a.id} value={a.id}>
+                                                    {a.name || a.email}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
                             </CardContent>
                         </Card>
                     </div>
@@ -827,6 +1147,26 @@ export default function CrmPage() {
                                                             <p className="text-xs text-muted-foreground truncate">
                                                                 {deal.contactName || formatPhoneClean(deal.contactJid, deal.contactPhone)}
                                                             </p>
+                                                            {(deal.assignedUser || deal.product || deal.lostReason) && (
+                                                                <div className="flex flex-wrap gap-1 pt-0.5">
+                                                                    {deal.assignedUser && (
+                                                                        <Badge variant="outline" className="text-[10px] px-1.5 py-0">
+                                                                            {deal.assignedUser.name || deal.assignedUser.email}
+                                                                        </Badge>
+                                                                    )}
+                                                                    {deal.product && (
+                                                                        <Badge variant="secondary" className="text-[10px] px-1.5 py-0 gap-1">
+                                                                            <Package className="h-2.5 w-2.5" />
+                                                                            {deal.product.name}
+                                                                        </Badge>
+                                                                    )}
+                                                                    {deal.lostReason && (
+                                                                        <Badge variant="outline" className="text-[10px] px-1.5 py-0 text-red-600 border-red-500/30">
+                                                                            {deal.lostReason}
+                                                                        </Badge>
+                                                                    )}
+                                                                </div>
+                                                            )}
                                                             {deal.followUpAt && (
                                                                 <div className="flex items-center gap-1 text-[11px] text-amber-600">
                                                                     <Calendar className="h-3 w-3" />
@@ -837,21 +1177,33 @@ export default function CrmPage() {
                                                         </div>
 
                                                         <div className="mt-2.5 flex items-center justify-between gap-2 border-t pt-2">
-                                                            <Select
-                                                                value={deal.stageId}
-                                                                onValueChange={(val) => handleMoveDealStage(deal.id, val)}
-                                                            >
-                                                                <SelectTrigger className="h-7 text-[11px] w-[145px]">
-                                                                    <SelectValue />
-                                                                </SelectTrigger>
-                                                                <SelectContent>
-                                                                    {(currentPipeline?.stages || []).map((s) => (
-                                                                        <SelectItem key={s.id} value={s.id} className="text-xs">
-                                                                            {s.name}
-                                                                        </SelectItem>
-                                                                    ))}
-                                                                </SelectContent>
-                                                            </Select>
+                                                            {deal.archivedAt ? (
+                                                                <Button
+                                                                    size="sm"
+                                                                    variant="outline"
+                                                                    className="h-7 text-[11px]"
+                                                                    onClick={() => handleRestoreDeal(deal.id)}
+                                                                >
+                                                                    <RotateCcw className="h-3 w-3 mr-1" />
+                                                                    Restaurar
+                                                                </Button>
+                                                            ) : (
+                                                                <Select
+                                                                    value={deal.stageId}
+                                                                    onValueChange={(val) => handleMoveDealStage(deal.id, val)}
+                                                                >
+                                                                    <SelectTrigger className="h-7 text-[11px] w-[145px]">
+                                                                        <SelectValue />
+                                                                    </SelectTrigger>
+                                                                    <SelectContent>
+                                                                        {(currentPipeline?.stages || []).map((s) => (
+                                                                            <SelectItem key={s.id} value={s.id} className="text-xs">
+                                                                                {s.name}
+                                                                            </SelectItem>
+                                                                        ))}
+                                                                    </SelectContent>
+                                                                </Select>
+                                                            )}
 
                                                             <Button
                                                                 variant="ghost"
@@ -1234,6 +1586,60 @@ export default function CrmPage() {
                         </div>
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1.5">
+                                <Label>Produto do Catálogo (opcional)</Label>
+                                <Select
+                                    value={newDealForm.productId || "NONE"}
+                                    onValueChange={(val) => {
+                                        const pid = val === "NONE" ? "" : val;
+                                        const prod = products.find((p) => p.id === pid);
+                                        setNewDealForm((prev) => ({
+                                            ...prev,
+                                            productId: pid,
+                                            title: !prev.title.trim() && prod ? prod.name : prev.title,
+                                            valueReais:
+                                                !prev.valueReais.trim() && prod
+                                                    ? (prod.priceCents / 100).toFixed(2).replace(".", ",")
+                                                    : prev.valueReais,
+                                        }));
+                                    }}
+                                >
+                                    <SelectTrigger>
+                                        <SelectValue placeholder="Nenhum" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="NONE">Nenhum</SelectItem>
+                                        {products.filter((p) => p.isActive).map((p) => (
+                                            <SelectItem key={p.id} value={p.id}>
+                                                {p.name} ({formatBRL(p.priceCents)})
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                            <div className="space-y-1.5">
+                                <Label>Responsável</Label>
+                                <Select
+                                    value={newDealForm.assignedUserId || "UNASSIGNED"}
+                                    onValueChange={(val) =>
+                                        setNewDealForm({ ...newDealForm, assignedUserId: val === "UNASSIGNED" ? "" : val })
+                                    }
+                                >
+                                    <SelectTrigger>
+                                        <SelectValue placeholder="Sem responsável" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="UNASSIGNED">Sem responsável</SelectItem>
+                                        {agents.map((a) => (
+                                            <SelectItem key={a.id} value={a.id}>
+                                                {a.name || a.email}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                        </div>
+                        <div className="grid grid-cols-2 gap-3">
+                            <div className="space-y-1.5">
                                 <Label>Sessão WhatsApp</Label>
                                 <Select
                                     value={newDealForm.sessionId}
@@ -1259,6 +1665,18 @@ export default function CrmPage() {
                                     onChange={(e) => setNewDealForm({ ...newDealForm, followUpAt: e.target.value })}
                                 />
                             </div>
+                        </div>
+                        <div className="flex items-center justify-between rounded-lg border px-3 py-2">
+                            <Label htmlFor="new-pause-reply" className="text-xs cursor-pointer">
+                                Pausar follow-up automático se o cliente responder
+                            </Label>
+                            <Switch
+                                id="new-pause-reply"
+                                checked={newDealForm.pauseFollowUpOnReply}
+                                onCheckedChange={(checked) =>
+                                    setNewDealForm({ ...newDealForm, pauseFollowUpOnReply: checked })
+                                }
+                            />
                         </div>
                         <DialogFooter>
                             <Button type="button" variant="outline" onClick={() => setNewDealOpen(false)}>
@@ -1337,6 +1755,76 @@ export default function CrmPage() {
                                     </div>
                                 </div>
 
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div className="space-y-1.5">
+                                        <Label>Responsável</Label>
+                                        <Select
+                                            value={editDealForm.assignedUserId || "UNASSIGNED"}
+                                            onValueChange={(val) =>
+                                                setEditDealForm({
+                                                    ...editDealForm,
+                                                    assignedUserId: val === "UNASSIGNED" ? "" : val,
+                                                })
+                                            }
+                                        >
+                                            <SelectTrigger>
+                                                <SelectValue />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                <SelectItem value="UNASSIGNED">Sem responsável</SelectItem>
+                                                {agents.map((a) => (
+                                                    <SelectItem key={a.id} value={a.id}>
+                                                        {a.name || a.email}
+                                                    </SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        <Label>Produto Vinculado</Label>
+                                        <Select
+                                            value={editDealForm.productId || "NONE"}
+                                            onValueChange={(val) =>
+                                                setEditDealForm({ ...editDealForm, productId: val === "NONE" ? "" : val })
+                                            }
+                                        >
+                                            <SelectTrigger>
+                                                <SelectValue />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                <SelectItem value="NONE">Nenhum</SelectItem>
+                                                {products.map((p) => (
+                                                    <SelectItem key={p.id} value={p.id}>
+                                                        {p.name} ({formatBRL(p.priceCents)})
+                                                    </SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                    </div>
+                                </div>
+                                <div className="grid grid-cols-2 gap-3 items-end">
+                                    <div className="space-y-1.5">
+                                        <Label>Motivo da Perda (se perdido)</Label>
+                                        <Input
+                                            placeholder="Ex: Preço, prazo, concorrência..."
+                                            value={editDealForm.lostReason}
+                                            onChange={(e) => setEditDealForm({ ...editDealForm, lostReason: e.target.value })}
+                                        />
+                                    </div>
+                                    <div className="flex items-center justify-between rounded-lg border px-3 py-2 h-10">
+                                        <Label htmlFor="edit-pause-reply" className="text-xs cursor-pointer">
+                                            Pausar follow-up ao responder
+                                        </Label>
+                                        <Switch
+                                            id="edit-pause-reply"
+                                            checked={editDealForm.pauseFollowUpOnReply}
+                                            onCheckedChange={(checked) =>
+                                                setEditDealForm({ ...editDealForm, pauseFollowUpOnReply: checked })
+                                            }
+                                        />
+                                    </div>
+                                </div>
+
                                 <div className="flex items-center justify-between gap-2 pt-1">
                                     <div className="flex gap-2">
                                         <Button
@@ -1348,16 +1836,28 @@ export default function CrmPage() {
                                             <MessageSquare className="h-4 w-4 mr-1.5" />
                                             Abrir no Chat
                                         </Button>
-                                        <Button
-                                            type="button"
-                                            variant="ghost"
-                                            size="sm"
-                                            className="text-destructive hover:text-destructive"
-                                            onClick={() => handleDeleteDeal(selectedDeal.id)}
-                                        >
-                                            <Trash2 className="h-4 w-4 mr-1.5" />
-                                            Excluir
-                                        </Button>
+                                        {selectedDeal.archivedAt ? (
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="sm"
+                                                onClick={() => handleRestoreDeal(selectedDeal.id)}
+                                            >
+                                                <RotateCcw className="h-4 w-4 mr-1.5" />
+                                                Restaurar
+                                            </Button>
+                                        ) : (
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="sm"
+                                                className="text-destructive hover:text-destructive"
+                                                onClick={() => handleArchiveDeal(selectedDeal.id)}
+                                            >
+                                                <Archive className="h-4 w-4 mr-1.5" />
+                                                Arquivar
+                                            </Button>
+                                        )}
                                     </div>
                                     <Button type="button" size="sm" onClick={handleSaveDealDetails}>
                                         Salvar Alterações
@@ -1365,39 +1865,78 @@ export default function CrmPage() {
                                 </div>
 
                                 <div className="border-t pt-4 space-y-3">
-                                    <div className="flex items-center gap-2 font-semibold text-sm">
-                                        <StickyNote className="h-4 w-4 text-primary" />
-                                        Notas e Histórico ({selectedDeal.notes?.length || 0})
-                                    </div>
-                                    <form onSubmit={handleAddNote} className="flex gap-2">
-                                        <Input
-                                            placeholder="Adicionar observação sobre este cliente..."
-                                            value={newNoteText}
-                                            onChange={(e) => setNewNoteText(e.target.value)}
-                                        />
-                                        <Button type="submit" size="sm" disabled={addingNote || !newNoteText.trim()}>
-                                            {addingNote ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                                    <div className="flex items-center gap-2">
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant={dealModalTab === "notes" ? "default" : "outline"}
+                                            onClick={() => setDealModalTab("notes")}
+                                            className="h-7 text-xs gap-1.5"
+                                        >
+                                            <StickyNote className="h-3.5 w-3.5" />
+                                            Notas ({selectedDeal.notes?.length || 0})
                                         </Button>
-                                    </form>
-                                    <div className="space-y-2 max-h-52 overflow-y-auto">
-                                        {(selectedDeal.notes || []).length === 0 ? (
-                                            <p className="text-xs text-muted-foreground">Nenhuma nota registrada ainda.</p>
-                                        ) : (
-                                            selectedDeal.notes.map((n) => (
-                                                <div key={n.id} className="rounded-lg bg-muted/50 p-2.5 text-xs space-y-1">
-                                                    <div className="flex items-center justify-between text-muted-foreground">
-                                                        <span className="font-medium text-foreground">
-                                                            {n.authorName || "Equipe"}
-                                                        </span>
-                                                        <span>
-                                                            {new Date(n.createdAt).toLocaleString("pt-BR")}
-                                                        </span>
-                                                    </div>
-                                                    <p className="whitespace-pre-wrap">{n.content}</p>
-                                                </div>
-                                            ))
-                                        )}
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant={dealModalTab === "audit" ? "default" : "outline"}
+                                            onClick={() => setDealModalTab("audit")}
+                                            className="h-7 text-xs gap-1.5"
+                                        >
+                                            <History className="h-3.5 w-3.5" />
+                                            Auditoria ({selectedDeal.audits?.length || 0})
+                                        </Button>
                                     </div>
+
+                                    {dealModalTab === "notes" ? (
+                                        <>
+                                            <form onSubmit={handleAddNote} className="flex gap-2">
+                                                <Input
+                                                    placeholder="Adicionar observação sobre este cliente..."
+                                                    value={newNoteText}
+                                                    onChange={(e) => setNewNoteText(e.target.value)}
+                                                />
+                                                <Button type="submit" size="sm" disabled={addingNote || !newNoteText.trim()}>
+                                                    {addingNote ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                                                </Button>
+                                            </form>
+                                            <div className="space-y-2 max-h-52 overflow-y-auto">
+                                                {(selectedDeal.notes || []).length === 0 ? (
+                                                    <p className="text-xs text-muted-foreground">Nenhuma nota registrada ainda.</p>
+                                                ) : (
+                                                    selectedDeal.notes.map((n) => (
+                                                        <div key={n.id} className="rounded-lg bg-muted/50 p-2.5 text-xs space-y-1">
+                                                            <div className="flex items-center justify-between text-muted-foreground">
+                                                                <span className="font-medium text-foreground">
+                                                                    {n.authorName || "Equipe"}
+                                                                </span>
+                                                                <span>
+                                                                    {new Date(n.createdAt).toLocaleString("pt-BR")}
+                                                                </span>
+                                                            </div>
+                                                            <p className="whitespace-pre-wrap">{n.content}</p>
+                                                        </div>
+                                                    ))
+                                                )}
+                                            </div>
+                                        </>
+                                    ) : (
+                                        <div className="space-y-2 max-h-60 overflow-y-auto">
+                                            {(selectedDeal.audits || []).length === 0 ? (
+                                                <p className="text-xs text-muted-foreground">Sem registros de auditoria ainda.</p>
+                                            ) : (
+                                                selectedDeal.audits!.map((a) => (
+                                                    <div key={a.id} className="rounded-lg border bg-muted/20 p-2.5 text-xs space-y-1">
+                                                        <div className="flex items-center justify-between text-muted-foreground">
+                                                            <span className="font-semibold text-foreground">{a.actorName}</span>
+                                                            <span>{new Date(a.createdAt).toLocaleString("pt-BR")}</span>
+                                                        </div>
+                                                        <p>{a.summary}</p>
+                                                    </div>
+                                                ))
+                                            )}
+                                        </div>
+                                    )}
                                 </div>
                             </div>
                         </>
@@ -1517,6 +2056,269 @@ export default function CrmPage() {
                             </Button>
                         </DialogFooter>
                     </form>
+                </DialogContent>
+            </Dialog>
+
+            {/* MODAL: GERENCIAR FUNIS & ETAPAS + GATILHOS WHATSAPP */}
+            <Dialog open={pipelineModalOpen} onOpenChange={setPipelineModalOpen}>
+                <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center justify-between pr-6">
+                            <span>{pipelineForm.id ? "Editar Funil & Etapas" : "Novo Funil de Vendas"}</span>
+                            {pipelineForm.id && (
+                                <Button type="button" size="sm" variant="outline" onClick={() => openPipelineModal(true)}>
+                                    <Plus className="h-3.5 w-3.5 mr-1" />
+                                    Criar Novo Funil
+                                </Button>
+                            )}
+                        </DialogTitle>
+                        <DialogDescription>
+                            Personalize colunas, cores e mensagens automáticas no WhatsApp ao mover um card para cada etapa (use {"{nome}"}, {"{titulo}"}, {"{valor}"}, {"{etapa}"}).
+                        </DialogDescription>
+                    </DialogHeader>
+                    <form onSubmit={handleSavePipeline} className="space-y-4">
+                        <div className="space-y-1.5">
+                            <Label>Nome do Funil *</Label>
+                            <Input
+                                required
+                                value={pipelineForm.name}
+                                onChange={(e) => setPipelineForm({ ...pipelineForm, name: e.target.value })}
+                                placeholder="Ex: Funil de Vendas / Pós-venda"
+                            />
+                        </div>
+                        <div className="space-y-3">
+                            <div className="flex items-center justify-between">
+                                <Label>Etapas do Funil</Label>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() =>
+                                        setPipelineForm((p) => ({
+                                            ...p,
+                                            stages: [
+                                                ...p.stages,
+                                                { name: "", color: "#3B82F6", isWon: false, isLost: false, autoMessage: "" },
+                                            ],
+                                        }))
+                                    }
+                                >
+                                    <Plus className="h-3.5 w-3.5 mr-1" /> Adicionar Etapa
+                                </Button>
+                            </div>
+                            {pipelineForm.stages.map((st, idx) => (
+                                <div key={st.id || idx} className="rounded-lg border p-3 space-y-2.5 bg-muted/20">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <input
+                                            type="color"
+                                            value={st.color}
+                                            onChange={(e) => {
+                                                const copy = [...pipelineForm.stages];
+                                                copy[idx] = { ...copy[idx], color: e.target.value };
+                                                setPipelineForm({ ...pipelineForm, stages: copy });
+                                            }}
+                                            className="h-8 w-10 rounded border cursor-pointer bg-transparent"
+                                        />
+                                        <Input
+                                            required
+                                            placeholder={`Nome da etapa ${idx + 1}`}
+                                            value={st.name}
+                                            onChange={(e) => {
+                                                const copy = [...pipelineForm.stages];
+                                                copy[idx] = { ...copy[idx], name: e.target.value };
+                                                setPipelineForm({ ...pipelineForm, stages: copy });
+                                            }}
+                                            className="flex-1 min-w-[160px] h-8"
+                                        />
+                                        <label className="flex items-center gap-1.5 text-xs">
+                                            <input
+                                                type="checkbox"
+                                                checked={st.isWon}
+                                                onChange={(e) => {
+                                                    const copy = [...pipelineForm.stages];
+                                                    copy[idx] = { ...copy[idx], isWon: e.target.checked, isLost: e.target.checked ? false : copy[idx].isLost };
+                                                    setPipelineForm({ ...pipelineForm, stages: copy });
+                                                }}
+                                            />
+                                            Ganho
+                                        </label>
+                                        <label className="flex items-center gap-1.5 text-xs">
+                                            <input
+                                                type="checkbox"
+                                                checked={st.isLost}
+                                                onChange={(e) => {
+                                                    const copy = [...pipelineForm.stages];
+                                                    copy[idx] = { ...copy[idx], isLost: e.target.checked, isWon: e.target.checked ? false : copy[idx].isWon };
+                                                    setPipelineForm({ ...pipelineForm, stages: copy });
+                                                }}
+                                            />
+                                            Perdido
+                                        </label>
+                                        {pipelineForm.stages.length > 1 && (
+                                            <Button
+                                                type="button"
+                                                size="icon"
+                                                variant="ghost"
+                                                className="h-8 w-8 text-destructive"
+                                                onClick={() => {
+                                                    const copy = pipelineForm.stages.filter((_, i) => i !== idx);
+                                                    setPipelineForm({ ...pipelineForm, stages: copy });
+                                                }}
+                                            >
+                                                <Trash2 className="h-3.5 w-3.5" />
+                                            </Button>
+                                        )}
+                                    </div>
+                                    <Textarea
+                                        rows={2}
+                                        placeholder="Mensagem automática no WhatsApp ao mover card para esta etapa (opcional)..."
+                                        value={st.autoMessage}
+                                        onChange={(e) => {
+                                            const copy = [...pipelineForm.stages];
+                                            copy[idx] = { ...copy[idx], autoMessage: e.target.value };
+                                            setPipelineForm({ ...pipelineForm, stages: copy });
+                                        }}
+                                        className="text-xs"
+                                    />
+                                </div>
+                            ))}
+                        </div>
+                        <DialogFooter>
+                            <Button type="button" variant="outline" onClick={() => setPipelineModalOpen(false)}>
+                                Cancelar
+                            </Button>
+                            <Button type="submit" disabled={savingPipeline}>
+                                {savingPipeline && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                                Salvar Funil
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            {/* MODAL: AUTOMAÇÕES WHATSAPP ↔ CRM */}
+            <Dialog open={crmAutoModalOpen} onOpenChange={setCrmAutoModalOpen}>
+                <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+                    <DialogHeader>
+                        <DialogTitle>Automações WhatsApp ↔ CRM</DialogTitle>
+                        <DialogDescription>
+                            Configure a entrada automática de novos leads do WhatsApp, SLA de tickets e textos de follow-up.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <form onSubmit={handleSaveCrmAuto} className="space-y-4">
+                        <div className="flex items-center justify-between rounded-lg border p-3">
+                            <div>
+                                <p className="text-sm font-medium">Capturar novos contatos do WhatsApp no Kanban</p>
+                                <p className="text-xs text-muted-foreground">
+                                    Quando um contato enviar mensagem e ainda não tiver negócio aberto, cria um card automático na 1ª etapa.
+                                </p>
+                            </div>
+                            <Switch
+                                checked={crmAutoForm.autoLeadEnabled}
+                                onCheckedChange={(checked) => setCrmAutoForm({ ...crmAutoForm, autoLeadEnabled: checked })}
+                            />
+                        </div>
+                        <div className="grid grid-cols-2 gap-3">
+                            <div className="space-y-1.5">
+                                <Label>Funil para novos leads</Label>
+                                <Select
+                                    value={crmAutoForm.autoLeadPipelineId || "DEFAULT"}
+                                    onValueChange={(val) =>
+                                        setCrmAutoForm({ ...crmAutoForm, autoLeadPipelineId: val === "DEFAULT" ? "" : val })
+                                    }
+                                >
+                                    <SelectTrigger>
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="DEFAULT">Funil padrão</SelectItem>
+                                        {pipelines.map((p) => (
+                                            <SelectItem key={p.id} value={p.id}>
+                                                {p.name}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                            <div className="space-y-1.5">
+                                <Label>SLA inicial do ticket (minutos)</Label>
+                                <Input
+                                    type="number"
+                                    min={5}
+                                    max={1440}
+                                    value={crmAutoForm.autoSlaMinutes}
+                                    onChange={(e) => setCrmAutoForm({ ...crmAutoForm, autoSlaMinutes: Number(e.target.value) || 30 })}
+                                />
+                            </div>
+                        </div>
+                        <div className="space-y-2">
+                            <Label>Mensagens de Follow-up Automático (use {"{nome}"}, {"{titulo}"}, {"{valor}"})</Label>
+                            <Textarea
+                                rows={2}
+                                value={crmAutoForm.followUp1}
+                                onChange={(e) => setCrmAutoForm({ ...crmAutoForm, followUp1: e.target.value })}
+                                placeholder="Follow-up #1"
+                                className="text-xs"
+                            />
+                            <Textarea
+                                rows={2}
+                                value={crmAutoForm.followUp2}
+                                onChange={(e) => setCrmAutoForm({ ...crmAutoForm, followUp2: e.target.value })}
+                                placeholder="Follow-up #2 (48h depois)"
+                                className="text-xs"
+                            />
+                            <Textarea
+                                rows={2}
+                                value={crmAutoForm.followUp3}
+                                onChange={(e) => setCrmAutoForm({ ...crmAutoForm, followUp3: e.target.value })}
+                                placeholder="Follow-up #3 (72h depois)"
+                                className="text-xs"
+                            />
+                        </div>
+                        <DialogFooter>
+                            <Button type="button" variant="outline" onClick={() => setCrmAutoModalOpen(false)}>
+                                Cancelar
+                            </Button>
+                            <Button type="submit" disabled={savingCrmAuto}>
+                                {savingCrmAuto && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                                Salvar Automações
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            {/* MODAL: MOTIVO DE PERDA */}
+            <Dialog open={!!lostModal} onOpenChange={(open) => !open && setLostModal(null)}>
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Registrar Motivo da Perda</DialogTitle>
+                        <DialogDescription>
+                            Informe opcionalmente por que este negócio foi movido para &quot;{lostModal?.stageName}&quot;.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <Input
+                        placeholder="Ex: Achou caro, fechou com concorrente, sem resposta..."
+                        value={lostReasonInput}
+                        onChange={(e) => setLostReasonInput(e.target.value)}
+                    />
+                    <DialogFooter>
+                        <Button type="button" variant="outline" onClick={() => setLostModal(null)}>
+                            Cancelar
+                        </Button>
+                        <Button
+                            type="button"
+                            onClick={async () => {
+                                if (!lostModal) return;
+                                const { dealId, stageId } = lostModal;
+                                const reason = lostReasonInput.trim();
+                                setLostModal(null);
+                                await executeMoveDealStage(dealId, stageId, reason);
+                            }}
+                        >
+                            Confirmar
+                        </Button>
+                    </DialogFooter>
                 </DialogContent>
             </Dialog>
         </div>

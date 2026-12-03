@@ -2,6 +2,8 @@ import moment from "moment-timezone";
 import type { WASocket } from "@whiskeysockets/baileys";
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
+import { isLidJid, resolveToPhoneJid } from "@/lib/jid-utils";
+import { redactCrmSettings } from "@/lib/crm-settings";
 import { waManager } from "./manager";
 
 let crmTickRunning = false;
@@ -25,11 +27,12 @@ async function processDealFollowUps(now: Date) {
     const dueDeals = await prisma.deal.findMany({
         where: {
             status: "OPEN",
+            archivedAt: null,
             followUpAt: { lte: now },
             followUpCount: { lt: 3 },
         },
         include: {
-            session: { select: { sessionId: true } },
+            session: { select: { id: true, sessionId: true, config: true } },
         },
         orderBy: { followUpAt: "asc" },
         take: 25,
@@ -47,16 +50,25 @@ async function processDealFollowUps(now: Date) {
             continue;
         }
 
+        const crmCfg = redactCrmSettings((deal.session.config as any)?.crm);
         const nome = firstNameOf(deal.contactName);
-        const text =
-            deal.followUpCount === 0
-                ? `Olá${nome}! Passando para saber se ficou alguma dúvida sobre o orçamento *${deal.title}* 😊 Posso te ajudar a finalizar ou ajustar algo?`
-                : deal.followUpCount === 1
-                  ? `Oi${nome}, tudo bem? Ainda temos condições especiais para *${deal.title}*. Se quiser retomar de onde paramos, é só responder por aqui!`
-                  : `Olá${nome}! Último lembrete amigável sobre *${deal.title}*. Caso prefira falar em outro momento, sem problemas — seguimos à disposição!`;
+        const valor = (deal.valueCents / 100).toLocaleString("pt-BR", {
+            style: "currency",
+            currency: "BRL",
+        });
+        const tplIndex = Math.min(deal.followUpCount, 2);
+        const rawTpl = crmCfg.followUpTemplates[tplIndex];
+        const text = rawTpl
+            .replace(/\{nome\}/gi, nome)
+            .replace(/\{titulo\}/gi, deal.title)
+            .replace(/\{valor\}/gi, valor);
 
         try {
-            await (inst.socket as WASocket).sendMessage(deal.contactJid, { text });
+            const targetJid = isLidJid(deal.contactJid)
+                ? await resolveToPhoneJid(deal.contactJid, deal.session.id, null)
+                : deal.contactJid;
+
+            await (inst.socket as WASocket).sendMessage(targetJid, { text });
             const nextCount = deal.followUpCount + 1;
             const nextFollowUp =
                 nextCount === 1
@@ -65,15 +77,32 @@ async function processDealFollowUps(now: Date) {
                       ? new Date(now.getTime() + 72 * 3600_000)
                       : null;
 
-            await prisma.deal.update({
-                where: { id: deal.id },
-                data: {
-                    followUpCount: nextCount,
-                    followUpAt: nextFollowUp,
-                    lastInteractionAt: now,
-                },
-            });
-            logger.info("CrmAutomation", `Follow-up #${nextCount} enviado para deal ${deal.id} (${deal.contactJid})`);
+            await Promise.all([
+                prisma.deal.update({
+                    where: { id: deal.id },
+                    data: {
+                        followUpCount: nextCount,
+                        followUpAt: nextFollowUp,
+                        lastInteractionAt: now,
+                    },
+                }),
+                prisma.dealNote.create({
+                    data: {
+                        dealId: deal.id,
+                        authorName: "MarcFlow Follow-up",
+                        content: `🤖 Follow-up automático #${nextCount} enviado no WhatsApp:\n${text}`,
+                    },
+                }),
+                prisma.dealAuditLog.create({
+                    data: {
+                        dealId: deal.id,
+                        actorName: "MarcFlow Follow-up",
+                        action: "FOLLOWUP_SENT",
+                        summary: `Follow-up automático #${nextCount} enviado para ${targetJid}.`,
+                    },
+                }),
+            ]);
+            logger.info("CrmAutomation", `Follow-up #${nextCount} enviado para deal ${deal.id} (${targetJid})`);
         } catch (err) {
             logger.error("CrmAutomation", `Falha ao enviar follow-up do deal ${deal.id}`, err);
         }

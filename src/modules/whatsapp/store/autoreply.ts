@@ -3,6 +3,8 @@ import type { WASocket } from "@whiskeysockets/baileys";
 import { normalizeMessageContent, downloadMediaMessage } from "@whiskeysockets/baileys";
 import { logger } from "@/lib/logger";
 import { decryptNullableSecret } from "@/lib/crypto-secrets";
+import { redactCrmSettings } from "@/lib/crm-settings";
+import { ensureDefaultPipeline, getTeamOwnerId } from "@/app/api/crm/_helpers";
 import { shouldSuppressAutoReply } from "@/modules/flows/engine";
 import { generateAiReply, transcribeAudioWithGemini } from "@/modules/whatsapp/ai-assistant";
 import { buildCelebrationChatContext } from "@/modules/celebration/chat-context";
@@ -211,6 +213,135 @@ async function handleAffiliateMessageForSocket(params: {
 
     logger.info("Affiliate", `[${sessionId}] Processado ${msgId} (${remoteJid}, fromMe=${fromMe}, selfChat=${allowSelfChat}): ${result.action}`);
     return { handled: result.action === "replied" || result.action === "ignored_duplicate", result };
+}
+
+async function syncIncomingMessageToCrm(params: {
+    session: { id: string; userId: string; config?: any };
+    ticketJid: string;
+    remoteJid: string;
+    senderJid: string;
+    pushName?: string | null;
+}) {
+    const { session, ticketJid, remoteJid, senderJid, pushName } = params;
+    const now = new Date();
+    const candidates = [...new Set([ticketJid, remoteJid, senderJid].filter(Boolean))];
+    if (candidates.length === 0) return;
+
+    const preferredJid =
+        candidates.find((c) => c.endsWith("@s.whatsapp.net")) || ticketJid || senderJid;
+    const crmCfg = redactCrmSettings((session as any)?.config?.crm);
+
+    // 1. Atualiza lastMessageAt / cria ticket com SLA se ainda não existir
+    const existingTicket = await prisma.conversationTicket
+        .findFirst({
+            where: { sessionId: session.id, contactJid: { in: candidates } },
+            select: { id: true },
+        })
+        .catch(() => null);
+
+    if (existingTicket) {
+        await prisma.conversationTicket
+            .update({
+                where: { id: existingTicket.id },
+                data: {
+                    lastMessageAt: now,
+                    ...(pushName ? { contactName: pushName } : {}),
+                },
+            })
+            .catch(() => undefined);
+    } else {
+        await prisma.conversationTicket
+            .create({
+                data: {
+                    sessionId: session.id,
+                    contactJid: preferredJid,
+                    contactName: pushName || null,
+                    status: "OPEN",
+                    priority: "NORMAL",
+                    lastMessageAt: now,
+                    slaDueAt: new Date(now.getTime() + crmCfg.autoSlaMinutes * 60_000),
+                },
+            })
+            .catch(() => undefined);
+    }
+
+    // 2. Atualiza última interação dos negócios em aberto e pausa follow-up se cliente respondeu
+    const openDeals = await prisma.deal
+        .findMany({
+            where: {
+                sessionId: session.id,
+                contactJid: { in: candidates },
+                status: "OPEN",
+                archivedAt: null,
+            },
+            select: { id: true, followUpAt: true, pauseFollowUpOnReply: true },
+        })
+        .catch(() => []);
+
+    for (const deal of openDeals) {
+        const shouldPause = Boolean(deal.pauseFollowUpOnReply && deal.followUpAt);
+        await prisma.deal
+            .update({
+                where: { id: deal.id },
+                data: {
+                    lastInteractionAt: now,
+                    ...(shouldPause ? { followUpAt: null } : {}),
+                },
+            })
+            .catch(() => undefined);
+
+        if (shouldPause) {
+            await prisma.dealAuditLog
+                .create({
+                    data: {
+                        dealId: deal.id,
+                        actorName: "MarcFlow WhatsApp",
+                        action: "FOLLOWUP_PAUSED_BY_REPLY",
+                        summary: "Follow-up automático pausado porque o cliente respondeu no WhatsApp.",
+                    },
+                })
+                .catch(() => undefined);
+        }
+    }
+
+    // 3. Captura automática opcional de novos leads no primeiro estágio do funil
+    if (crmCfg.autoLeadEnabled && openDeals.length === 0) {
+        const ownerId = await getTeamOwnerId(session.userId);
+        const pipelines = await ensureDefaultPipeline(ownerId);
+        const pipeline =
+            (crmCfg.autoLeadPipelineId
+                ? pipelines.find((p) => p.id === crmCfg.autoLeadPipelineId)
+                : pipelines[0]) || pipelines[0];
+        const firstStage = pipeline?.stages?.[0];
+        if (!pipeline || !firstStage) return;
+
+        const cleanPhone = preferredJid.split("@")[0] || preferredJid;
+        const createdDeal = await prisma.deal.create({
+            data: {
+                pipelineId: pipeline.id,
+                stageId: firstStage.id,
+                sessionId: session.id,
+                contactJid: preferredJid,
+                contactName: pushName || null,
+                contactPhone: cleanPhone,
+                title: pushName ? `Lead - ${pushName}` : `Lead - ${cleanPhone}`,
+                valueCents: 0,
+                status: "OPEN",
+                lastInteractionAt: now,
+            },
+        });
+
+        await prisma.dealAuditLog
+            .create({
+                data: {
+                    dealId: createdDeal.id,
+                    actorName: "MarcFlow WhatsApp",
+                    action: "CREATED",
+                    summary: `Lead capturado automaticamente na etapa "${firstStage.name}" ao enviar mensagem no WhatsApp.`,
+                },
+            })
+            .catch(() => undefined);
+    }
 }
 
 export function ensureAffiliateSocketBound(sock: WASocket, sessionId: string) {
@@ -439,6 +570,17 @@ export async function bindAutoReply(sock: WASocket, sessionId: string) {
                     allowSelfChat: true,
                 }).catch((err) => logger.error("Affiliate", `[${sessionId}] Erro no self-chat (notify)`, err));
                 continue;
+            }
+
+            // Sincroniza resposta do cliente com CRM (Ticket/SLA, pausa de follow-up e captura automática opcional)
+            if (!fromMe && !isGroup && remoteJid !== "status@broadcast" && !remoteJid.endsWith("@newsletter")) {
+                await syncIncomingMessageToCrm({
+                    session,
+                    ticketJid,
+                    remoteJid,
+                    senderJid,
+                    pushName: msg.pushName,
+                }).catch((err) => logger.debug("CrmSync", "Falha não-crítica ao sincronizar DM com CRM", err));
             }
 
             // Respeita botPausedUntil no ConversationTicket antes de responder

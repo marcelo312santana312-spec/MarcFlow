@@ -56,6 +56,8 @@ model User {
   products        Product[]
   appointments    Appointment[]
   assignedTickets ConversationTicket[]
+  assignedDeals   Deal[]                 @relation("AssignedDeals")
+  dealAudits      DealAuditLog[]
   sessionAccesses SessionAccess[]
   instagramAccounts InstagramAccount[]
   instagramPosts    InstagramPost[]
@@ -820,13 +822,14 @@ model Pipeline {
 }
 
 model PipelineStage {
-  id         String   @id @default(cuid())
-  pipelineId String
-  name       String
-  color      String   @default("#3B82F6")
-  order      Int      @default(0)
-  isWon      Boolean  @default(false)
-  isLost     Boolean  @default(false)
+  id          String   @id @default(cuid())
+  pipelineId  String
+  name        String
+  color       String   @default("#3B82F6")
+  order       Int      @default(0)
+  isWon       Boolean  @default(false)
+  isLost      Boolean  @default(false)
+  autoMessage String?  @db.Text
 
   pipeline   Pipeline @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
   deals      Deal[]
@@ -835,29 +838,39 @@ model PipelineStage {
 }
 
 model Deal {
-  id                String    @id @default(cuid())
-  pipelineId        String
-  stageId           String
-  sessionId         String
-  contactJid        String
-  contactName       String?
-  contactPhone      String?
-  title             String
-  valueCents        Int       @default(0)
-  status            String    @default("OPEN") // OPEN, WON, LOST
-  followUpAt        DateTime?
-  followUpCount     Int       @default(0)
-  lastInteractionAt DateTime  @default(now())
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  id                   String    @id @default(cuid())
+  pipelineId           String
+  stageId              String
+  sessionId            String
+  contactJid           String
+  contactName          String?
+  contactPhone         String?
+  title                String
+  valueCents           Int       @default(0)
+  status               String    @default("OPEN") // OPEN, WON, LOST
+  assignedUserId       String?
+  productId            String?
+  lostReason           String?
+  pauseFollowUpOnReply Boolean   @default(true)
+  followUpAt           DateTime?
+  followUpCount        Int       @default(0)
+  lastInteractionAt    DateTime  @default(now())
+  archivedAt           DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
 
   pipeline          Pipeline      @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
   stage             PipelineStage @relation(fields: [stageId], references: [id], onDelete: Restrict)
   session           Session       @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  assignedUser      User?         @relation("AssignedDeals", fields: [assignedUserId], references: [id], onDelete: SetNull)
+  product           Product?      @relation(fields: [productId], references: [id], onDelete: SetNull)
   notes             DealNote[]
+  audits            DealAuditLog[]
 
   @@index([sessionId, contactJid])
   @@index([pipelineId, stageId])
+  @@index([assignedUserId])
+  @@index([archivedAt])
 }
 
 model DealNote {
@@ -868,6 +881,22 @@ model DealNote {
   createdAt  DateTime @default(now())
 
   deal       Deal     @relation(fields: [dealId], references: [id], onDelete: Cascade)
+}
+
+model DealAuditLog {
+  id        String   @id @default(cuid())
+  dealId    String
+  userId    String?
+  actorName String
+  action    String   // CREATED, STAGE_CHANGED, VALUE_CHANGED, ASSIGNED, FOLLOWUP_SENT, FOLLOWUP_PAUSED_BY_REPLY, ARCHIVED, RESTORED, UPDATED, STAGE_AUTOMATION_SENT
+  summary   String   @db.Text
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  deal      Deal     @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([dealId, createdAt])
 }
 
 model ConversationTicket {
@@ -909,6 +938,7 @@ model Product {
   updatedAt   DateTime @updatedAt
 
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deals       Deal[]
 
   @@index([userId, isActive])
 }

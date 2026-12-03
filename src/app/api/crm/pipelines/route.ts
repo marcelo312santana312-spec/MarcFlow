@@ -15,6 +15,7 @@ const stageInputSchema = z.object({
     order: z.number().int().min(0),
     isWon: z.boolean().optional().default(false),
     isLost: z.boolean().optional().default(false),
+    autoMessage: z.string().max(1500).nullable().optional(),
 });
 
 const upsertPipelineSchema = z.object({
@@ -60,6 +61,13 @@ export async function POST(req: NextRequest) {
             );
         }
 
+        if (user.role === "STAFF") {
+            return NextResponse.json(
+                { status: false, message: "Apenas proprietários/administradores podem editar funis." },
+                { status: 403 }
+            );
+        }
+
         const body = await req.json();
         const parsed = upsertPipelineSchema.safeParse(body);
         if (!parsed.success) {
@@ -102,6 +110,15 @@ export async function POST(req: NextRequest) {
             });
 
             if (stages && stages.length > 0) {
+                const keptIds = new Set(stages.map((s) => s.id).filter(Boolean) as string[]);
+                const removedCandidates = existing.stages.filter((s) => !keptIds.has(s.id));
+                for (const rem of removedCandidates) {
+                    const countDeals = await prisma.deal.count({ where: { stageId: rem.id } });
+                    if (countDeals === 0) {
+                        await prisma.pipelineStage.delete({ where: { id: rem.id } });
+                    }
+                }
+
                 for (const s of stages) {
                     if (s.id) {
                         await prisma.pipelineStage.updateMany({
@@ -112,6 +129,7 @@ export async function POST(req: NextRequest) {
                                 order: s.order,
                                 isWon: s.isWon,
                                 isLost: s.isLost,
+                                autoMessage: s.autoMessage?.trim() || null,
                             },
                         });
                     } else {
@@ -123,6 +141,7 @@ export async function POST(req: NextRequest) {
                                 order: s.order,
                                 isWon: s.isWon,
                                 isLost: s.isLost,
+                                autoMessage: s.autoMessage?.trim() || null,
                             },
                         });
                     }
@@ -155,6 +174,7 @@ export async function POST(req: NextRequest) {
                                   order: s.order,
                                   isWon: s.isWon,
                                   isLost: s.isLost,
+                                  autoMessage: s.autoMessage?.trim() || null,
                               }))
                             : DEFAULT_PIPELINE_STAGES,
                 },
