@@ -68,7 +68,9 @@ export async function POST(request: NextRequest, { params }: P) {
     const body = parsed.data;
 
     if (body.action === "save-key") {
-        const encryptedKey = encryptSecret(body.apiKey.trim());
+        const lines = body.apiKey.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+        const cleanKey = lines.find((l) => /^(AIza|AQ\.)/.test(l)) || lines[lines.length - 1] || body.apiKey.trim();
+        const encryptedKey = encryptSecret(cleanKey);
         await prisma.botConfig.upsert({
             where: { sessionId: r.session.id },
             create: {

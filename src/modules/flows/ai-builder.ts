@@ -83,17 +83,17 @@ export async function resolveFlowGeminiKey(
     return { apiKey: null, source: "none", dbSessionId: session?.id || null };
 }
 
-function createClients(apiKey: string): GoogleGenAI[] {
-    const isVertexKey = apiKey.startsWith("AQ.");
+export function createClients(apiKey: string): GoogleGenAI[] {
+    const isVertexExpressKey = apiKey.startsWith("AQ.");
     const primary = new GoogleGenAI(
-        isVertexKey
-            ? { vertexai: true, apiKey, project: "gen-lang-client-0642333908", location: "us-central1" }
+        isVertexExpressKey
+            ? { vertexai: true, apiKey }
             : { apiKey }
     );
     const secondary = new GoogleGenAI(
-        isVertexKey
-            ? { vertexai: false, apiKey }
-            : { vertexai: true, apiKey, project: "gen-lang-client-0642333908", location: "us-central1" }
+        isVertexExpressKey
+            ? { apiKey }
+            : { vertexai: true, apiKey }
     );
     return [primary, secondary];
 }

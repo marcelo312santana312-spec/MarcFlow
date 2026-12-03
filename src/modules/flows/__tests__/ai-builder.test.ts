@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { compileBlueprintToFlowGraph } from "../ai-builder";
+import { compileBlueprintToFlowGraph, createClients } from "../ai-builder";
 import { validateGraph } from "../types";
 
 test("compileBlueprintToFlowGraph gera grafo válido sem erros de validação para menu e input", () => {
@@ -51,4 +51,12 @@ test("compileBlueprintToFlowGraph gera grafo válido sem erros de validação pa
     const pollNode = graph.nodes.find((n) => n.id === "ai_step_1");
     assert.ok(pollNode && pollNode.type === "menu");
     assert.equal((pollNode.data as { options: unknown[] }).options.length, 3);
+});
+
+
+test("createClients ativa Vertex AI Express Mode sem project fixo para chaves AQ.", () => {
+    const clients = createClients("AQ.Ab8RN6JM3Vb_dummy");
+    const primary = clients[0] as unknown as { vertexai: boolean; apiClient?: { getBaseUrl?: () => string } };
+    assert.equal(primary.vertexai, true);
+    assert.equal(primary.apiClient?.getBaseUrl?.(), "https://aiplatform.googleapis.com/");
 });

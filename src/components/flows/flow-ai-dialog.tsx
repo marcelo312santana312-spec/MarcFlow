@@ -256,7 +256,7 @@ export function AiFlowDialog({
                                             type="password"
                                             value={apiKeyInput}
                                             onChange={(e) => setApiKeyInput(e.target.value)}
-                                            placeholder="Cole aqui sua GEMINI_API_KEY (ex: AIza...)"
+                                            placeholder="Cole sua chave Gemini (ex: AQ.... ou AIza...)"
                                             className="h-9 flex-1 font-mono text-xs"
                                         />
                                         <Button
@@ -269,7 +269,7 @@ export function AiFlowDialog({
                                         </Button>
                                     </div>
                                     <p className="text-[11px] text-muted-foreground">
-                                        Salva criptografada (AES-256-GCM). Você pode gerar uma chave em{" "}
+                                        Salva criptografada (AES-256-GCM). Aceita chaves do Google Cloud / Vertex Express (<code>AQ....</code>) e do Google AI Studio (<code>AIza...</code> em{" "}
                                         <a
                                             href="https://aistudio.google.com/apikey"
                                             target="_blank"
@@ -278,7 +278,7 @@ export function AiFlowDialog({
                                         >
                                             aistudio.google.com/apikey
                                         </a>
-                                        .
+                                        ).
                                     </p>
                                 </div>
                             )}
