@@ -686,7 +686,7 @@ async function handleInput(ctx: Ctx, msg: IncomingMessage) {
             return save(ctx, { wait: { ...wait, attempts }, lastKeyId: msg.keyId });
         }
         if (item.fieldKey) await setField(ctx, item.fieldKey, item.fieldScope, value);
-        await log(ctx.run.id, node.id, "INPUT", { field: item.fieldKey, value: value.slice(0, 120) });
+        await log(ctx.run.id, node.id, "INPUT", { field: item.fieldKey, itemId: item.id, value: value.slice(0, 120) });
         await save(ctx, { lastKeyId: msg.keyId });
         const target = follow(ctx, node.id, `input:${item.id}:valid`);
         return target ? execute(ctx, target) : execute(ctx, node.id, wait.itemIndex + 1);
@@ -881,4 +881,64 @@ export async function resetSimulation(dbSessionId: string, sessionId: string, ji
         await prisma.chatLabel.deleteMany({ where: { chatJid: jid, label: { sessionId } } });
         await prisma.broadcastOptOut.deleteMany({ where: { sessionId, jid } });
     });
+}
+
+
+/**
+ * Inicia um fluxo publicado em lote para uma lista escolhida de contatos com espaçamento seguro.
+ */
+export async function dispatchFlowToContacts(opts: {
+    flowId: string;
+    graph: FlowGraph;
+    dbSessionId: string;
+    sessionId: string;
+    targets: string[];
+    delayMs?: number;
+    replaceActive?: boolean;
+}) {
+    const baseDelay = Math.min(Math.max(opts.delayMs ?? 4000, 1500), 30000);
+
+    for (let i = 0; i < opts.targets.length; i++) {
+        const rawJid = opts.targets[i];
+        try {
+            const sock = await getSocket(opts.sessionId);
+            if (!sock) {
+                logger.warn("Flow", `Disparo em lote interrompido na sessão ${opts.sessionId}: WhatsApp desconectado (${i}/${opts.targets.length})`);
+                break;
+            }
+
+            const jid = isLidJid(rawJid) ? await resolveToPhoneJid(rawJid, opts.dbSessionId) : rawJid;
+            await enqueue(`${opts.dbSessionId}:${jid}`, async () => {
+                if (opts.replaceActive) {
+                    await prisma.flowRun.updateMany({
+                        where: { sessionId: opts.dbSessionId, contactJid: jid, status: { in: ACTIVE } },
+                        data: { status: "CANCELLED", wait: Prisma.DbNull, resumeAt: null },
+                    });
+                } else {
+                    const active = await prisma.flowRun.findFirst({
+                        where: { sessionId: opts.dbSessionId, contactJid: jid, status: { in: ACTIVE } },
+                        select: { id: true },
+                    });
+                    if (active) return;
+                }
+
+                await startRun({
+                    flowId: opts.flowId,
+                    graph: opts.graph,
+                    dbSessionId: opts.dbSessionId,
+                    sessionId: opts.sessionId,
+                    jid,
+                    isTest: false,
+                    keyId: `BATCH${Date.now()}${i}`,
+                });
+            });
+        } catch (err) {
+            logger.error("Flow", `Falha ao iniciar fluxo em lote para ${rawJid}`, err);
+        }
+
+        if (i < opts.targets.length - 1) {
+            const jitter = Math.floor(Math.random() * 1200);
+            await sleep(baseDelay + jitter);
+        }
+    }
 }

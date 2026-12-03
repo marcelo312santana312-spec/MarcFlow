@@ -9,7 +9,7 @@ import {
     type Connection, type Edge, type EdgeProps, type Node, type NodeMouseHandler, type IsValidConnection,
 } from "@xyflow/react";
 import {
-    AlertTriangle, ArrowLeft, Bot, Check, CloudOff, History, Loader2, Maximize, Play, Plus, Redo2, Rocket, SlidersHorizontal, Trash2, Undo2, X, Zap,
+    AlertTriangle, ArrowLeft, BarChart3, Bot, Check, CloudOff, History, Loader2, Maximize, Play, Plus, Redo2, Rocket, SlidersHorizontal, Trash2, Undo2, Users, X, Zap,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -25,6 +25,7 @@ import { BlockNode, BLOCK_ICONS } from "./block-node";
 import { BlockPanel } from "./block-panel";
 import { EditorContext, type EditorApi, type FlowMeta } from "./editor-context";
 import { BotVarsDialog, IssuesList, RunsSheet, SimulatorSheet, TestDialog, TriggersDialog, type Trigger } from "./flow-dialogs";
+import { DispatchFlowDialog, ResponsesSheet } from "./flow-survey-dialogs";
 
 export interface LoadedFlow {
     id: string;
@@ -85,7 +86,7 @@ export function FlowEditor({ sessionId, initial, initialMeta }: { sessionId: str
     const [toDelete, setToDelete] = useState<string | null>(null);
     const [addOpen, setAddOpen] = useState(false);
     const [issuesOpen, setIssuesOpen] = useState(false);
-    const [dialog, setDialog] = useState<"triggers" | "test" | "runs" | "settings" | "simulate" | null>(null);
+    const [dialog, setDialog] = useState<"triggers" | "test" | "runs" | "settings" | "simulate" | "dispatch" | "responses" | null>(null);
     const [busy, setBusy] = useState<"publish" | null>(null);
 
     const revision = useRef(initial.draftRevision);
@@ -336,6 +337,8 @@ export function FlowEditor({ sessionId, initial, initialMeta }: { sessionId: str
                         )}
                         <Button variant="secondary" size="sm" onClick={() => setDialog("triggers")}><Zap className="h-4 w-4" /><span className="hidden xl:inline">Gatilhos</span>{triggers.length > 0 && <span className="rounded bg-background px-1 text-[11px]">{triggers.length}</span>}</Button>
                         <Button variant="secondary" size="sm" onClick={() => setDialog("runs")}><History className="h-4 w-4" /><span className="hidden xl:inline">Execuções</span></Button>
+                        <Button variant="secondary" size="sm" onClick={() => setDialog("responses")} title="Ver ranking e tabela consolidada das respostas"><BarChart3 className="h-4 w-4" /><span className="hidden xl:inline">Respostas</span></Button>
+                        <Button variant="secondary" size="sm" onClick={() => setDialog("dispatch")} title="Escolher contatos e disparar este fluxo no WhatsApp"><Users className="h-4 w-4" /><span className="hidden xl:inline">Disparar</span></Button>
                         <Button variant="secondary" size="sm" onClick={() => setDialog("settings")} title="Valores usados nas mensagens (preço, links...)"><SlidersHorizontal className="h-4 w-4" /><span className="hidden xl:inline">Configurações</span></Button>
                         <Button variant="secondary" size="sm" onClick={() => setDialog("simulate")} title="Conversar com o rascunho sem enviar nada pelo WhatsApp"><Bot className="h-4 w-4" /><span className="hidden xl:inline">Simular</span></Button>
                         <Button variant="secondary" size="sm" onClick={() => setDialog("test")}><Play className="h-4 w-4" /><span className="hidden xl:inline">Testar</span></Button>
@@ -418,6 +421,25 @@ export function FlowEditor({ sessionId, initial, initialMeta }: { sessionId: str
                 return saveNow();
             }} />}
             {dialog === "runs" && <RunsSheet open onOpenChange={o => setDialog(o ? "runs" : null)} sessionId={sessionId} flowId={initial.id} />}
+            {dialog === "responses" && <ResponsesSheet open onOpenChange={o => setDialog(o ? "responses" : null)} sessionId={sessionId} flowId={initial.id} />}
+            {dialog === "dispatch" && <DispatchFlowDialog
+                open
+                onOpenChange={o => setDialog(o ? "dispatch" : null)}
+                sessionId={sessionId}
+                flowId={initial.id}
+                isDraftOrUnpublished={published === null || unpublished}
+                beforeDispatch={async (publishFirst) => {
+                    if (errors.length) { setIssuesOpen(true); toast.error("Corrija os erros do fluxo antes de disparar"); return false; }
+                    if (!(await saveNow())) return false;
+                    if (publishFirst) {
+                        const { res, json } = await api("/publish", { method: "POST" });
+                        if (!res.ok) { toast.error(json.message || "Falha ao publicar fluxo"); return false; }
+                        setStatus("ACTIVE");
+                        setPublished(serializedRef.current);
+                    }
+                    return true;
+                }}
+            />}
         </EditorContext.Provider>
     );
 }
