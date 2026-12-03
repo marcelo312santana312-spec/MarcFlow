@@ -63,6 +63,7 @@ model User {
   contentLibraries        ContentLibrary[]
   autoPostRules           AutoPostRule[]
   celebrationForms        CelebrationForm[]
+  affiliatePortals        AffiliatePortal[]
 }
 
 model Session {
@@ -745,6 +746,25 @@ model AffiliateConversion {
 
   @@index([sessionId, createdAt])
   @@index([platform, createdAt])
+}
+
+model AffiliatePortal {
+  id              String   @id @default(cuid())
+  sessionId       String   @unique
+  userId          String
+  slug            String   @unique
+  title           String   @default("Conversor Seguro de Ofertas")
+  subtitle        String?  @db.Text
+  themeColor      String   @default("#10b981")
+  accessPin       String?
+  rateLimitPerMin Int      @default(12)
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isActive])
 }
 
 // --- SaaS Packaging & Multi-tenant Billing ---

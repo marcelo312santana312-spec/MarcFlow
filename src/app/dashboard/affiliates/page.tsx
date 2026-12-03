@@ -46,6 +46,10 @@ import {
     Filter,
 } from "lucide-react";
 import { toast } from "sonner";
+import {
+    AffiliatePublicPortalCard,
+    type AffiliatePortalState,
+} from "@/components/affiliate/public-portal-card";
 
 interface ConversionRecord {
     id: string;
@@ -146,6 +150,18 @@ export default function AffiliatesPage() {
     const [filterStatus, setFilterStatus] = useState("all");
     const [filterSearch, setFilterSearch] = useState("");
     const [dateQuickRange, setDateQuickRange] = useState("all");
+
+    // Site público seguro de conversão
+    const [portalConfigured, setPortalConfigured] = useState(false);
+    const [portalState, setPortalState] = useState<AffiliatePortalState>({
+        slug: "",
+        title: "Conversor Seguro de Ofertas",
+        subtitle: "Cole abaixo o link de um produto do Mercado Livre ou Shopee para receber seu link comissionado oficial.",
+        themeColor: "#10b981",
+        accessPin: "",
+        rateLimitPerMin: 12,
+        isActive: true,
+    });
 
     const handleQuickDate = (range: string) => {
         setDateQuickRange(range);
@@ -298,6 +314,25 @@ export default function AffiliatesPage() {
                         ...d.templates,
                     });
                 }
+
+                if (d.portal) {
+                    setPortalConfigured(true);
+                    setPortalState({
+                        slug: d.portal.slug || `ofertas-${sessionId}`,
+                        title: d.portal.title || "Conversor Seguro de Ofertas",
+                        subtitle: d.portal.subtitle || "",
+                        themeColor: d.portal.themeColor || "#10b981",
+                        accessPin: d.portal.accessPin || "",
+                        rateLimitPerMin: Number(d.portal.rateLimitPerMin || 12),
+                        isActive: d.portal.isActive !== false,
+                    });
+                } else {
+                    setPortalConfigured(false);
+                    setPortalState((prev) => ({
+                        ...prev,
+                        slug: prev.slug || `ofertas-${sessionId}`,
+                    }));
+                }
             }
 
             // Carrega status da IA Gemini
@@ -345,6 +380,10 @@ export default function AffiliatesPage() {
                         token: mlToken, // Se vazio, o backend preserva o token atual
                     },
                     templates,
+                    portal: {
+                        ...portalState,
+                        slug: portalState.slug || `ofertas-${sessionId}`,
+                    },
                 }),
             });
 
@@ -490,6 +529,18 @@ export default function AffiliatesPage() {
                         </CardContent>
                     </Card>
                 </div>
+
+                {/* Site Público Seguro de Conversão */}
+                {sessionId && (
+                    <AffiliatePublicPortalCard
+                        sessionId={sessionId}
+                        portal={portalState}
+                        configuredOnce={portalConfigured}
+                        onChange={setPortalState}
+                        onSavePortal={handleSave}
+                        saving={saving}
+                    />
+                )}
 
                 {/* Histórico Recente de Conversões */}
                 <Card>

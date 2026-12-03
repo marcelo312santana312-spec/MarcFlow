@@ -6,7 +6,7 @@ export async function proxy(request: NextRequest) {
     const { pathname } = request.nextUrl;
 
     // Public routes that don't require authentication
-    const publicRoutes = ["/auth/login", "/auth/register", "/api/auth", "/api/test", "/terms", "/privacy", "/f/"];
+    const publicRoutes = ["/auth/login", "/auth/register", "/api/auth", "/api/test", "/terms", "/privacy", "/f/", "/a/"];
 
     // Check if it's a public route
     const isPublicRoute = publicRoutes.some(route => pathname.startsWith(route));
@@ -36,6 +36,7 @@ export async function proxy(request: NextRequest) {
             pathname.startsWith("/api/instagram/callback") ||
             pathname === "/api/instagram/webhook" ||
             pathname.startsWith("/api/forms/public/") ||
+            pathname.startsWith("/api/affiliates/public/") ||
             pathname.startsWith("/api/crm/products/media/")
         ) {
             return NextResponse.next();

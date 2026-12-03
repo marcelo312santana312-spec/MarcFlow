@@ -9,6 +9,7 @@ import {
     processIncomingAffiliateMessage,
     resolveAffiliateEnv,
     resolveAffiliateTemplates,
+    sanitizePortalSlug,
     StoredAffiliateSettings,
 } from "@/modules/affiliate";
 
@@ -99,7 +100,7 @@ export async function GET(
             ];
         }
 
-        const [totalConversions, shopeeCount, mlCount, recentList, filteredCount] = await Promise.all([
+        const [totalConversions, shopeeCount, mlCount, recentList, filteredCount, portal] = await Promise.all([
             prisma.affiliateConversion.count({ where: { sessionId } }),
             prisma.affiliateConversion.count({ where: { sessionId, platform: "shopee", status: "success" } }),
             prisma.affiliateConversion.count({ where: { sessionId, platform: "mercadolivre", status: "success" } }),
@@ -109,6 +110,7 @@ export async function GET(
                 take: limit,
             }),
             prisma.affiliateConversion.count({ where: whereConversions }),
+            prisma.affiliatePortal.findUnique({ where: { sessionId } }),
         ]);
 
         return NextResponse.json({
@@ -122,6 +124,18 @@ export async function GET(
                     filteredTotal: filteredCount,
                 },
                 enabled: autoReplyEnabled,
+                portal: portal
+                    ? {
+                          id: portal.id,
+                          slug: portal.slug,
+                          title: portal.title,
+                          subtitle: portal.subtitle || "",
+                          themeColor: portal.themeColor,
+                          accessPin: portal.accessPin || "",
+                          rateLimitPerMin: portal.rateLimitPerMin,
+                          isActive: portal.isActive,
+                      }
+                    : null,
                 shopee: {
                     enabled: stored.shopee?.enabled ?? effectiveEnv.SHOPEE_AFFILIATE_ENABLED !== "false",
                     appId: effectiveEnv.SHOPEE_AFFILIATE_APP_ID || "",
@@ -243,6 +257,59 @@ export async function PUT(
             where: { sessionId },
             data: { config: updatedConfig as any },
         });
+
+        // Atualiza configurações do Site Público de Conversão se enviado no payload
+        if (body.portal && typeof body.portal === "object") {
+            const desiredSlug = sanitizePortalSlug(body.portal.slug || `ofertas-${sessionId}`);
+            if (!desiredSlug || desiredSlug.length < 3) {
+                return NextResponse.json(
+                    { status: false, message: "O endereço (slug) do site público deve ter pelo menos 3 caracteres." },
+                    { status: 400 }
+                );
+            }
+            const conflict = await prisma.affiliatePortal.findFirst({
+                where: {
+                    slug: desiredSlug,
+                    sessionId: { not: sessionId },
+                },
+                select: { id: true },
+            });
+            if (conflict) {
+                return NextResponse.json(
+                    { status: false, message: `O endereço "/a/${desiredSlug}" já está em uso por outra conta.` },
+                    { status: 409 }
+                );
+            }
+
+            const sessionOwner = await prisma.session.findUnique({
+                where: { sessionId },
+                select: { userId: true },
+            });
+
+            await prisma.affiliatePortal.upsert({
+                where: { sessionId },
+                create: {
+                    sessionId,
+                    userId: sessionOwner?.userId || user.id,
+                    slug: desiredSlug,
+                    title: String(body.portal.title || "Conversor Seguro de Ofertas").trim().slice(0, 80),
+                    subtitle: body.portal.subtitle ? String(body.portal.subtitle).trim().slice(0, 300) : null,
+                    themeColor: String(body.portal.themeColor || "#10b981"),
+                    accessPin: body.portal.accessPin ? String(body.portal.accessPin).trim().slice(0, 24) : null,
+                    rateLimitPerMin: Math.min(60, Math.max(3, Number(body.portal.rateLimitPerMin || 12))),
+                    isActive: body.portal.isActive !== false,
+                },
+                update: {
+                    slug: desiredSlug,
+                    title: String(body.portal.title || "Conversor Seguro de Ofertas").trim().slice(0, 80),
+                    subtitle: body.portal.subtitle ? String(body.portal.subtitle).trim().slice(0, 300) : null,
+                    themeColor: String(body.portal.themeColor || "#10b981"),
+                    accessPin: body.portal.accessPin ? String(body.portal.accessPin).trim().slice(0, 24) : null,
+                    rateLimitPerMin: Math.min(60, Math.max(3, Number(body.portal.rateLimitPerMin || 12))),
+                    isActive: body.portal.isActive !== false,
+                },
+            });
+        }
 
         // Garante que o listener de tempo real está vinculado se a sessão estiver ativa
         const instance = waManager.getInstance(sessionId);
