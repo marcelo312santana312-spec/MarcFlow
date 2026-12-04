@@ -8,6 +8,7 @@ import { ensureDefaultPipeline, getTeamOwnerId } from "@/lib/crm-pipeline";
 import { shouldSuppressAutoReply } from "@/modules/flows/engine";
 import { generateAiReply, transcribeAudioWithGemini } from "@/modules/whatsapp/ai-assistant";
 import { buildCelebrationChatContext } from "@/modules/celebration/chat-context";
+import { tryHandleAdminInstagramWhatsappCommand } from "@/modules/instagram/whatsapp-approval";
 import {
     getPlatformIntegrationStatus,
     hasCandidateUrlsInText,
@@ -19,7 +20,7 @@ import {
 const HUMAN_TAKEOVER_PAUSE_MS = 30 * 60_000;
 const botSentMessageIds = new Set<string>();
 
-function trackBotSent(sent: { key?: { id?: string | null } } | undefined | null) {
+export function trackBotSent(sent: { key?: { id?: string | null } } | undefined | null) {
     const id = sent?.key?.id;
     if (!id) return;
     botSentMessageIds.add(id);
@@ -542,9 +543,10 @@ export async function bindAutoReply(sock: WASocket, sessionId: string) {
             const ticketJid = !isGroup && remoteJid.endsWith("@lid") && remoteJidAlt ? remoteJidAlt : remoteJid;
 
             // Pausa automática do bot/IA por 30 min quando um humano envia mensagem (fromMe) no WhatsApp
+            let isBotOwnMessage = false;
             if (fromMe && !isGroup && remoteJid !== "status@broadcast" && !remoteJid.endsWith("@newsletter")) {
                 const msgId = msg.key.id || "";
-                const isBotOwnMessage = msgId ? botSentMessageIds.delete(msgId) : false;
+                isBotOwnMessage = msgId ? botSentMessageIds.delete(msgId) : false;
                 if (!isBotOwnMessage) {
                     const pauseUntil = new Date(Date.now() + HUMAN_TAKEOVER_PAUSE_MS);
                     await prisma.conversationTicket
@@ -558,9 +560,31 @@ export async function bindAutoReply(sock: WASocket, sessionId: string) {
                 }
             }
 
-            // Permite testar links de afiliado no próprio chat ("Você / Recados") sem disparar auto-resposta de atendimento
+            const rawMsgContent = normalizeMessageContent(msg.message);
+            const earlyText =
+                rawMsgContent?.conversation ||
+                rawMsgContent?.extendedTextMessage?.text ||
+                "";
+
+            // Permite testar links de afiliado e comandos de aprovação Instagram no próprio chat ("Você / Recados")
             const selfChatMsg = fromMe && !isGroup && isSelfNoteChat(sock, msg);
             if (selfChatMsg) {
+                if (!isBotOwnMessage && earlyText) {
+                    const handledAdminCmd = await tryHandleAdminInstagramWhatsappCommand({
+                        sock,
+                        dbSessionId: session.id,
+                        remoteJid,
+                        senderJid,
+                        fromMe: true,
+                        isSelfChat: true,
+                        text: earlyText,
+                        trackSent: trackBotSent,
+                    }).catch((err) => {
+                        logger.error("InstagramApproval", "Erro ao processar comando admin no self-chat", err);
+                        return false;
+                    });
+                    if (handledAdminCmd) continue;
+                }
                 const affSettings = ((session as any)?.config?.affiliate as StoredAffiliateSettings) || null;
                 await handleAffiliateMessageForSocket({
                     sock,
@@ -570,6 +594,24 @@ export async function bindAutoReply(sock: WASocket, sessionId: string) {
                     allowSelfChat: true,
                 }).catch((err) => logger.error("Affiliate", `[${sessionId}] Erro no self-chat (notify)`, err));
                 continue;
+            }
+
+            // Comando direto do telefone administrador (ex.: 11946268146 respondendo "APROVAR @usuario")
+            if (!fromMe && !isGroup && earlyText) {
+                const handledAdminCmd = await tryHandleAdminInstagramWhatsappCommand({
+                    sock,
+                    dbSessionId: session.id,
+                    remoteJid,
+                    senderJid,
+                    fromMe: false,
+                    isSelfChat: false,
+                    text: earlyText,
+                    trackSent: trackBotSent,
+                }).catch((err) => {
+                    logger.error("InstagramApproval", "Erro ao processar comando admin via DM", err);
+                    return false;
+                });
+                if (handledAdminCmd) continue;
             }
 
             // Sincroniza resposta do cliente com CRM (Ticket/SLA, pausa de follow-up e captura automática opcional)

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser, hasRole, isAdmin } from "@/lib/api-auth";
 import { normalizeInstagramUsername } from "@/modules/instagram/validation";
+import { notifyAdminWhatsappInstagramRequest } from "@/modules/instagram/whatsapp-approval";
+import { trackBotSent } from "@/modules/whatsapp/store/autoreply";
 
 export const dynamic = "force-dynamic";
 
@@ -133,11 +135,27 @@ export async function POST(request: NextRequest) {
         })
     );
 
+    // Envia notificação direta para o WhatsApp do administrador (11946268146) com link e comando de aprovação
+    const baseUrl =
+        process.env.NEXTAUTH_URL ||
+        process.env.NEXT_PUBLIC_APP_URL ||
+        request.nextUrl.origin;
+
+    const waResult = await notifyAdminWhatsappInstagramRequest({
+        requestId: created.id,
+        igUsername: normalized,
+        requesterName: user.name || null,
+        requesterEmail: user.email,
+        baseUrl,
+        trackSent: trackBotSent,
+    });
+
     return NextResponse.json(
         {
             status: true,
             message: `Solicitação enviada! O administrador foi avisado sobre @${normalized}.`,
             data: created,
+            whatsappNotified: waResult.sent,
         },
         { status: 201 }
     );

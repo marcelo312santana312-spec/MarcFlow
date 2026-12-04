@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser, isAdmin } from "@/lib/api-auth";
+import { decideInstagramAccessRequest } from "@/modules/instagram/whatsapp-approval";
 
 const patchRequestSchema = z.object({
     status: z.enum(["PENDING", "APPROVED", "REJECTED", "COMPLETED"]),
@@ -33,61 +34,15 @@ export async function PATCH(
         );
     }
 
-    const existing = await prisma.instagramAccessRequest.findUnique({ where: { id } });
-    if (!existing) {
-        return NextResponse.json({ status: false, error: "Solicitação não encontrada." }, { status: 404 });
-    }
-
     const nextStatus = parsed.data.status;
-    const now = new Date();
-
-    const updated = await prisma.instagramAccessRequest.update({
-        where: { id },
-        data: {
-            status: nextStatus,
-            adminNote: parsed.data.adminNote !== undefined ? parsed.data.adminNote?.trim() || null : existing.adminNote,
-            approvedById: nextStatus === "APPROVED" ? admin.id : existing.approvedById,
-            approvedAt: nextStatus === "APPROVED" ? now : nextStatus === "PENDING" ? null : existing.approvedAt,
-            completedAt: nextStatus === "COMPLETED" ? now : existing.completedAt,
-        },
-        include: {
-            user: { select: { id: true, name: true, email: true } },
-        },
+    const updated = await decideInstagramAccessRequest({
+        requestId: id,
+        status: nextStatus,
+        adminNote: parsed.data.adminNote,
+        approvedById: admin.id,
     });
-
-    const io = (global as any).io;
-    if (nextStatus === "APPROVED" || nextStatus === "REJECTED") {
-        const isApproved = nextStatus === "APPROVED";
-        const title = isApproved
-            ? `Instagram @${updated.igUsername} liberado!`
-            : `Solicitação @${updated.igUsername} recusada`;
-        const message = isApproved
-            ? `O administrador adicionou @${updated.igUsername}. Acesse a aba Instagram para aceitar o convite e concluir a conexão.`
-            : updated.adminNote || `Sua solicitação para @${updated.igUsername} foi recusada. Verifique se a conta é Profissional.`;
-        const href = "/dashboard/instagram";
-        const type = isApproved ? "SUCCESS" : "WARNING";
-
-        const notif = await prisma.notification.create({
-            data: {
-                userId: updated.userId,
-                title,
-                message,
-                type,
-                href,
-            },
-        });
-
-        if (io) {
-            io.to(`user:${updated.userId}`).emit("notification:new", {
-                id: notif.id,
-                userId: updated.userId,
-                title,
-                message,
-                type,
-                href,
-                createdAt: notif.createdAt,
-            });
-        }
+    if (!updated) {
+        return NextResponse.json({ status: false, error: "Solicitação não encontrada." }, { status: 404 });
     }
 
     return NextResponse.json({

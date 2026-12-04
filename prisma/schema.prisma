@@ -326,8 +326,10 @@ model SystemConfig {
   appName            String   @default("MarcFlow")
   logoUrl            String?
   faviconUrl         String?
-  timezone           String   @default("America/Sao_Paulo")
-  enableRegistration Boolean  @default(true)
+  timezone               String   @default("America/Sao_Paulo")
+  enableRegistration     Boolean  @default(true)
+  adminWhatsappPhone     String?  @default("5511946268146")
+  adminWhatsappSessionId String?
   
   updatedAt          DateTime @updatedAt
 }
