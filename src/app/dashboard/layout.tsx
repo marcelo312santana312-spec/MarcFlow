@@ -5,6 +5,7 @@ import { SidebarProvider } from "@/components/dashboard/sidebar-context";
 import { SidebarShell } from "@/components/dashboard/sidebar-shell";
 import { UpdateChecker } from "@/components/dashboard/update-checker";
 import { RegistrationWarning } from "@/components/dashboard/registration-warning";
+import { FeedbackWidget } from "@/components/dashboard/feedback-widget";
 import { prisma } from "@/lib/prisma";
 import { Toaster } from "sonner";
 import pkg from "../../../package.json";
@@ -47,6 +48,7 @@ export default async function DashboardLayout({
                         </main>
                     </div>
                     <Toaster />
+                    <FeedbackWidget />
                 </div>
             </SidebarProvider>
         </SessionProvider>

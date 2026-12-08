@@ -37,7 +37,8 @@ import {
     Instagram,
     Crown,
     Rocket,
-    Cake
+    Cake,
+    MessageSquareHeart
 } from "lucide-react";
 import { useSidebar } from "./sidebar-context";
 import {
@@ -112,6 +113,7 @@ export const navGroups: NavGroup[] = [
         label: "Desenvolvedor & Sistema",
         items: [
             { href: "/dashboard/admin", label: "Gestão SaaS (Clientes)", icon: Crown, superadminOnly: true },
+            { href: "/dashboard/feedback", label: "Dúvidas & Sugestões", icon: MessageSquareHeart, superadminOnly: true },
             { href: "/dashboard/webhooks", label: "Webhooks & API", icon: Webhook, allowedRoles: ["OWNER", "SUPERADMIN"] },
             { href: "/docs", label: "Documentação da API", icon: FileText, allowedRoles: ["OWNER", "SUPERADMIN"] },
             { href: "/swagger", label: "Swagger UI", icon: Code, external: true, allowedRoles: ["OWNER", "SUPERADMIN"] },

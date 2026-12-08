@@ -66,6 +66,8 @@ model User {
   autoPostRules           AutoPostRule[]
   celebrationForms        CelebrationForm[]
   affiliatePortals        AffiliatePortal[]
+  userFeedbacks           UserFeedback[]
+  feedbackMessages        FeedbackMessage[]
 }
 
 model Session {
@@ -1298,4 +1300,38 @@ model CelebrationDispatch {
   submission CelebrationSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
 
   @@index([submissionId, createdAt])
+}
+
+model UserFeedback {
+  id            String   @id @default(cuid())
+  userId        String
+  type          String   @default("SUGGESTION") // QUESTION, SUGGESTION, BUG
+  subject       String   @db.VarChar(200)
+  pageUrl       String?  @db.VarChar(500)
+  status        String   @default("OPEN") // OPEN, IN_REVIEW, ANSWERED, RESOLVED
+  unreadByAdmin Boolean  @default(true)
+  unreadByUser  Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user     User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages FeedbackMessage[]
+
+  @@index([userId, updatedAt])
+  @@index([status, updatedAt])
+  @@index([unreadByAdmin])
+}
+
+model FeedbackMessage {
+  id           String   @id @default(cuid())
+  feedbackId   String
+  senderId     String
+  isAdminReply Boolean  @default(false)
+  content      String   @db.Text
+  createdAt    DateTime @default(now())
+
+  feedback UserFeedback @relation(fields: [feedbackId], references: [id], onDelete: Cascade)
+  sender   User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([feedbackId, createdAt])
 }
