@@ -17,6 +17,7 @@ import {
     MessageSquare,
     ShieldCheck,
     ExternalLink,
+    X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -128,6 +129,8 @@ function formatDateTime(iso: string) {
     }
 }
 
+const INTRO_STORAGE_KEY = "marcflow_feedback_intro_seen_v1";
+
 export function FeedbackWidget() {
     const pathname = usePathname();
     const router = useRouter();
@@ -136,6 +139,7 @@ export function FeedbackWidget() {
     const isSuperAdmin = session?.user?.role === "SUPERADMIN";
 
     const [open, setOpen] = useState(false);
+    const [showIntro, setShowIntro] = useState(false);
     const [activeTab, setActiveTab] = useState<"new" | "history">("new");
 
     // New feedback form
@@ -179,6 +183,23 @@ export function FeedbackWidget() {
         const timer = setInterval(() => fetchSummary(true), 60000);
         return () => clearInterval(timer);
     }, [fetchSummary]);
+
+    useEffect(() => {
+        try {
+            if (localStorage.getItem(INTRO_STORAGE_KEY) === "1") return;
+        } catch {
+            return;
+        }
+        const t = setTimeout(() => setShowIntro(true), 800);
+        return () => clearTimeout(t);
+    }, []);
+
+    const dismissIntro = useCallback(() => {
+        setShowIntro(false);
+        try {
+            localStorage.setItem(INTRO_STORAGE_KEY, "1");
+        } catch {}
+    }, []);
 
     useEffect(() => {
         if (open) {
@@ -305,19 +326,70 @@ export function FeedbackWidget() {
 
     return (
         <>
+            {showIntro && !open && (
+                <div
+                    role="status"
+                    className="fixed bottom-20 right-5 z-40 w-72 rounded-2xl border bg-popover text-popover-foreground shadow-xl p-3.5 animate-in fade-in slide-in-from-bottom-2 duration-300"
+                >
+                    <div className="flex items-start gap-2.5">
+                        <div className="h-8 w-8 rounded-full bg-primary/15 text-primary flex items-center justify-center shrink-0 mt-0.5">
+                            <Lightbulb className="h-4 w-4" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                            <div className="flex items-start justify-between gap-1">
+                                <p className="text-xs font-semibold leading-snug">
+                                    Dúvidas ou sugestões?
+                                </p>
+                                <button
+                                    type="button"
+                                    onClick={dismissIntro}
+                                    aria-label="Fechar aviso"
+                                    className="text-muted-foreground hover:text-foreground transition-colors p-0.5 -mr-1 -mt-0.5 cursor-pointer"
+                                >
+                                    <X className="h-3.5 w-3.5" />
+                                </button>
+                            </div>
+                            <p className="text-[11px] text-muted-foreground leading-relaxed mt-1">
+                                Clique neste botão sempre que quiser tirar uma dúvida ou sugerir melhorias no sistema.
+                            </p>
+                            <div className="flex items-center justify-end gap-2 mt-2.5">
+                                <button
+                                    type="button"
+                                    onClick={dismissIntro}
+                                    className="text-[11px] text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                                >
+                                    Entendi
+                                </button>
+                                <Button
+                                    size="sm"
+                                    className="h-6 px-2.5 text-[11px]"
+                                    onClick={() => {
+                                        dismissIntro();
+                                        setOpen(true);
+                                    }}
+                                >
+                                    Enviar agora
+                                </Button>
+                            </div>
+                        </div>
+                    </div>
+                    <div className="absolute -bottom-1.5 right-4 h-3 w-3 rotate-45 border-r border-b bg-popover" />
+                </div>
+            )}
+
             <button
                 type="button"
-                onClick={() => setOpen(true)}
+                onClick={() => {
+                    if (showIntro) dismissIntro();
+                    setOpen(true);
+                }}
                 aria-label="Dúvidas e Sugestões"
                 title="Dúvidas e Sugestões de Melhoria"
-                className="fixed bottom-5 right-5 z-40 group flex items-center gap-2 rounded-full bg-primary text-primary-foreground shadow-lg shadow-primary/25 hover:shadow-xl hover:scale-105 active:scale-95 transition-all px-4 py-3 cursor-pointer"
+                className="fixed bottom-5 right-5 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg shadow-primary/30 hover:shadow-xl hover:scale-105 active:scale-95 transition-all cursor-pointer"
             >
-                <MessageSquarePlus className="h-5 w-5 shrink-0" />
-                <span className="hidden sm:inline text-sm font-medium pr-0.5">
-                    Dúvidas &amp; Sugestões
-                </span>
+                <MessageSquarePlus className="h-5 w-5" />
                 {badgeTotal > 0 && (
-                    <span className="absolute -top-1.5 -right-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1 text-[11px] font-bold text-white shadow ring-2 ring-background">
+                    <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1 text-[11px] font-bold text-white shadow ring-2 ring-background">
                         {badgeTotal > 99 ? "99+" : badgeTotal}
                     </span>
                 )}
