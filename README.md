@@ -4,7 +4,7 @@
 
 **Automação de WhatsApp com fluxos visuais, campanhas, grupos e respostas rápidas.**
 
-Criado por **Marcos Maia** · [@marcolamaia](https://instagram.com/marcolamaia)
+MarcFlow — Automação completa para WhatsApp, CRM e IA
 
 </div>
 
@@ -80,5 +80,5 @@ MIT. Veja [LICENSE](LICENSE).
 ---
 
 <div align="center">
-  Feito por <a href="https://instagram.com/marcolamaia">Marcos Maia</a>
+  MarcFlow
 </div>

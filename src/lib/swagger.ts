@@ -9,11 +9,8 @@ export const getApiDocs = () => {
             info: {
                 title: "MarcFlow API",
                 version: "1.0.0",
-                contact: { name: "Marcos Maia (@marcolamaia)", url: "https://instagram.com/marcolamaia" },
                 description: `
 # MarcFlow - Complete API Reference
-
-Created by **Marcos Maia** ([@marcolamaia](https://instagram.com/marcolamaia)).
 
 Professional WhatsApp Gateway with **93 API endpoints** for complete WhatsApp automation.
 

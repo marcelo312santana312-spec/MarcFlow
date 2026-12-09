@@ -87,5 +87,5 @@ Check the **Settings** page to customize:
 
 ---
 <div align="center">
-  **Version**: 1.6.1 | **Support**: [GitHub Issues](https://instagram.com/marcolamaia)
+  **Version**: 1.6.1 | **Support**: MarcFlow
 </div>

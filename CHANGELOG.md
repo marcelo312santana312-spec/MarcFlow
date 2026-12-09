@@ -12,7 +12,7 @@
 
 ## [1.0.0] - 2026-10-18
 
-Primeira versão do **MarcFlow**, criado por Marcos Maia ([@marcolamaia](https://instagram.com/marcolamaia)).
+Primeira versão do **MarcFlow**.
 
 - Construtor visual de fluxos de conversa, com simulador e configurações do robô
 - Transmissões com variáveis, mídia, agendamento, controle de envio e lista de saída

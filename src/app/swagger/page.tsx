@@ -168,7 +168,7 @@ export default function ApiDocsPage() {
                 </main>
 
                 <footer className="relative mx-auto w-full max-w-7xl px-4 pb-8 text-sm text-slate-500 sm:px-8">
-                    Desenvolvido por Marcos Maia · <a href="https://instagram.com/marcolamaia" target="_blank" rel="noopener noreferrer" className="hover:text-slate-300">@marcolamaia</a>
+                    © {new Date().getFullYear()} MarcFlow
                 </footer>
             </div>
         );
@@ -181,7 +181,7 @@ export default function ApiDocsPage() {
                     <div>
                         <h1 className="text-2xl font-bold">Documentação da API do MarcFlow</h1>
                         <p className="text-blue-100 text-sm mt-1">
-                            Documentação interativa da API · criado por Marcos Maia (@marcolamaia)
+                            Documentação interativa da API do MarcFlow
                         </p>
                     </div>
                     <button

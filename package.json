@@ -2,7 +2,7 @@
   "name": "marcflow",
   "version": "1.0.0",
   "description": "MarcFlow — automação de WhatsApp com fluxos, campanhas, grupos e respostas rápidas.",
-  "author": "Marcos Maia (@marcolamaia)",
+  "author": "MarcFlow",
   "private": false,
   "license": "MIT",
   "scripts": {
