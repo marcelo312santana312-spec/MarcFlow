@@ -1,7 +1,5 @@
 import { useId } from "react";
 
-export const BRAND_TAGLINE = "Whatsapp By @marcolamaia";
-
 /** MarcFlow mark: a rounded "M" in a green gradient with a dot on the left foot. */
 export function MarcFlowLogo({ className = "h-10 w-10" }: { className?: string }) {
     const id = useId();

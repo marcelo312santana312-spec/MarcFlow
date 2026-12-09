@@ -1,6 +1,6 @@
 "use client";
 
-import { BRAND_TAGLINE, MarcFlowLogo } from "@/components/brand/marcflow-logo";
+import { MarcFlowLogo } from "@/components/brand/marcflow-logo";
 
 import { useState } from "react";
 import { Sheet, SheetContent, SheetTrigger, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
@@ -138,7 +138,7 @@ export function MobileNav({ appName = "MarcFlow" }: { appName?: string }) {
                     <MarcFlowLogo className="h-10 w-10 shrink-0" />
                     <div>
                         <SheetTitle className="text-xl font-bold text-slate-800">{appName}</SheetTitle>
-                        <SheetDescription className="text-[11px] text-slate-400">{BRAND_TAGLINE}</SheetDescription>
+                        <SheetDescription className="sr-only">Menu de navegação</SheetDescription>
                     </div>
                 </SheetHeader>
 

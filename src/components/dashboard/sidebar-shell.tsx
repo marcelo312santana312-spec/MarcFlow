@@ -5,7 +5,7 @@ import { SidebarNav } from "./sidebar-nav";
 import { useSidebar } from "./sidebar-context";
 import { LogOut, PanelLeftClose, PanelLeft, Settings } from "lucide-react";
 import { signOut } from "next-auth/react";
-import { BRAND_TAGLINE, MarcFlowLogo } from "@/components/brand/marcflow-logo";
+import { MarcFlowLogo } from "@/components/brand/marcflow-logo";
 
 interface SidebarShellProps {
     appName: string;
@@ -35,7 +35,6 @@ export function SidebarShell({ appName, userName, userEmail, userRole, version }
                 {!isCollapsed && (
                     <div className="min-w-0">
                         <h1 className="text-[22px] font-bold leading-tight tracking-tight text-white">{appName}</h1>
-                        <p className="truncate text-[12px] text-[#9AA5A1]">{BRAND_TAGLINE}</p>
                     </div>
                 )}
                 <button
