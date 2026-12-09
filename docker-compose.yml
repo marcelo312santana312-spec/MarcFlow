@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   db:
     image: mysql:8.0
@@ -19,9 +17,7 @@ services:
       retries: 5
 
   app:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    image: ${MARCFLOW_IMAGE:-ghcr.io/marcelo312santana312-spec/marcflow:latest}
     container_name: marcflow-app
     restart: always
     ports:
