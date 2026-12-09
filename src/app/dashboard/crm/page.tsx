@@ -61,6 +61,7 @@ import {
     Settings2,
     Sparkles,
     Package,
+    Smartphone,
 } from "lucide-react";
 
 interface PipelineStage {
@@ -214,6 +215,7 @@ export default function CrmPage() {
     const [dealSearch, setDealSearch] = useState("");
     const [dealStatusFilter, setDealStatusFilter] = useState<"ACTIVE" | "OPEN" | "WON" | "LOST" | "ARCHIVED">("ACTIVE");
     const [dealOwnerFilter, setDealOwnerFilter] = useState<string>("ALL");
+    const [sessionFilter, setSessionFilter] = useState<string>("ALL");
     const [draggedDealId, setDraggedDealId] = useState<string | null>(null);
 
     // Pipeline Manager Modal
@@ -360,6 +362,13 @@ export default function CrmPage() {
         const q = dealSearch.trim().toLowerCase();
         return deals.filter((d) => {
             if (currentPipeline && d.pipelineId !== currentPipeline.id) return false;
+            if (
+                sessionFilter !== "ALL" &&
+                d.session?.sessionId !== sessionFilter &&
+                d.sessionId !== sessionFilter
+            ) {
+                return false;
+            }
             if (dealStatusFilter === "ARCHIVED") {
                 if (!d.archivedAt) return false;
             } else {
@@ -384,7 +393,7 @@ export default function CrmPage() {
                 d.contactJid.toLowerCase().includes(q)
             );
         });
-    }, [deals, currentPipeline, dealSearch, dealStatusFilter, dealOwnerFilter, currentUserId]);
+    }, [deals, currentPipeline, sessionFilter, dealSearch, dealStatusFilter, dealOwnerFilter, currentUserId]);
 
     const kpis = useMemo(() => {
         const openDeals = filteredDeals.filter((d) => d.status === "OPEN");
@@ -749,6 +758,13 @@ export default function CrmPage() {
     // Tickets handlers
     const filteredTickets = useMemo(() => {
         return tickets.filter((t) => {
+            if (
+                sessionFilter !== "ALL" &&
+                t.session?.sessionId !== sessionFilter &&
+                t.sessionId !== sessionFilter
+            ) {
+                return false;
+            }
             if (ticketStatusFilter !== "ALL" && t.status !== ticketStatusFilter) return false;
             if (ticketAgentFilter === "MINE" && t.assignedUserId !== currentUserId) return false;
             if (ticketAgentFilter === "UNASSIGNED" && t.assignedUserId !== null) return false;
@@ -762,7 +778,7 @@ export default function CrmPage() {
             }
             return true;
         });
-    }, [tickets, ticketStatusFilter, ticketAgentFilter, currentUserId]);
+    }, [tickets, sessionFilter, ticketStatusFilter, ticketAgentFilter, currentUserId]);
 
     const handleUpdateTicket = async (
         ticketId: string,
@@ -926,6 +942,24 @@ export default function CrmPage() {
                     </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                    {(activeTab === "kanban" || activeTab === "tickets") && sessions.length > 0 && (
+                        <Select value={sessionFilter} onValueChange={setSessionFilter}>
+                            <SelectTrigger className="w-[205px] h-9">
+                                <div className="flex items-center gap-1.5 truncate">
+                                    <Smartphone className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                                    <SelectValue placeholder="WhatsApp..." />
+                                </div>
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="ALL">Todos os WhatsApps ({sessions.length})</SelectItem>
+                                {sessions.map((s) => (
+                                    <SelectItem key={s.id} value={s.sessionId}>
+                                        {s.name || s.sessionId}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    )}
                     {activeTab === "kanban" && (
                         <>
                             {pipelines.length > 0 && (
@@ -955,7 +989,10 @@ export default function CrmPage() {
                                     setNewDealForm((f) => ({
                                         ...f,
                                         stageId: currentPipeline?.stages[0]?.id || "",
-                                        sessionId: activeSessionSlug || sessions[0]?.sessionId || "",
+                                        sessionId:
+                                            sessionFilter !== "ALL"
+                                                ? sessionFilter
+                                                : activeSessionSlug || sessions[0]?.sessionId || "",
                                     }));
                                     setNewDealOpen(true);
                                 }}
@@ -1147,8 +1184,17 @@ export default function CrmPage() {
                                                             <p className="text-xs text-muted-foreground truncate">
                                                                 {deal.contactName || formatPhoneClean(deal.contactJid, deal.contactPhone)}
                                                             </p>
-                                                            {(deal.assignedUser || deal.product || deal.lostReason) && (
+                                                            {(deal.session || deal.assignedUser || deal.product || deal.lostReason) && (
                                                                 <div className="flex flex-wrap gap-1 pt-0.5">
+                                                                    {deal.session && (
+                                                                        <Badge
+                                                                            variant="outline"
+                                                                            className="text-[10px] px-1.5 py-0 gap-1 border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                                                                        >
+                                                                            <Smartphone className="h-2.5 w-2.5" />
+                                                                            {deal.session.name || deal.session.sessionId}
+                                                                        </Badge>
+                                                                    )}
                                                                     {deal.assignedUser && (
                                                                         <Badge variant="outline" className="text-[10px] px-1.5 py-0">
                                                                             {deal.assignedUser.name || deal.assignedUser.email}
