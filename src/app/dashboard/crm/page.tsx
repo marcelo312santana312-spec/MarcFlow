@@ -35,6 +35,11 @@ import {
     SelectValue,
 } from "@/components/ui/select";
 import {
+    Popover,
+    PopoverContent,
+    PopoverTrigger,
+} from "@/components/ui/popover";
+import {
     Kanban,
     Headphones,
     QrCode,
@@ -62,6 +67,8 @@ import {
     Sparkles,
     Package,
     Smartphone,
+    Download,
+    FileSpreadsheet,
 } from "lucide-react";
 
 interface PipelineStage {
@@ -931,6 +938,133 @@ export default function CrmPage() {
         );
     };
 
+    const [exporting, setExporting] = useState(false);
+
+    const handleExportReport = async (format: "csv" | "xlsx") => {
+        setExporting(true);
+        try {
+            const dateStamp = new Date().toISOString().slice(0, 10);
+            const fmtDate = (iso?: string | null) =>
+                iso ? new Date(iso).toLocaleString("pt-BR") : "";
+
+            const statusLabels: Record<string, string> = {
+                OPEN: "Em aberto",
+                WON: "Ganho",
+                LOST: "Perdido",
+            };
+
+            let rows: Array<Record<string, string | number>> = [];
+            let sheetName = "Negocios";
+            let fileBase = `relatorio-crm-negocios-${dateStamp}`;
+
+            if (activeTab === "tickets") {
+                if (filteredTickets.length === 0) {
+                    toast.error("Nenhum ticket encontrado com os filtros atuais para exportar.");
+                    return;
+                }
+                sheetName = "Tickets";
+                fileBase = `relatorio-crm-tickets-${dateStamp}`;
+                rows = filteredTickets.map((t) => ({
+                    Status: TICKET_STATUS_LABELS[t.status]?.label || t.status,
+                    Prioridade: TICKET_PRIORITY_LABELS[t.priority]?.label || t.priority,
+                    Cliente: t.contactName || "",
+                    Telefone: t.contactJid.split("@")[0] || "",
+                    WhatsApp: t.session?.name || t.session?.sessionId || "",
+                    Atendente: t.assignedUser?.name || t.assignedUser?.email || "Sem responsável",
+                    SLA: fmtDate(t.slaDueAt),
+                    "Bot Pausado Até": fmtDate(t.botPausedUntil),
+                    "Última Mensagem": fmtDate(t.lastMessageAt),
+                }));
+            } else {
+                if (filteredDeals.length === 0) {
+                    toast.error("Nenhum negócio encontrado com os filtros atuais para exportar.");
+                    return;
+                }
+                rows = filteredDeals.map((d) => ({
+                    Funil: currentPipeline?.name || "",
+                    Etapa: d.stage?.name || "",
+                    Status: d.archivedAt ? "Arquivado" : statusLabels[d.status] || d.status,
+                    Título: d.title,
+                    Cliente: d.contactName || "",
+                    Telefone: d.contactPhone || d.contactJid.split("@")[0] || "",
+                    WhatsApp: d.session?.name || d.session?.sessionId || "",
+                    "Valor (R$)": Number((d.valueCents / 100).toFixed(2)),
+                    Produto: d.product?.name || "",
+                    Responsável: d.assignedUser?.name || d.assignedUser?.email || "Sem responsável",
+                    "Motivo Perda": d.lostReason || "",
+                    "Follow-up": fmtDate(d.followUpAt),
+                    "Última Interação": fmtDate(d.lastInteractionAt),
+                    "Criado em": fmtDate(d.createdAt),
+                }));
+            }
+
+            if (format === "csv") {
+                const headers = Object.keys(rows[0]);
+                const escapeCell = (val: string | number) => {
+                    const str = String(val ?? "").replace(/\r?\n/g, " ");
+                    return /[;"\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+                };
+                const csvContent =
+                    "\uFEFF" +
+                    [
+                        headers.map(escapeCell).join(";"),
+                        ...rows.map((r) => headers.map((h) => escapeCell(r[h])).join(";")),
+                    ].join("\r\n");
+
+                const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = `${fileBase}.csv`;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                URL.revokeObjectURL(url);
+                toast.success(`Relatório CSV exportado (${rows.length} registros)!`);
+                return;
+            }
+
+            const XLSX = await import("xlsx");
+            const wb = XLSX.utils.book_new();
+            const ws = XLSX.utils.json_to_sheet(rows);
+            XLSX.utils.book_append_sheet(wb, ws, sheetName);
+
+            if (activeTab !== "tickets") {
+                const wonCount = filteredDeals.filter((d) => d.status === "WON").length;
+                const lostCount = filteredDeals.filter((d) => d.status === "LOST").length;
+                const avgTicket = wonCount > 0 ? kpis.totalWonCents / wonCount / 100 : 0;
+                const selectedWaLabel =
+                    sessionFilter === "ALL"
+                        ? "Todos os WhatsApps"
+                        : sessions.find((s) => s.sessionId === sessionFilter)?.name || sessionFilter;
+
+                const summaryRows = [
+                    { Indicador: "Gerado em", Valor: new Date().toLocaleString("pt-BR") },
+                    { Indicador: "Funil", Valor: currentPipeline?.name || "Todos" },
+                    { Indicador: "WhatsApp Filtrado", Valor: selectedWaLabel },
+                    { Indicador: "Total de Negócios Exportados", Valor: filteredDeals.length },
+                    { Indicador: "Em Aberto (Qtd)", Valor: kpis.openCount },
+                    { Indicador: "Em Aberto (R$)", Valor: Number((kpis.totalOpenCents / 100).toFixed(2)) },
+                    { Indicador: "Ganhos (Qtd)", Valor: wonCount },
+                    { Indicador: "Vendas Fechadas (R$)", Valor: Number((kpis.totalWonCents / 100).toFixed(2)) },
+                    { Indicador: "Perdidos (Qtd)", Valor: lostCount },
+                    { Indicador: "Taxa de Conversão (%)", Valor: kpis.conversionRate },
+                    { Indicador: "Ticket Médio Ganho (R$)", Valor: Number(avgTicket.toFixed(2)) },
+                ];
+                const wsSummary = XLSX.utils.json_to_sheet(summaryRows);
+                XLSX.utils.book_append_sheet(wb, wsSummary, "Resumo KPIs");
+            }
+
+            XLSX.writeFile(wb, `${fileBase}.xlsx`);
+            toast.success(`Relatório Excel (.xlsx) exportado (${rows.length} registros)!`);
+        } catch (err) {
+            console.error("CRM export error:", err);
+            toast.error("Erro ao gerar relatório do CRM.");
+        } finally {
+            setExporting(false);
+        }
+    };
+
     return (
         <div className="space-y-6">
             {/* Header */}
@@ -959,6 +1093,48 @@ export default function CrmPage() {
                                 ))}
                             </SelectContent>
                         </Select>
+                    )}
+                    {(activeTab === "kanban" || activeTab === "tickets") && (
+                        <Popover>
+                            <PopoverTrigger asChild>
+                                <Button variant="outline" size="sm" disabled={exporting}>
+                                    {exporting ? (
+                                        <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
+                                    ) : (
+                                        <Download className="h-4 w-4 mr-1.5" />
+                                    )}
+                                    Exportar
+                                </Button>
+                            </PopoverTrigger>
+                            <PopoverContent align="end" className="w-56 p-1.5 space-y-1">
+                                <button
+                                    type="button"
+                                    onClick={() => handleExportReport("xlsx")}
+                                    className="w-full flex items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-xs hover:bg-muted transition-colors cursor-pointer"
+                                >
+                                    <FileSpreadsheet className="h-4 w-4 text-emerald-600 shrink-0" />
+                                    <div>
+                                        <div className="font-medium">Excel (.xlsx)</div>
+                                        <div className="text-[11px] text-muted-foreground">
+                                            Planilha completa + Resumo KPIs
+                                        </div>
+                                    </div>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => handleExportReport("csv")}
+                                    className="w-full flex items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-xs hover:bg-muted transition-colors cursor-pointer"
+                                >
+                                    <Download className="h-4 w-4 text-blue-600 shrink-0" />
+                                    <div>
+                                        <div className="font-medium">CSV (.csv)</div>
+                                        <div className="text-[11px] text-muted-foreground">
+                                            Formato universal (UTF-8)
+                                        </div>
+                                    </div>
+                                </button>
+                            </PopoverContent>
+                        </Popover>
                     )}
                     {activeTab === "kanban" && (
                         <>
