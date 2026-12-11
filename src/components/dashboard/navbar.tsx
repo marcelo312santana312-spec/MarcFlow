@@ -17,6 +17,7 @@ import { io, Socket } from "socket.io-client";
 
 interface NavbarProps {
     appName?: string;
+    logoUrl?: string | null;
 }
 
 interface Notification {
@@ -29,7 +30,7 @@ interface Notification {
     createdAt: string;
 }
 
-export function Navbar({ appName }: NavbarProps) {
+export function Navbar({ appName, logoUrl }: NavbarProps) {
     const router = useRouter();
     const pathname = usePathname();
     // Longest matching menu entry gives "Group > Page" (e.g. /dashboard/flows/123 -> Automação > Fluxos de conversa)
@@ -147,7 +148,7 @@ export function Navbar({ appName }: NavbarProps) {
     return (
         <header className="bg-background/80 backdrop-blur-2xl border-b border-border/50 h-[72px] flex items-center justify-between px-4 sm:px-6 lg:px-10 sticky top-0 z-30 w-full">
             <div className="flex items-center gap-3 min-w-0">
-                <MobileNav appName={appName} />
+                <MobileNav appName={appName} logoUrl={logoUrl} />
                 {crumb && (
                     <nav className="hidden md:flex items-center gap-3 text-[15px] min-w-0">
                         {crumb.group !== "Principal" && <><span className="text-muted-foreground">{crumb.group}</span><ChevronRight className="h-4 w-4 text-muted-foreground" /></>}

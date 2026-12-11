@@ -38,7 +38,8 @@ import {
     Crown,
     Rocket,
     Cake,
-    MessageSquareHeart
+    MessageSquareHeart,
+    Palette
 } from "lucide-react";
 import { useSidebar } from "./sidebar-context";
 import {
@@ -103,6 +104,7 @@ export const navGroups: NavGroup[] = [
         label: "Empresa & Planos",
         items: [
             { href: "/dashboard/team", label: "Equipe & Atendentes", icon: Users, allowedRoles: ["OWNER", "SUPERADMIN"] },
+            { href: "/dashboard/branding", label: "Identidade Visual", icon: Palette, allowedRoles: ["OWNER", "SUPERADMIN"] },
             { href: "/dashboard/plans", label: "Planos & Assinatura", icon: CreditCard, allowedRoles: ["OWNER", "SUPERADMIN"] },
             { href: "/dashboard/sessions/access", label: "Acesso às Sessões", icon: UserPlus, allowedRoles: ["OWNER", "SUPERADMIN"] },
             { href: "/dashboard/media", label: "Gerenciador de Mídia", icon: HardDrive, allowedRoles: ["OWNER", "SUPERADMIN"] },

@@ -6,6 +6,8 @@ import { SidebarShell } from "@/components/dashboard/sidebar-shell";
 import { UpdateChecker } from "@/components/dashboard/update-checker";
 import { RegistrationWarning } from "@/components/dashboard/registration-warning";
 import { FeedbackWidget } from "@/components/dashboard/feedback-widget";
+import { BrandThemeSync } from "@/components/dashboard/brand-theme-sync";
+import { getWorkspaceBranding } from "@/lib/branding";
 import { prisma } from "@/lib/prisma";
 import { Toaster } from "sonner";
 import pkg from "../../../package.json";
@@ -19,12 +21,18 @@ export default async function DashboardLayout({
     const session = await auth();
     // @ts-ignore
     const systemConfig = await prisma.systemConfig.findUnique({ where: { id: "default" } });
-    const appName = systemConfig?.appName || "MarcFlow";
+    const defaultAppName = systemConfig?.appName || "MarcFlow";
     const registrationEnabled = systemConfig?.enableRegistration ?? true;
+    const branding = await getWorkspaceBranding(session?.user?.id, defaultAppName);
+    const appName = branding.effectiveAppName;
 
     return (
         <SessionProvider>
             <SidebarProvider>
+                <BrandThemeSync
+                    primaryColor={branding.brandPrimaryColor}
+                    primaryForeground={branding.primaryForeground}
+                />
                 {session?.user?.role === "SUPERADMIN" && <UpdateChecker />}
                 <RegistrationWarning
                     role={session?.user?.role as string}
@@ -34,6 +42,8 @@ export default async function DashboardLayout({
                     {/* Sidebar */}
                     <SidebarShell
                         appName={appName}
+                        logoUrl={branding.brandLogoUrl}
+                        sidebarColor={branding.brandSidebarColor}
                         userName={session?.user?.name}
                         userEmail={session?.user?.email}
                         userRole={session?.user?.role as string | undefined}
@@ -42,7 +52,7 @@ export default async function DashboardLayout({
 
                     {/* Main Content */}
                     <div className="flex-1 flex flex-col overflow-hidden min-w-0 relative z-10" suppressHydrationWarning={true}>
-                        <Navbar appName={appName} />
+                        <Navbar appName={appName} logoUrl={branding.brandLogoUrl} />
                         <main className="flex-1 overflow-auto p-3 sm:p-4 lg:p-6 styled-scrollbar">
                             {children}
                         </main>

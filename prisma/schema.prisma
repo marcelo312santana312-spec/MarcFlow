@@ -43,6 +43,10 @@ model User {
   role      Role     @default(OWNER)
   ownerId   String?
   apiKey    String?  @unique // API Key for authentication
+  brandName         String?  @db.VarChar(80)
+  brandLogoUrl      String?  @db.VarChar(500)
+  brandPrimaryColor String?  @db.VarChar(20)
+  brandSidebarColor String?  @db.VarChar(20)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   

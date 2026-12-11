@@ -9,19 +9,22 @@ import { MarcFlowLogo } from "@/components/brand/marcflow-logo";
 
 interface SidebarShellProps {
     appName: string;
+    logoUrl?: string | null;
+    sidebarColor?: string | null;
     userName?: string | null;
     userEmail?: string | null;
     userRole?: string | null;
     version: string;
 }
 
-export function SidebarShell({ appName, userName, userEmail, userRole, version }: SidebarShellProps) {
+export function SidebarShell({ appName, logoUrl, sidebarColor, userName, userEmail, userRole, version }: SidebarShellProps) {
     const { isCollapsed, toggleCollapse } = useSidebar();
     const initial = userName?.charAt(0)?.toUpperCase() || "U";
     const isSuperAdmin = userRole === "SUPERADMIN";
 
     return (
         <aside
+            style={sidebarColor ? { backgroundColor: sidebarColor } : undefined}
             className={`
                 hidden md:flex flex-col h-full sticky left-0 top-0 z-20
                 bg-[#0C1110] text-[#C9D1CE]
@@ -31,7 +34,15 @@ export function SidebarShell({ appName, userName, userEmail, userRole, version }
         >
             {/* Logo / Brand */}
             <div className={`group relative flex items-center transition-all duration-300 ${isCollapsed ? "justify-center px-3 py-6" : "gap-3 px-6 py-6"}`}>
-                <MarcFlowLogo className="h-11 w-11 shrink-0" />
+                {logoUrl ? (
+                    <img
+                        src={logoUrl}
+                        alt={appName}
+                        className="h-11 w-11 shrink-0 rounded-xl object-contain bg-white/10 p-1"
+                    />
+                ) : (
+                    <MarcFlowLogo className="h-11 w-11 shrink-0" />
+                )}
                 {!isCollapsed && (
                     <div className="min-w-0">
                         <h1 className="text-[22px] font-bold leading-tight tracking-tight text-white">{appName}</h1>

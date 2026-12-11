@@ -109,7 +109,7 @@ const navGroups: NavGroup[] = [
     },
 ];
 
-export function MobileNav({ appName = "MarcFlow" }: { appName?: string }) {
+export function MobileNav({ appName = "MarcFlow", logoUrl }: { appName?: string; logoUrl?: string | null }) {
     const [open, setOpen] = useState(false);
     const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
     const pathname = usePathname();
@@ -135,7 +135,15 @@ export function MobileNav({ appName = "MarcFlow" }: { appName?: string }) {
             </SheetTrigger>
             <SheetContent side="left" className="w-[85vw] sm:w-[320px] p-0 flex flex-col">
                 <SheetHeader className="flex-row items-center gap-3 px-5 py-4 text-left border-b border-slate-100">
-                    <MarcFlowLogo className="h-10 w-10 shrink-0" />
+                    {logoUrl ? (
+                        <img
+                            src={logoUrl}
+                            alt={appName}
+                            className="h-10 w-10 shrink-0 rounded-lg object-contain bg-slate-100 p-1"
+                        />
+                    ) : (
+                        <MarcFlowLogo className="h-10 w-10 shrink-0" />
+                    )}
                     <div>
                         <SheetTitle className="text-xl font-bold text-slate-800">{appName}</SheetTitle>
                         <SheetDescription className="sr-only">Menu de navegação</SheetDescription>
