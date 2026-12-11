@@ -58,7 +58,7 @@ export async function proxy(request: NextRequest) {
         return NextResponse.next();
     }
 
-    // Dashboard routes: Require login
+    // Dashboard routes: Require login (+ SUPERADMIN for admin routes)
     if (pathname.startsWith("/dashboard")) {
         const session = await auth();
 
@@ -66,6 +66,19 @@ export async function proxy(request: NextRequest) {
             const loginUrl = new URL("/auth/login", request.url);
             loginUrl.searchParams.set("callbackUrl", pathname);
             return NextResponse.redirect(loginUrl);
+        }
+
+        const superadminPaths = [
+            "/dashboard/admin",
+            "/dashboard/users",
+            "/dashboard/system-monitor",
+            "/dashboard/feedback",
+        ];
+        if (
+            superadminPaths.some((p) => pathname === p || pathname.startsWith(p + "/")) &&
+            (session.user as any).role !== "SUPERADMIN"
+        ) {
+            return NextResponse.redirect(new URL("/dashboard", request.url));
         }
 
         return NextResponse.next();

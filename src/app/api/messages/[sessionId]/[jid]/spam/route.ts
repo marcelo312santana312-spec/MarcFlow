@@ -15,7 +15,11 @@ export async function POST(
 
         const { sessionId, jid } = await params;
         const body = await request.json();
-        const { message, count = 10, delay = 500 } = body; 
+        const message = typeof body?.message === "string" ? body.message.trim().slice(0, 2000) : "";
+        const rawCount = Number(body?.count ?? 5);
+        const rawDelay = Number(body?.delay ?? 1000);
+        const count = Number.isFinite(rawCount) ? Math.min(20, Math.max(1, Math.floor(rawCount))) : 5;
+        const delay = Number.isFinite(rawDelay) ? Math.min(60000, Math.max(500, Math.floor(rawDelay))) : 1000;
         
         if (!message) {
              return NextResponse.json({ status: false, message: "message is required", error: "message is required" }, { status: 400 });

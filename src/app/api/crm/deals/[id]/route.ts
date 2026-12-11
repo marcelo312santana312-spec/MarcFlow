@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { canAccessSession, getAuthenticatedUser } from "@/lib/api-auth";
+import { getTeamOwnerId } from "../../_helpers";
 import { z } from "zod";
 import {
     canAccessDealRecord,
@@ -14,7 +15,7 @@ import {
 const updateDealSchema = z.object({
     stageId: z.string().optional(),
     title: z.string().min(1).optional(),
-    valueCents: z.number().int().min(0).optional(),
+    valueCents: z.number().int().min(0).max(2_000_000_000).optional(),
     status: z.enum(["OPEN", "WON", "LOST"]).optional(),
     followUpAt: z.string().datetime().nullable().optional(),
     contactName: z.string().nullable().optional(),
@@ -138,7 +139,33 @@ export async function PATCH(
         if (input.contactPhone !== undefined) data.contactPhone = input.contactPhone;
         if (input.lostReason !== undefined) data.lostReason = input.lostReason?.trim() || null;
         if (input.pauseFollowUpOnReply !== undefined) data.pauseFollowUpOnReply = input.pauseFollowUpOnReply;
-        if (input.productId !== undefined) data.productId = input.productId || null;
+        if (input.productId !== undefined) {
+            if (input.productId) {
+                const ownerId = await getTeamOwnerId(user.id);
+                const prod = await prisma.product.findFirst({
+                    where: { id: input.productId, userId: ownerId },
+                    select: { id: true, priceCents: true },
+                });
+                if (!prod) {
+                    return NextResponse.json(
+                        { status: false, message: "Produto inválido ou sem permissão." },
+                        { status: 400 }
+                    );
+                }
+                data.productId = prod.id;
+                if (isStaffRole(user.role) || input.valueCents === undefined) {
+                    data.valueCents = prod.priceCents;
+                }
+            } else {
+                data.productId = null;
+            }
+        } else if (isStaffRole(user.role) && existing.productId && input.valueCents !== undefined) {
+            const prod = await prisma.product.findUnique({
+                where: { id: existing.productId },
+                select: { priceCents: true },
+            });
+            if (prod) data.valueCents = prod.priceCents;
+        }
         if (input.assignedUserId !== undefined && !isStaffRole(user.role)) {
             data.assignedUserId = input.assignedUserId || null;
         }

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { getAuthenticatedUser, hasRole, isAdmin } from "@/lib/api-auth";
+import { getAuthenticatedUser, hasRole, isAdmin, canAccessSession } from "@/lib/api-auth";
 import { normalizeDaysOfWeek, normalizeScheduleTimes, runAutoPostRule } from "@/modules/autopilot/scheduler";
 
 export const dynamic = "force-dynamic";
@@ -102,6 +102,27 @@ export async function POST(request: NextRequest) {
             { status: false, error: "Escolha pelo menos um destino (Status/Grupos do WhatsApp ou conta do Instagram)." },
             { status: 400 }
         );
+    }
+
+    if (data.whatsappSessionId) {
+        const canWa = await canAccessSession(user.id, user.role, data.whatsappSessionId);
+        if (!canWa) {
+            return NextResponse.json(
+                { status: false, error: "Você não tem acesso a esta sessão do WhatsApp." },
+                { status: 403 }
+            );
+        }
+    }
+    if (data.instagramAccountIds.length > 0 && !isAdmin(user.role)) {
+        const ownedCount = await prisma.instagramAccount.count({
+            where: { id: { in: data.instagramAccountIds }, userId: user.id },
+        });
+        if (ownedCount !== new Set(data.instagramAccountIds).size) {
+            return NextResponse.json(
+                { status: false, error: "Uma ou mais contas do Instagram não pertencem a você." },
+                { status: 403 }
+            );
+        }
     }
 
     const created = await prisma.autoPostRule.create({

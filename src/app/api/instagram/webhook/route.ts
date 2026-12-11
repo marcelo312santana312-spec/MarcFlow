@@ -6,13 +6,13 @@ function getVerifyToken(): string {
     return (
         process.env.INSTAGRAM_WEBHOOK_VERIFY_TOKEN ||
         process.env.WEBHOOK_VERIFY_TOKEN ||
-        "marcflow_ig_verify"
+        ""
     ).trim();
 }
 
 function verifyMetaSignature(rawBody: string, signatureHeader: string | null): boolean {
     const appSecret = (process.env.INSTAGRAM_APP_SECRET || "").trim();
-    if (!appSecret) return true; // If secret is not configured in dev, allow test; in prod INSTAGRAM_APP_SECRET is set
+    if (!appSecret) return false;
     if (!signatureHeader || !signatureHeader.startsWith("sha256=")) return false;
 
     const expected = crypto.createHmac("sha256", appSecret).update(rawBody).digest("hex");
@@ -26,8 +26,9 @@ export async function GET(req: NextRequest) {
     const mode = searchParams.get("hub.mode");
     const token = searchParams.get("hub.verify_token");
     const challenge = searchParams.get("hub.challenge");
+    const expectedToken = getVerifyToken();
 
-    if (mode === "subscribe" && token && token === getVerifyToken()) {
+    if (mode === "subscribe" && expectedToken && token && token === expectedToken) {
         return new NextResponse(challenge || "", { status: 200 });
     }
     return NextResponse.json({ status: false, message: "Verify token inválido" }, { status: 403 });

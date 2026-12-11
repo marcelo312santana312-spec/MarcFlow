@@ -39,9 +39,13 @@ export async function GET(
             return NextResponse.json({ status: false, message: "Invalid filename", error: "Invalid filename" }, { status: 400 });
         }
 
-        // Session ownership check — extract sessionId from filename
+        // Session ownership check — fail-closed when sessionId cannot be parsed (except SUPERADMIN)
         const sessionId = extractSessionId(filename);
-        if (sessionId) {
+        if (!sessionId) {
+            if (user.role !== "SUPERADMIN") {
+                return NextResponse.json({ status: false, message: "Forbidden - Cannot verify media ownership", error: "Forbidden" }, { status: 403 });
+            }
+        } else {
             const canAccess = await canAccessSession(user.id, user.role, sessionId);
             if (!canAccess) {
                 return NextResponse.json({ status: false, message: "Forbidden - Cannot access this session's media", error: "Forbidden - Cannot access this session's media" }, { status: 403 });
@@ -51,8 +55,9 @@ export async function GET(
         const filePath = path.join(MEDIA_DIR, filename);
 
         // Ensure resolved path is still within MEDIA_DIR
+        const resolvedBase = path.resolve(MEDIA_DIR);
         const resolvedPath = path.resolve(filePath);
-        if (!resolvedPath.startsWith(path.resolve(MEDIA_DIR))) {
+        if (!resolvedPath.startsWith(resolvedBase + path.sep)) {
             return NextResponse.json({ status: false, message: "Access denied", error: "Access denied" }, { status: 403 });
         }
 

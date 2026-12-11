@@ -23,6 +23,11 @@ export async function POST(
              return NextResponse.json({ status: false, message: "file is required", error: "file is required" }, { status: 400 });
         }
 
+        const MAX_MEDIA_BYTES = 25 * 1024 * 1024;
+        if (file.size > MAX_MEDIA_BYTES) {
+             return NextResponse.json({ status: false, message: "Arquivo excede o limite máximo de 25 MB.", error: "File too large" }, { status: 413 });
+        }
+
         // Check if user can access this session
         const canAccess = await canAccessSession(user.id, user.role, sessionId);
         if (!canAccess) {

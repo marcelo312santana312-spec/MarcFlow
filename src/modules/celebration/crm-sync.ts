@@ -128,34 +128,37 @@ export async function markCelebrationSaleConverted(opts: {
             : null);
 
     const decrementedProduct = await prisma.$transaction(async (tx) => {
-        let resultProd: { id: string; name: string; stockQty: number | null; priceCents: number } | null = null;
-        if (chosenProductId) {
-            const prod = await tx.product.findUnique({ where: { id: chosenProductId } });
-            if (prod && prod.userId === opts.ownerId) {
-                if (prod.stockQty !== null && prod.stockQty > 0) {
-                    resultProd = await tx.product.update({
-                        where: { id: prod.id },
-                        data: { stockQty: prod.stockQty - 1 },
-                        select: { id: true, name: true, stockQty: true, priceCents: true },
-                    });
-                } else {
-                    resultProd = {
-                        id: prod.id,
-                        name: prod.name,
-                        stockQty: prod.stockQty,
-                        priceCents: prod.priceCents,
-                    };
-                }
-            }
-        }
-
-        await tx.celebrationSubmission.update({
-            where: { id: submission.id },
+        const claimed = await tx.celebrationSubmission.updateMany({
+            where: { id: submission.id, convertedAt: null },
             data: {
                 convertedAt: new Date(),
                 convertedProductId: chosenProductId,
             },
         });
+        if (claimed.count === 0) {
+            throw new Error("Esta conversão já foi registrada anteriormente.");
+        }
+
+        let resultProd: { id: string; name: string; stockQty: number | null; priceCents: number } | null = null;
+        if (chosenProductId) {
+            const dec = await tx.product.updateMany({
+                where: {
+                    id: chosenProductId,
+                    userId: opts.ownerId,
+                    stockQty: { gt: 0 },
+                },
+                data: { stockQty: { decrement: 1 } },
+            });
+            const prod = await tx.product.findFirst({
+                where: { id: chosenProductId, userId: opts.ownerId },
+                select: { id: true, name: true, stockQty: true, priceCents: true },
+            });
+            if (prod) {
+                resultProd = prod;
+            }
+            void dec;
+        }
+
         return resultProd;
     });
 

@@ -48,12 +48,27 @@ app.prepare().then(() => {
     }
   });
 
+  const allowedOrigins = Array.from(
+    new Set(
+      [
+        process.env.BASE_URL,
+        process.env.NEXTAUTH_URL,
+        process.env.NEXT_PUBLIC_APP_URL,
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+      ]
+        .filter((v): v is string => Boolean(v && v.trim()))
+        .map((v) => v.replace(/\/+$/, ""))
+    )
+  );
+
   const io = new Server(server, {
     path: "/api/socket/io",
     addTrailingSlash: false,
     cors: {
-      origin: "*",
-      methods: ["GET", "POST"]
+      origin: allowedOrigins.length > 0 ? allowedOrigins : false,
+      methods: ["GET", "POST"],
+      credentials: true,
     }
   });
 

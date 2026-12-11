@@ -186,7 +186,10 @@ export async function getUserSubscriptionWithLimits(userId: string) {
 
     const usersCount = 1 + staffCount;
     const isTrialActive = effectiveStatus === "TRIAL" && (!subscription.trialEndsAt || subscription.trialEndsAt >= now);
-    const isExpired = effectiveStatus === "EXPIRED" || effectiveStatus === "CANCELED";
+    const isExpired =
+        effectiveStatus === "EXPIRED" ||
+        effectiveStatus === "CANCELED" ||
+        effectiveStatus === "PAST_DUE";
 
     return {
         ownerId,
@@ -225,8 +228,13 @@ export interface PlanLimitCheckResult {
  * Checks whether the user/owner can consume one more unit of a plan resource.
  * SUPERADMIN bypasses plan limits.
  */
-export async function checkPlanLimit(userId: string, resource: PlanResource): Promise<PlanLimitCheckResult> {
+export async function checkPlanLimit(
+    userId: string,
+    resource: PlanResource,
+    increment = 1
+): Promise<PlanLimitCheckResult> {
     const info = await getUserSubscriptionWithLimits(userId);
+    const safeIncrement = Math.max(1, Math.floor(increment || 1));
 
     if (info.role === "SUPERADMIN") {
         return {
@@ -240,7 +248,7 @@ export async function checkPlanLimit(userId: string, resource: PlanResource): Pr
     if (info.isExpired) {
         return {
             allowed: false,
-            reason: "Seu período de teste ou assinatura expirou. Escolha um plano em Planos & Assinatura para continuar.",
+            reason: "Seu período de teste ou assinatura expirou. Regularize seu plano em Planos & Assinatura para continuar.",
             current: 0,
             limit: 0,
             planName: info.plan.name,
@@ -250,7 +258,7 @@ export async function checkPlanLimit(userId: string, resource: PlanResource): Pr
     if (resource === "sessions") {
         const current = info.usage.sessions;
         const limit = info.limits.maxSessions;
-        if (current >= limit) {
+        if (current + safeIncrement > limit) {
             return {
                 allowed: false,
                 reason: `Limite de conexões WhatsApp atingido (${current}/${limit}) no plano ${info.plan.name}. Faça upgrade para conectar mais números.`,
@@ -265,7 +273,7 @@ export async function checkPlanLimit(userId: string, resource: PlanResource): Pr
     if (resource === "users") {
         const current = info.usage.users;
         const limit = info.limits.maxUsers;
-        if (current >= limit) {
+        if (current + safeIncrement > limit) {
             return {
                 allowed: false,
                 reason: `Limite de usuários da equipe atingido (${current}/${limit}) no plano ${info.plan.name}. Faça upgrade para adicionar mais atendentes.`,
@@ -279,10 +287,10 @@ export async function checkPlanLimit(userId: string, resource: PlanResource): Pr
 
     const current = info.usage.broadcastDaily;
     const limit = info.limits.maxBroadcastDaily;
-    if (current >= limit) {
+    if (current + safeIncrement > limit) {
         return {
             allowed: false,
-            reason: `Limite diário de disparos atingido (${current}/${limit}) no plano ${info.plan.name}. Faça upgrade para ampliar seu envio diário.`,
+            reason: `Limite diário de disparos excedido (${current} enviados + ${safeIncrement} solicitados / limite ${limit}) no plano ${info.plan.name}.`,
             current,
             limit,
             planName: info.plan.name,
@@ -290,4 +298,36 @@ export async function checkPlanLimit(userId: string, resource: PlanResource): Pr
     }
 
     return { allowed: true, current, limit, planName: info.plan.name };
+}
+
+export async function checkPlanFeature(
+    userId: string,
+    feature: "aiStudio" | "crm"
+): Promise<{ allowed: boolean; reason?: string; planName: string }> {
+    const info = await getUserSubscriptionWithLimits(userId);
+    if (info.role === "SUPERADMIN") {
+        return { allowed: true, planName: info.plan.name };
+    }
+    if (info.isExpired) {
+        return {
+            allowed: false,
+            reason: "Sua assinatura está expirada ou vencida. Regularize seu plano para continuar.",
+            planName: info.plan.name,
+        };
+    }
+    if (feature === "aiStudio" && !info.limits.hasAiStudio) {
+        return {
+            allowed: false,
+            reason: `O Estúdio IA não está incluído no plano ${info.plan.name}. Faça upgrade para liberar este recurso.`,
+            planName: info.plan.name,
+        };
+    }
+    if (feature === "crm" && !info.limits.hasCrm) {
+        return {
+            allowed: false,
+            reason: `O módulo de CRM não está incluído no plano ${info.plan.name}. Faça upgrade para liberar este recurso.`,
+            planName: info.plan.name,
+        };
+    }
+    return { allowed: true, planName: info.plan.name };
 }

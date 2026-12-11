@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getAuthenticatedUser, hasRole, isAdmin } from "@/lib/api-auth";
+import { getAuthenticatedUser, hasRole, isAdmin, canAccessSession } from "@/lib/api-auth";
 import { getTeamOwnerId } from "@/app/api/crm/_helpers";
 import { z } from "zod";
 
@@ -69,6 +69,12 @@ export async function PATCH(
         }
 
         const input = parsed.data;
+        if (input.whatsappSessionId) {
+            const canWa = await canAccessSession(user.id, user.role, input.whatsappSessionId);
+            if (!canWa) {
+                return NextResponse.json({ status: false, message: "Sem permissão para esta sessão do WhatsApp." }, { status: 403 });
+            }
+        }
         const updated = await prisma.celebrationForm.update({
             where: { id },
             data: {

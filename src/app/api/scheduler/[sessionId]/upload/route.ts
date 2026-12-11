@@ -26,10 +26,26 @@ export async function POST(
             return NextResponse.json({ status: false, message: "Nenhum arquivo enviado", error: "Nenhum arquivo enviado" }, { status: 400 });
         }
 
-        const dir = path.join(process.cwd(), "data", "scheduler-media", sessionId);
+        const MAX_SIZE_BYTES = 25 * 1024 * 1024;
+        if (file.size > MAX_SIZE_BYTES) {
+            return NextResponse.json({ status: false, message: "Arquivo excede o limite máximo de 25 MB.", error: "File too large" }, { status: 413 });
+        }
+
+        const ALLOWED_EXTS = new Set([
+            ".jpg", ".jpeg", ".png", ".webp", ".gif",
+            ".mp4", ".mov", ".webm",
+            ".mp3", ".wav", ".ogg", ".opus", ".m4a",
+            ".pdf", ".txt", ".csv", ".docx", ".xlsx",
+        ]);
+        const ext = path.extname(file.name).toLowerCase();
+        if (!ALLOWED_EXTS.has(ext)) {
+            return NextResponse.json({ status: false, message: "Tipo de arquivo não permitido.", error: "Unsupported file type" }, { status: 400 });
+        }
+
+        const safeSession = sessionId.replace(/[^a-zA-Z0-9_-]/g, "");
+        const dir = path.join(process.cwd(), "data", "scheduler-media", safeSession);
         await fs.mkdir(dir, { recursive: true });
 
-        const ext = path.extname(file.name).toLowerCase();
         const safeName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}${ext}`;
         const filePath = path.join(dir, safeName);
 

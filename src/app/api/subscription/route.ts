@@ -41,11 +41,11 @@ export async function POST(request: NextRequest) {
             return NextResponse.json({ status: false, message: "Não autorizado", error: "Unauthorized" }, { status: 401 });
         }
 
-        if (user.role === "STAFF") {
+        if (user.role !== "SUPERADMIN") {
             return NextResponse.json(
                 {
                     status: false,
-                    message: "Apenas o proprietário da conta pode alterar ou renovar o plano.",
+                    message: "A ativação ou troca de plano requer confirmação de pagamento ou liberação pelo administrador.",
                     error: "Forbidden",
                 },
                 { status: 403 }

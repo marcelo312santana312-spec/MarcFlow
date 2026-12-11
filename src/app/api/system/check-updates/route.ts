@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getAuthenticatedUser } from "@/lib/api-auth";
+import { getAuthenticatedUser, isAdmin } from "@/lib/api-auth";
 import {
     getLatestCommitAndBuildStatus,
     getUpdateRepoConfig,
@@ -17,6 +17,9 @@ async function handleCheckUpdates(req: NextRequest, createNotification: boolean)
     const user = await getAuthenticatedUser(req);
     if (!user) {
         return NextResponse.json({ status: false, message: "Unauthorized", error: "Unauthorized" }, { status: 401 });
+    }
+    if (!isAdmin(user.role)) {
+        return NextResponse.json({ status: false, message: "Forbidden", error: "Forbidden" }, { status: 403 });
     }
 
     const repoConfig = getUpdateRepoConfig();

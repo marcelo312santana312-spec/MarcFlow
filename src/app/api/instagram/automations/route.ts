@@ -48,11 +48,14 @@ export async function GET(req: NextRequest) {
             }),
         ]);
 
-        const verifyToken = (
-            process.env.INSTAGRAM_WEBHOOK_VERIFY_TOKEN ||
-            process.env.WEBHOOK_VERIFY_TOKEN ||
-            "marcflow_ig_verify"
-        ).trim();
+        const verifyToken =
+            user.role === "SUPERADMIN"
+                ? (
+                      process.env.INSTAGRAM_WEBHOOK_VERIFY_TOKEN ||
+                      process.env.WEBHOOK_VERIFY_TOKEN ||
+                      ""
+                  ).trim()
+                : "";
 
         return NextResponse.json({
             status: true,

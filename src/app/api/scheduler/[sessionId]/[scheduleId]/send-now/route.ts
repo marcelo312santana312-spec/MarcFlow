@@ -24,8 +24,8 @@ export async function POST(
             include: { session: true },
         });
 
-        if (!msg) {
-            return NextResponse.json({ status: false, message: "Agendamento não encontrado", error: "Agendamento não encontrado" }, { status: 404 });
+        if (!msg || (msg.session.sessionId !== sessionId && msg.session.id !== sessionId)) {
+            return NextResponse.json({ status: false, message: "Agendamento não encontrado nesta sessão", error: "Agendamento não encontrado" }, { status: 404 });
         }
 
         const result = await sendScheduledMessage(scheduleId);

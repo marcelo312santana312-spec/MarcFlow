@@ -191,6 +191,27 @@ export async function POST(
         });
     }
 
+    const existingReq = await prisma.instagramAccessRequest.findUnique({
+        where: { id },
+        select: { id: true, status: true, igUsername: true },
+    });
+    if (!existingReq) {
+        return renderHtmlPage({
+            title: "Solicitação não encontrada",
+            subtitle: "Não foi possível localizar o registro no banco de dados.",
+            badgeText: "Erro",
+            badgeTone: "red",
+        });
+    }
+    if (existingReq.status !== "PENDING") {
+        return renderHtmlPage({
+            title: `Solicitação de @${existingReq.igUsername} já processada`,
+            subtitle: "Este link de ação rápida já foi utilizado anteriormente.",
+            badgeText: existingReq.status === "APPROVED" ? "Aprovado" : "Encerrado",
+            badgeTone: existingReq.status === "APPROVED" ? "green" : "amber",
+        });
+    }
+
     const superAdmin = await prisma.user.findFirst({
         where: { role: "SUPERADMIN" },
         select: { id: true },

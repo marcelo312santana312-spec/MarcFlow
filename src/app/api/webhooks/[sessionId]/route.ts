@@ -1,7 +1,7 @@
 import { NextResponse, NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser, canAccessSession } from "@/lib/api-auth";
-import { decryptNullableSecret, encryptSecret, redactSessionConfigSecrets } from "@/lib/crypto-secrets";
+import { decryptNullableSecret, encryptSecret, maskSecretValue, redactSessionConfigSecrets } from "@/lib/crypto-secrets";
 
 export async function GET(
     request: NextRequest,
@@ -47,7 +47,8 @@ export async function GET(
 
         const sanitized = webhooks.map((w) => ({
             ...w,
-            secret: decryptNullableSecret(w.secret),
+            hasSecret: Boolean(w.secret),
+            secret: w.secret ? maskSecretValue(decryptNullableSecret(w.secret) || "") : null,
             session: w.session
                 ? { ...w.session, config: redactSessionConfigSecrets(w.session.config) }
                 : w.session,
@@ -108,7 +109,11 @@ export async function POST(
         return NextResponse.json({
             status: true,
             message: "Webhook created successfully",
-            data: { ...webhook, secret: decryptNullableSecret(webhook.secret) },
+            data: {
+                ...webhook,
+                hasSecret: Boolean(webhook.secret),
+                secret: webhook.secret ? maskSecretValue(decryptNullableSecret(webhook.secret) || "") : null,
+            },
         });
     } catch (error: any) {
         console.error("Create webhook error detailed:", error);

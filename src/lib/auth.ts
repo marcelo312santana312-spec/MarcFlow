@@ -36,16 +36,36 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           .safeParse(credentials);
 
         if (parsedCredentials.success) {
-          const { email, password } = parsedCredentials.data;
+          const email = parsedCredentials.data.email.trim().toLowerCase();
+          const { password } = parsedCredentials.data;
+
+          // Simple per-email brute-force guard (8 failed attempts / 15 min)
+          const g = globalThis as unknown as {
+            __loginFailMap?: Map<string, { count: number; resetAt: number }>;
+          };
+          const failMap = (g.__loginFailMap ??= new Map());
+          const now = Date.now();
+          const entry = failMap.get(email);
+          if (entry && entry.resetAt > now && entry.count >= 8) {
+            return null;
+          }
 
           const user = await prisma.user.findUnique({ where: { email } });
-          if (!user) return null;
+          if (!user) {
+            const nextCount = entry && entry.resetAt > now ? entry.count + 1 : 1;
+            failMap.set(email, { count: nextCount, resetAt: now + 15 * 60 * 1000 });
+            return null;
+          }
 
           const passwordsMatch = await bcrypt.compare(password, user.password);
 
           if (passwordsMatch) {
+            failMap.delete(email);
             return user;
           }
+
+          const nextCount = entry && entry.resetAt > now ? entry.count + 1 : 1;
+          failMap.set(email, { count: nextCount, resetAt: now + 15 * 60 * 1000 });
         }
         return null;
       },

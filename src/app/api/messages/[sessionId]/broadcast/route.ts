@@ -2,6 +2,7 @@ import { NextResponse, NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { waManager } from "@/modules/whatsapp/manager";
 import { getAuthenticatedUser, canAccessSession } from "@/lib/api-auth";
+import { checkPlanLimit } from "@/lib/subscription";
 import { clampInterval, runBroadcast } from "@/modules/broadcast/runner";
 import { z } from "zod";
 
@@ -55,6 +56,14 @@ export async function POST(
         const canAccess = await canAccessSession(user.id, user.role, sessionId);
         if (!canAccess) {
             return NextResponse.json({ status: false, message: "Forbidden", error: "Forbidden" }, { status: 403 });
+        }
+
+        const planCheck = await checkPlanLimit(user.id, "broadcast", recipients.length);
+        if (!planCheck.allowed) {
+            return NextResponse.json(
+                { status: false, message: planCheck.reason || "Limite diário de disparos excedido.", error: "Plan limit exceeded" },
+                { status: 403 }
+            );
         }
 
         const instance = waManager.getInstance(sessionId);

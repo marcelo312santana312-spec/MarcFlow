@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { getAuthenticatedUser, isAdmin } from "@/lib/api-auth";
+import { getAuthenticatedUser, isAdmin, canAccessSession } from "@/lib/api-auth";
 import { normalizeDaysOfWeek, normalizeScheduleTimes } from "@/modules/autopilot/scheduler";
 
 const patchRuleSchema = z.object({
@@ -48,6 +48,20 @@ export async function PATCH(
     }
 
     const d = parsed.data;
+    if (d.whatsappSessionId) {
+        const canWa = await canAccessSession(user.id, user.role, d.whatsappSessionId);
+        if (!canWa) {
+            return NextResponse.json({ status: false, error: "Sem permissão para esta sessão WhatsApp." }, { status: 403 });
+        }
+    }
+    if (d.instagramAccountIds && d.instagramAccountIds.length > 0 && !isAdmin(user.role)) {
+        const ownedCount = await prisma.instagramAccount.count({
+            where: { id: { in: d.instagramAccountIds }, userId: user.id },
+        });
+        if (ownedCount !== new Set(d.instagramAccountIds).size) {
+            return NextResponse.json({ status: false, error: "Conta do Instagram sem permissão." }, { status: 403 });
+        }
+    }
     const updated = await prisma.autoPostRule.update({
         where: { id },
         data: {

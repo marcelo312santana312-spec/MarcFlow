@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { decryptNullableSecret } from "@/lib/crypto-secrets";
 import { waManager } from "@/modules/whatsapp/manager";
 import { ensureAffiliateSocketBound } from "@/modules/whatsapp/store/autoreply";
 import {
@@ -38,16 +39,17 @@ export async function POST(
             );
         }
 
-        // Busca segredos de webhook ativos da sessão ou fallback para WEBHOOK_SECRET / AUTH_SECRET
+        // Busca segredos de webhook ativos da sessão (descriptografados) ou fallback para WEBHOOK_SECRET
         const activeWebhooks = await prisma.webhook.findMany({
             where: { sessionId: session.id, isActive: true },
             select: { secret: true },
         });
 
         const candidateSecrets = [
-            ...activeWebhooks.map((w) => w.secret).filter((s): s is string => !!s),
+            ...activeWebhooks
+                .map((w) => decryptNullableSecret(w.secret))
+                .filter((s): s is string => !!s),
             process.env.WEBHOOK_SECRET,
-            process.env.AUTH_SECRET,
         ].filter((s): s is string => typeof s === "string" && s.length > 0);
 
         const isSignatureValid = candidateSecrets.some((sec) =>

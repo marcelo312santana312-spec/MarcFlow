@@ -87,6 +87,20 @@ export async function POST(
             );
         }
 
+        const existingSub = await prisma.celebrationSubmission.findFirst({
+            where: { formId: form.id, whatsapp: phone.digits, isActive: true },
+            select: { id: true, couponCode: true },
+        });
+        if (existingSub) {
+            return NextResponse.json(
+                {
+                    status: false,
+                    message: "Este WhatsApp já está cadastrado nesta campanha.",
+                },
+                { status: 409 }
+            );
+        }
+
         const safeDay = resolveEventDayInYear(
             input.eventYear || 2024,
             input.eventMonth,

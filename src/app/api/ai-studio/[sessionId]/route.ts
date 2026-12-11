@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser, canAccessSession } from "@/lib/api-auth";
+import { checkPlanFeature } from "@/lib/subscription";
 import { decryptNullableSecret, encryptSecret } from "@/lib/crypto-secrets";
 import { GoogleGenAI } from "@google/genai";
 import { sendScheduledMessage } from "@/modules/whatsapp/scheduler";
@@ -992,38 +993,6 @@ export async function GET(
     try {
         const { sessionId } = await params;
 
-        const requestedFile = request.nextUrl.searchParams.get("file");
-        if (requestedFile) {
-            const safeSession = sessionId.replace(/[^a-zA-Z0-9_-]/g, "");
-            const safeFile = path.basename(requestedFile);
-            const filePath = path.join(process.cwd(), "public", "ai-studio", safeSession, safeFile);
-
-            try {
-                const buffer = await fs.readFile(filePath);
-                const ext = path.extname(safeFile).toLowerCase();
-                const mimeType =
-                    ext === ".mp4"
-                        ? "video/mp4"
-                        : ext === ".webp"
-                        ? "image/webp"
-                        : ext === ".jpg" || ext === ".jpeg"
-                        ? "image/jpeg"
-                        : "image/png";
-
-                return new NextResponse(new Uint8Array(buffer), {
-                    status: 200,
-                    headers: {
-                        "Content-Type": mimeType,
-                        "Content-Length": String(buffer.length),
-                        "Content-Disposition": `inline; filename="${safeFile}"`,
-                        "Cache-Control": "public, max-age=31536000, immutable",
-                    },
-                });
-            } catch {
-                return NextResponse.json({ status: false, message: "Arquivo não encontrado no disco" }, { status: 404 });
-            }
-        }
-
         const user = await getAuthenticatedUser(request);
         if (!user) {
             return NextResponse.json({ status: false, message: "Não autorizado" }, { status: 401 });
@@ -1032,6 +1001,46 @@ export async function GET(
         const canAccess = await canAccessSession(user.id, user.role, sessionId);
         if (!canAccess) {
             return NextResponse.json({ status: false, message: "Acesso negado a esta sessão" }, { status: 403 });
+        }
+
+        const requestedFile = request.nextUrl.searchParams.get("file");
+        if (requestedFile) {
+            const safeSession = sessionId.replace(/[^a-zA-Z0-9_-]/g, "");
+            const safeFile = path.basename(requestedFile);
+            const ext = path.extname(safeFile).toLowerCase();
+            const allowedMimes: Record<string, string> = {
+                ".mp4": "video/mp4",
+                ".webp": "image/webp",
+                ".jpg": "image/jpeg",
+                ".jpeg": "image/jpeg",
+                ".png": "image/png",
+            };
+            const mimeType = allowedMimes[ext];
+            if (!mimeType) {
+                return NextResponse.json({ status: false, message: "Tipo de arquivo não permitido" }, { status: 403 });
+            }
+            const filePath = path.join(process.cwd(), "public", "ai-studio", safeSession, safeFile);
+
+            try {
+                const buffer = await fs.readFile(filePath);
+                return new NextResponse(new Uint8Array(buffer), {
+                    status: 200,
+                    headers: {
+                        "Content-Type": mimeType,
+                        "Content-Length": String(buffer.length),
+                        "Content-Disposition": `inline; filename="${safeFile}"`,
+                        "X-Content-Type-Options": "nosniff",
+                        "Cache-Control": "private, max-age=3600",
+                    },
+                });
+            } catch {
+                return NextResponse.json({ status: false, message: "Arquivo não encontrado no disco" }, { status: 404 });
+            }
+        }
+
+        const featureCheck = await checkPlanFeature(user.id, "aiStudio");
+        if (!featureCheck.allowed) {
+            return NextResponse.json({ status: false, message: featureCheck.reason }, { status: 403 });
         }
 
         const { apiKey, dbSessionId } = await resolveGeminiApiKey(sessionId);
@@ -1087,6 +1096,11 @@ export async function POST(
         const canAccess = await canAccessSession(user.id, user.role, sessionId);
         if (!canAccess) {
             return NextResponse.json({ status: false, message: "Acesso negado a esta sessão" }, { status: 403 });
+        }
+
+        const featureCheck = await checkPlanFeature(user.id, "aiStudio");
+        if (!featureCheck.allowed) {
+            return NextResponse.json({ status: false, message: featureCheck.reason }, { status: 403 });
         }
 
         const body = await request.json();

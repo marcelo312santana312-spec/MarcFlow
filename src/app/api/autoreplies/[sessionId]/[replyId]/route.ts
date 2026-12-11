@@ -25,8 +25,21 @@ export async function PUT(
             return NextResponse.json({ status: false, message: "Keyword and either response or media are required", error: "Keyword and response are required" }, { status: 400 });
         }
 
+        const existing = await prisma.autoReply.findFirst({
+            where: {
+                id: replyId,
+                session: { OR: [{ sessionId }, { id: sessionId }] },
+            },
+        });
+        if (!existing) {
+            return NextResponse.json(
+                { status: false, message: "Resposta automática não encontrada nesta sessão", error: "Not found" },
+                { status: 404 }
+            );
+        }
+
         const updated = await prisma.autoReply.update({
-            where: { id: replyId },
+            where: { id: existing.id },
             data: {
                 keyword,
                 response,

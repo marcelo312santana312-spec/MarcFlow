@@ -1,18 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser } from "@/lib/api-auth";
+import { checkPlanFeature } from "@/lib/subscription";
 import { z } from "zod";
 import { getTeamOwnerId } from "../_helpers";
 
 const createProductSchema = z.object({
     name: z.string().min(1, "Nome é obrigatório"),
     description: z.string().nullable().optional(),
-    priceCents: z.number().int().min(0),
+    priceCents: z.number().int().min(0).max(2_000_000_000),
     pixKey: z.string().nullable().optional(),
     imageUrl: z.string().nullable().optional(),
     affiliateUrl: z.string().nullable().optional(),
     category: z.string().nullable().optional(),
-    stockQty: z.number().int().min(0).nullable().optional(),
+    stockQty: z.number().int().min(0).max(1_000_000).nullable().optional(),
     isActive: z.boolean().optional().default(true),
 });
 
@@ -24,6 +25,11 @@ export async function GET(req: NextRequest) {
                 { status: false, message: "Não autorizado" },
                 { status: 401 }
             );
+        }
+
+        const crmCheck = await checkPlanFeature(user.id, "crm");
+        if (!crmCheck.allowed) {
+            return NextResponse.json({ status: false, message: crmCheck.reason }, { status: 403 });
         }
 
         const ownerId = await getTeamOwnerId(user.id);
@@ -90,6 +96,11 @@ export async function POST(req: NextRequest) {
                 },
                 { status: 400 }
             );
+        }
+
+        const crmCheck = await checkPlanFeature(user.id, "crm");
+        if (!crmCheck.allowed) {
+            return NextResponse.json({ status: false, message: crmCheck.reason }, { status: 403 });
         }
 
         const ownerId = await getTeamOwnerId(user.id);

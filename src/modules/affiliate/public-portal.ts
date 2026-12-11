@@ -87,12 +87,19 @@ export class PublicRateLimiter {
 export const defaultPortalRateLimiter = new PublicRateLimiter();
 
 function getPortalSigningSecret(): string {
-    return (
+    const secret = (
         process.env.AFFILIATE_PORTAL_SECRET ||
         process.env.NEXTAUTH_SECRET ||
         process.env.AUTH_SECRET ||
-        "marcflow-public-affiliate-signing-fallback"
+        ""
     ).trim();
+    if (!secret) {
+        if (process.env.NODE_ENV === "production") {
+            throw new Error("AFFILIATE_PORTAL_SECRET or AUTH_SECRET must be set in production.");
+        }
+        return "dev-only-affiliate-signing-secret";
+    }
+    return secret;
 }
 
 export function issuePortalChallengeToken(

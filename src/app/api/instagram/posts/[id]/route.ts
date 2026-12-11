@@ -52,6 +52,18 @@ export async function PATCH(
         }
 
         const v = validation.data;
+        if (v.accountId !== existing.accountId && !isAdmin(user.role)) {
+            const targetAccount = await prisma.instagramAccount.findFirst({
+                where: { id: v.accountId, userId: user.id },
+                select: { id: true },
+            });
+            if (!targetAccount) {
+                return NextResponse.json(
+                    { status: false, error: "Conta do Instagram inválida ou sem permissão." },
+                    { status: 403 }
+                );
+            }
+        }
         const sanitizedItems = v.mediaItems.map((item) => ({
             ...(item.filename ? { filename: item.filename } : {}),
             ...(item.url && !item.filename ? { url: item.url } : {}),

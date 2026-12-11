@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { canAccessSession, getAuthenticatedUser } from "@/lib/api-auth";
+import { checkPlanFeature } from "@/lib/subscription";
 import { z } from "zod";
 import {
     cleanPhoneFromJid,
@@ -23,7 +24,7 @@ const createDealSchema = z.object({
     contactName: z.string().optional().nullable(),
     contactPhone: z.string().optional().nullable(),
     title: z.string().min(1),
-    valueCents: z.number().int().min(0).optional().default(0),
+    valueCents: z.number().int().min(0).max(2_000_000_000).optional().default(0),
     pipelineId: z.string().optional(),
     stageId: z.string().optional(),
     assignedUserId: z.string().optional().nullable(),
@@ -39,6 +40,14 @@ export async function GET(req: NextRequest) {
             return NextResponse.json(
                 { status: false, message: "Não autorizado" },
                 { status: 401 }
+            );
+        }
+
+        const crmCheck = await checkPlanFeature(user.id, "crm");
+        if (!crmCheck.allowed) {
+            return NextResponse.json(
+                { status: false, message: crmCheck.reason },
+                { status: 403 }
             );
         }
 
@@ -211,7 +220,7 @@ export async function POST(req: NextRequest) {
             });
             if (!product) {
                 resolvedProductId = null;
-            } else if (resolvedValueCents === 0) {
+            } else if (isStaffRole(user.role) || resolvedValueCents === 0) {
                 resolvedValueCents = product.priceCents;
             }
         }

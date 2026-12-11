@@ -23,11 +23,16 @@ export async function GET(
         const filePath = path.join(process.cwd(), "data", "product-media", safeName);
         const data = await fs.readFile(filePath);
         const ext = path.extname(safeName).toLowerCase();
+        const contentType = MIME_BY_EXT[ext];
+        if (!contentType) {
+            return NextResponse.json({ status: false, message: "Tipo de arquivo inválido" }, { status: 400 });
+        }
 
-        return new NextResponse(data, {
+        return new NextResponse(new Uint8Array(data), {
             status: 200,
             headers: {
-                "Content-Type": MIME_BY_EXT[ext] || "image/jpeg",
+                "Content-Type": contentType,
+                "X-Content-Type-Options": "nosniff",
                 "Cache-Control": "public, max-age=31536000, immutable",
             },
         });

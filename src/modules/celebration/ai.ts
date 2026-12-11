@@ -215,7 +215,15 @@ export async function resolveGeminiKeyForOwner(
     if (whatsappSessionId) {
         const session = await prisma.session.findFirst({
             where: {
-                OR: [{ id: whatsappSessionId }, { sessionId: whatsappSessionId }],
+                AND: [
+                    { OR: [{ id: whatsappSessionId }, { sessionId: whatsappSessionId }] },
+                    {
+                        OR: [
+                            { userId: ownerId },
+                            { sessionAccesses: { some: { userId: ownerId } } },
+                        ],
+                    },
+                ],
             },
             include: { botConfig: true },
         });

@@ -3,9 +3,12 @@ import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
 
 async function main() {
-    const email = "test@api.com";
-    const apiKey = "wag_TESTAPIKEY123";
-    const password = await bcrypt.hash("password123", 10);
+    if (process.env.NODE_ENV === "production") {
+        throw new Error("setup-test-user.ts cannot be run in production.");
+    }
+    const email = process.env.TEST_USER_EMAIL || "test@api.com";
+    const apiKey = process.env.TEST_USER_API_KEY || "wag_local_dev_only";
+    const password = await bcrypt.hash(process.env.TEST_USER_PASSWORD || "local_dev_only", 10);
 
     const user = await prisma.user.upsert({
         where: { email },
