@@ -7,12 +7,12 @@ import { getTeamOwnerId } from "../../_helpers";
 const updateProductSchema = z.object({
     name: z.string().min(1).optional(),
     description: z.string().nullable().optional(),
-    priceCents: z.number().int().min(0).optional(),
+    priceCents: z.number().int().min(0).max(2_000_000_000).optional(),
     pixKey: z.string().nullable().optional(),
     imageUrl: z.string().nullable().optional(),
     affiliateUrl: z.string().nullable().optional(),
     category: z.string().nullable().optional(),
-    stockQty: z.number().int().min(0).nullable().optional(),
+    stockQty: z.number().int().min(0).max(1_000_000).nullable().optional(),
     isActive: z.boolean().optional(),
 });
 

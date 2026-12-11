@@ -847,7 +847,7 @@ export default function AffiliatesPage() {
                                                             {item.originalUrl}
                                                         </span>
                                                         <a
-                                                            href={item.originalUrl}
+                                                            href={/^https?:\/\//i.test(item.originalUrl) ? item.originalUrl : "#"}
                                                             target="_blank"
                                                             rel="noopener noreferrer"
                                                             className="text-muted-foreground hover:text-foreground shrink-0"
@@ -877,7 +877,7 @@ export default function AffiliatesPage() {
                                                                 )}
                                                             </Button>
                                                             <a
-                                                                href={item.affiliateUrl}
+                                                                href={/^https?:\/\//i.test(item.affiliateUrl) ? item.affiliateUrl : "#"}
                                                                 target="_blank"
                                                                 rel="noopener noreferrer"
                                                                 className="text-muted-foreground hover:text-foreground shrink-0"

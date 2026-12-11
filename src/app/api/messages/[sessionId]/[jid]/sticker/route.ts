@@ -23,6 +23,15 @@ export async function POST(
              return NextResponse.json({ status: false, message: "file is required", error: "file is required" }, { status: 400 });
         }
 
+        const MAX_STICKER_BYTES = 15 * 1024 * 1024;
+        if (file.size > MAX_STICKER_BYTES) {
+             return NextResponse.json({ status: false, message: "Arquivo excede o limite de 15 MB.", error: "File too large" }, { status: 413 });
+        }
+        const mime = (file.type || "").toLowerCase();
+        if (mime && !mime.startsWith("image/") && !mime.startsWith("video/")) {
+             return NextResponse.json({ status: false, message: "Apenas imagens ou vídeos são suportados para figurinhas.", error: "Unsupported media type" }, { status: 400 });
+        }
+
         // Check if user can access this session
         const canAccess = await canAccessSession(user.id, user.role, sessionId);
         if (!canAccess) {
@@ -42,7 +51,8 @@ export async function POST(
         const pack = formData.get("pack") as string || "MarcFlow";
         const author = formData.get("author") as string || user.name || "User";
         const type = (formData.get("type") as string) || "full";
-        const quality = parseInt(formData.get("quality") as string) || 50;
+        const rawQuality = parseInt(formData.get("quality") as string);
+        const quality = Number.isFinite(rawQuality) ? Math.min(100, Math.max(10, rawQuality)) : 50;
 
         // Create Sticker
         const sticker = new Sticker(buffer, {

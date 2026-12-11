@@ -33,14 +33,20 @@ export async function POST(req: NextRequest) {
             );
         }
 
+        const ALLOWED_MIMES: Record<string, string> = {
+            "image/jpeg": ".jpg",
+            "image/png": ".png",
+            "image/webp": ".webp",
+        };
         const rawExt = path.extname(file.name).toLowerCase();
-        const ext = ALLOWED_EXTENSIONS.has(rawExt)
-            ? rawExt
-            : file.type === "image/png"
-              ? ".png"
-              : file.type === "image/webp"
-                ? ".webp"
-                : ".jpg";
+        const mimeExt = ALLOWED_MIMES[(file.type || "").toLowerCase()];
+        const ext = ALLOWED_EXTENSIONS.has(rawExt) ? rawExt : mimeExt;
+        if (!ext || (file.type && !mimeExt)) {
+            return NextResponse.json(
+                { status: false, message: "Formato inválido. Envie apenas JPG, PNG ou WEBP." },
+                { status: 400 }
+            );
+        }
 
         const dir = path.join(process.cwd(), "data", "product-media");
         await fs.mkdir(dir, { recursive: true });

@@ -1214,9 +1214,9 @@ function InstagramPageContent() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      {post.permalink && (
+                      {post.permalink && /^https?:\/\//i.test(post.permalink) && (
                         <Button size="sm" variant="outline" asChild className="gap-1.5 h-8 text-xs">
-                          <a href={post.permalink} target="_blank" rel="noreferrer">
+                          <a href={post.permalink} target="_blank" rel="noopener noreferrer">
                             <ExternalLink className="h-3.5 w-3.5" />
                             Ver no Instagram
                           </a>
