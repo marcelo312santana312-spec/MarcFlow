@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSession as useAuthSession } from "next-auth/react";
 import { useSession as useWaSession } from "@/components/dashboard/session-provider";
 import { useRouter } from "next/navigation";
@@ -71,6 +71,8 @@ import {
     FileSpreadsheet,
     RefreshCw,
     Phone,
+    Flag,
+    ArrowUpDown,
 } from "lucide-react";
 
 interface PipelineStage {
@@ -119,6 +121,7 @@ interface Deal {
     title: string;
     valueCents: number;
     status: "OPEN" | "WON" | "LOST";
+    priority?: "LOW" | "NORMAL" | "HIGH" | "URGENT";
     assignedUserId?: string | null;
     assignedUser?: Agent | null;
     productId?: string | null;
@@ -224,8 +227,16 @@ export default function CrmPage() {
     const [dealSearch, setDealSearch] = useState("");
     const [dealStatusFilter, setDealStatusFilter] = useState<"ACTIVE" | "OPEN" | "WON" | "LOST" | "ARCHIVED">("ACTIVE");
     const [dealOwnerFilter, setDealOwnerFilter] = useState<string>("ALL");
+    const [dealPriorityFilter, setDealPriorityFilter] = useState<string>("ALL");
+    const [dealSort, setDealSort] = useState<"FOLLOWUP_ASC" | "PRIORITY_DESC" | "UPDATED_DESC" | "CREATED_DESC" | "VALUE_DESC">("FOLLOWUP_ASC");
     const [sessionFilter, setSessionFilter] = useState<string>("ALL");
     const [draggedDealId, setDraggedDealId] = useState<string | null>(null);
+
+    // Top synchronized horizontal scrollbar for Kanban
+    const topScrollRef = useRef<HTMLDivElement | null>(null);
+    const topScrollInnerRef = useRef<HTMLDivElement | null>(null);
+    const boardScrollRef = useRef<HTMLDivElement | null>(null);
+    const isSyncingScrollRef = useRef(false);
 
     // Pipeline Manager Modal
     const [pipelineModalOpen, setPipelineModalOpen] = useState(false);
@@ -266,6 +277,7 @@ export default function CrmPage() {
         contactName: "",
         contactPhone: "",
         valueReais: "",
+        priority: "NORMAL" as "LOW" | "NORMAL" | "HIGH" | "URGENT",
         stageId: "",
         sessionId: "",
         assignedUserId: "",
@@ -283,6 +295,7 @@ export default function CrmPage() {
         contactName: "",
         contactPhone: "",
         valueReais: "",
+        priority: "NORMAL" as "LOW" | "NORMAL" | "HIGH" | "URGENT",
         stageId: "",
         assignedUserId: "",
         productId: "",
@@ -290,6 +303,8 @@ export default function CrmPage() {
         pauseFollowUpOnReply: true,
         followUpAt: "",
     });
+    const [savingDealDetails, setSavingDealDetails] = useState(false);
+    const [unsavedConfirmOpen, setUnsavedConfirmOpen] = useState(false);
     const [newNoteText, setNewNoteText] = useState("");
     const [addingNote, setAddingNote] = useState(false);
 
@@ -369,9 +384,42 @@ export default function CrmPage() {
         [pipelines, selectedPipelineId]
     );
 
+    const PRIORITY_RANK: Record<string, number> = {
+        URGENT: 4,
+        HIGH: 3,
+        NORMAL: 2,
+        LOW: 1,
+    };
+
+    const PRIORITY_META: Record<
+        "LOW" | "NORMAL" | "HIGH" | "URGENT",
+        { label: string; badgeClass: string; borderClass: string }
+    > = {
+        URGENT: {
+            label: "Urgente",
+            badgeClass: "bg-red-500/15 text-red-700 dark:text-red-400 border-red-500/30",
+            borderClass: "border-l-4 border-l-red-500",
+        },
+        HIGH: {
+            label: "Alta",
+            badgeClass: "bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30",
+            borderClass: "border-l-4 border-l-amber-500",
+        },
+        NORMAL: {
+            label: "Normal",
+            badgeClass: "bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-500/20",
+            borderClass: "",
+        },
+        LOW: {
+            label: "Baixa",
+            badgeClass: "bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-500/20",
+            borderClass: "border-l-4 border-l-slate-300 dark:border-l-slate-600",
+        },
+    };
+
     const filteredDeals = useMemo(() => {
         const q = dealSearch.trim().toLowerCase();
-        return deals.filter((d) => {
+        const list = deals.filter((d) => {
             if (currentPipeline && d.pipelineId !== currentPipeline.id) return false;
             if (
                 sessionFilter !== "ALL" &&
@@ -396,6 +444,9 @@ export default function CrmPage() {
             ) {
                 return false;
             }
+            if (dealPriorityFilter !== "ALL" && (d.priority || "NORMAL") !== dealPriorityFilter) {
+                return false;
+            }
             if (!q) return true;
             return (
                 d.title.toLowerCase().includes(q) ||
@@ -404,7 +455,64 @@ export default function CrmPage() {
                 d.contactJid.toLowerCase().includes(q)
             );
         });
-    }, [deals, currentPipeline, sessionFilter, dealSearch, dealStatusFilter, dealOwnerFilter, currentUserId]);
+
+        return [...list].sort((a, b) => {
+            if (dealSort === "FOLLOWUP_ASC") {
+                const aTime = a.followUpAt ? new Date(a.followUpAt).getTime() : Number.POSITIVE_INFINITY;
+                const bTime = b.followUpAt ? new Date(b.followUpAt).getTime() : Number.POSITIVE_INFINITY;
+                if (aTime !== bTime) return aTime - bTime;
+                return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+            }
+            if (dealSort === "PRIORITY_DESC") {
+                const diff = (PRIORITY_RANK[b.priority || "NORMAL"] || 2) - (PRIORITY_RANK[a.priority || "NORMAL"] || 2);
+                if (diff !== 0) return diff;
+                return new Date(b.lastInteractionAt || b.createdAt).getTime() - new Date(a.lastInteractionAt || a.createdAt).getTime();
+            }
+            if (dealSort === "VALUE_DESC") {
+                if (b.valueCents !== a.valueCents) return b.valueCents - a.valueCents;
+                return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+            }
+            if (dealSort === "CREATED_DESC") {
+                return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+            }
+            return new Date(b.lastInteractionAt || b.createdAt).getTime() - new Date(a.lastInteractionAt || a.createdAt).getTime();
+        });
+    }, [deals, currentPipeline, sessionFilter, dealSearch, dealStatusFilter, dealOwnerFilter, dealPriorityFilter, dealSort, currentUserId]);
+
+    useEffect(() => {
+        const board = boardScrollRef.current;
+        const inner = topScrollInnerRef.current;
+        if (!board || !inner) return;
+        const updateWidth = () => {
+            inner.style.width = `${board.scrollWidth}px`;
+        };
+        updateWidth();
+        const observer = new ResizeObserver(updateWidth);
+        observer.observe(board);
+        return () => observer.disconnect();
+    }, [currentPipeline, filteredDeals.length, loading]);
+
+    const handleTopScroll = () => {
+        if (isSyncingScrollRef.current) return;
+        isSyncingScrollRef.current = true;
+        if (boardScrollRef.current && topScrollRef.current) {
+            boardScrollRef.current.scrollLeft = topScrollRef.current.scrollLeft;
+        }
+        requestAnimationFrame(() => {
+            isSyncingScrollRef.current = false;
+        });
+    };
+
+    const handleBoardScroll = () => {
+        if (isSyncingScrollRef.current) return;
+        isSyncingScrollRef.current = true;
+        if (topScrollRef.current && boardScrollRef.current) {
+            topScrollRef.current.scrollLeft = boardScrollRef.current.scrollLeft;
+        }
+        requestAnimationFrame(() => {
+            isSyncingScrollRef.current = false;
+        });
+    };
 
     const kpis = useMemo(() => {
         const openDeals = filteredDeals.filter((d) => d.status === "OPEN");
@@ -504,6 +612,7 @@ export default function CrmPage() {
                     contactPhone: digits,
                     title: newDealForm.title.trim(),
                     valueCents: parseBRLInputToCents(newDealForm.valueReais),
+                    priority: newDealForm.priority,
                     pipelineId: currentPipeline?.id,
                     stageId: newDealForm.stageId || currentPipeline?.stages[0]?.id,
                     assignedUserId: newDealForm.assignedUserId || null,
@@ -523,6 +632,7 @@ export default function CrmPage() {
                 contactName: "",
                 contactPhone: "",
                 valueReais: "",
+                priority: "NORMAL",
                 stageId: "",
                 sessionId: "",
                 assignedUserId: "",
@@ -546,6 +656,7 @@ export default function CrmPage() {
             contactName: deal.contactName || "",
             contactPhone: deal.contactPhone || (deal.contactJid.endsWith("@s.whatsapp.net") ? deal.contactJid.split("@")[0] : ""),
             valueReais: (deal.valueCents / 100).toFixed(2).replace(".", ","),
+            priority: (deal.priority as "LOW" | "NORMAL" | "HIGH" | "URGENT") || "NORMAL",
             stageId: deal.stageId,
             assignedUserId: deal.assignedUserId || "",
             productId: deal.productId || "",
@@ -556,8 +667,39 @@ export default function CrmPage() {
         setNewNoteText("");
     };
 
-    const handleSaveDealDetails = async () => {
-        if (!selectedDeal) return;
+    const isEditDealDirty = useMemo(() => {
+        if (!selectedDeal) return false;
+        const origPhone =
+            selectedDeal.contactPhone ||
+            (selectedDeal.contactJid.endsWith("@s.whatsapp.net") ? selectedDeal.contactJid.split("@")[0] : "");
+        const origValue = (selectedDeal.valueCents / 100).toFixed(2).replace(".", ",");
+        const origFollowUp = selectedDeal.followUpAt ? selectedDeal.followUpAt.slice(0, 16) : "";
+        return (
+            editDealForm.title.trim() !== selectedDeal.title.trim() ||
+            editDealForm.contactName.trim() !== (selectedDeal.contactName || "").trim() ||
+            editDealForm.contactPhone.replace(/\D/g, "") !== origPhone.replace(/\D/g, "") ||
+            editDealForm.valueReais.trim() !== origValue ||
+            editDealForm.priority !== ((selectedDeal.priority as any) || "NORMAL") ||
+            editDealForm.stageId !== selectedDeal.stageId ||
+            editDealForm.assignedUserId !== (selectedDeal.assignedUserId || "") ||
+            editDealForm.productId !== (selectedDeal.productId || "") ||
+            editDealForm.lostReason.trim() !== (selectedDeal.lostReason || "").trim() ||
+            editDealForm.pauseFollowUpOnReply !== (selectedDeal.pauseFollowUpOnReply ?? true) ||
+            editDealForm.followUpAt !== origFollowUp
+        );
+    }, [selectedDeal, editDealForm]);
+
+    const requestCloseDealModal = () => {
+        if (isEditDealDirty) {
+            setUnsavedConfirmOpen(true);
+            return;
+        }
+        setSelectedDeal(null);
+    };
+
+    const handleSaveDealDetails = async (closeAfter = false): Promise<boolean> => {
+        if (!selectedDeal) return false;
+        setSavingDealDetails(true);
         try {
             const res = await fetch(`/api/crm/deals/${selectedDeal.id}`, {
                 method: "PATCH",
@@ -567,6 +709,7 @@ export default function CrmPage() {
                     contactName: editDealForm.contactName.trim() || null,
                     contactPhone: editDealForm.contactPhone.replace(/\D/g, "") || null,
                     valueCents: parseBRLInputToCents(editDealForm.valueReais),
+                    priority: editDealForm.priority,
                     stageId: editDealForm.stageId,
                     assignedUserId: editDealForm.assignedUserId || null,
                     productId: editDealForm.productId || null,
@@ -580,10 +723,18 @@ export default function CrmPage() {
             const json = await res.json();
             if (!res.ok) throw new Error(json.message);
             setDeals((prev) => prev.map((d) => (d.id === selectedDeal.id ? json.data : d)));
-            setSelectedDeal(json.data);
+            if (closeAfter) {
+                setSelectedDeal(null);
+            } else {
+                setSelectedDeal(json.data);
+            }
             toast.success("Negócio atualizado!");
+            return true;
         } catch (err: any) {
             toast.error(err.message || "Erro ao atualizar");
+            return false;
+        } finally {
+            setSavingDealDetails(false);
         }
     };
 
@@ -1334,6 +1485,32 @@ export default function CrmPage() {
                                         </SelectContent>
                                     </Select>
                                 </div>
+                                <div className="grid grid-cols-2 gap-1.5">
+                                    <Select value={dealPriorityFilter} onValueChange={setDealPriorityFilter}>
+                                        <SelectTrigger className="h-7 text-[11px]">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="ALL">Todas prior.</SelectItem>
+                                            <SelectItem value="URGENT">🔴 Urgente</SelectItem>
+                                            <SelectItem value="HIGH">🟠 Alta</SelectItem>
+                                            <SelectItem value="NORMAL">🔵 Normal</SelectItem>
+                                            <SelectItem value="LOW">⚪ Baixa</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                    <Select value={dealSort} onValueChange={(v) => setDealSort(v as any)}>
+                                        <SelectTrigger className="h-7 text-[11px]">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="FOLLOWUP_ASC">Data / Renovação</SelectItem>
+                                            <SelectItem value="PRIORITY_DESC">Maior prioridade</SelectItem>
+                                            <SelectItem value="UPDATED_DESC">Mais recente</SelectItem>
+                                            <SelectItem value="CREATED_DESC">Criação recente</SelectItem>
+                                            <SelectItem value="VALUE_DESC">Maior valor</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                </div>
                             </CardContent>
                         </Card>
                     </div>
@@ -1344,7 +1521,21 @@ export default function CrmPage() {
                             Carregando funil...
                         </div>
                     ) : (
-                        <div className="flex gap-4 overflow-x-auto pb-4">
+                        <div className="space-y-2">
+                            {/* Barra de rolagem horizontal sincronizada no topo do Kanban */}
+                            <div
+                                ref={topScrollRef}
+                                onScroll={handleTopScroll}
+                                className="overflow-x-auto overflow-y-hidden h-3.5 rounded-full bg-muted/40"
+                                title="Arraste para rolar o funil lateralmente"
+                            >
+                                <div ref={topScrollInnerRef} className="h-1" />
+                            </div>
+                            <div
+                                ref={boardScrollRef}
+                                onScroll={handleBoardScroll}
+                                className="flex gap-4 overflow-x-auto pb-4"
+                            >
                             {(currentPipeline?.stages || []).map((stage) => {
                                 const stageDeals = filteredDeals.filter((d) => d.stageId === stage.id);
                                 const stageTotal = stageDeals.reduce((sum, d) => sum + d.valueCents, 0);
@@ -1379,19 +1570,22 @@ export default function CrmPage() {
                                             </div>
                                         </div>
 
-                                        <div className="flex flex-1 flex-col gap-2.5 p-2.5 min-h-[320px]">
+                                        <div className="flex flex-1 flex-col gap-2.5 p-2.5 min-h-[320px] max-h-[calc(100vh-310px)] overflow-y-auto">
                                             {stageDeals.length === 0 ? (
                                                 <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed p-4 text-center text-xs text-muted-foreground">
                                                     Arraste um negócio para cá
                                                 </div>
                                             ) : (
-                                                stageDeals.map((deal) => (
+                                                stageDeals.map((deal) => {
+                                                    const prioKey = (deal.priority || "NORMAL") as "LOW" | "NORMAL" | "HIGH" | "URGENT";
+                                                    const prioMeta = PRIORITY_META[prioKey] || PRIORITY_META.NORMAL;
+                                                    return (
                                                     <div
                                                         key={deal.id}
                                                         draggable
                                                         onDragStart={() => setDraggedDealId(deal.id)}
                                                         onDragEnd={() => setDraggedDealId(null)}
-                                                        className="group cursor-grab active:cursor-grabbing rounded-lg border bg-card p-3 shadow-sm transition hover:border-primary/50 hover:shadow"
+                                                        className={`group cursor-grab active:cursor-grabbing rounded-lg border bg-card p-3 shadow-sm transition hover:border-primary/50 hover:shadow ${prioMeta.borderClass}`}
                                                     >
                                                         <div
                                                             className="cursor-pointer space-y-1.5"
@@ -1418,8 +1612,17 @@ export default function CrmPage() {
                                                                         : formatPhoneClean(deal.contactJid, deal.contactPhone)}
                                                                 </p>
                                                             </div>
-                                                            {(deal.session || deal.assignedUser || deal.product || deal.lostReason) && (
+                                                            {(prioKey !== "NORMAL" || deal.session || deal.assignedUser || deal.product || deal.lostReason) && (
                                                                 <div className="flex flex-wrap gap-1 pt-0.5">
+                                                                    {prioKey !== "NORMAL" && (
+                                                                        <Badge
+                                                                            variant="outline"
+                                                                            className={`text-[10px] px-1.5 py-0 gap-1 ${prioMeta.badgeClass}`}
+                                                                        >
+                                                                            <Flag className="h-2.5 w-2.5" />
+                                                                            {prioMeta.label}
+                                                                        </Badge>
+                                                                    )}
                                                                     {deal.session && (
                                                                         <Badge
                                                                             variant="outline"
@@ -1496,12 +1699,14 @@ export default function CrmPage() {
                                                             </Button>
                                                         </div>
                                                     </div>
-                                                ))
+                                                    );
+                                                })
                                             )}
                                         </div>
                                     </div>
                                 );
                             })}
+                        </div>
                         </div>
                     )}
                 </TabsContent>
@@ -1835,7 +2040,7 @@ export default function CrmPage() {
                                 />
                             </div>
                         </div>
-                        <div className="grid grid-cols-2 gap-3">
+                        <div className="grid grid-cols-3 gap-3">
                             <div className="space-y-1.5">
                                 <Label>Valor (R$)</Label>
                                 <Input
@@ -1843,6 +2048,25 @@ export default function CrmPage() {
                                     value={newDealForm.valueReais}
                                     onChange={(e) => setNewDealForm({ ...newDealForm, valueReais: e.target.value })}
                                 />
+                            </div>
+                            <div className="space-y-1.5">
+                                <Label>Prioridade</Label>
+                                <Select
+                                    value={newDealForm.priority}
+                                    onValueChange={(val) =>
+                                        setNewDealForm({ ...newDealForm, priority: val as "LOW" | "NORMAL" | "HIGH" | "URGENT" })
+                                    }
+                                >
+                                    <SelectTrigger>
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="LOW">⚪ Baixa</SelectItem>
+                                        <SelectItem value="NORMAL">🔵 Normal</SelectItem>
+                                        <SelectItem value="HIGH">🟠 Alta</SelectItem>
+                                        <SelectItem value="URGENT">🔴 Urgente</SelectItem>
+                                    </SelectContent>
+                                </Select>
                             </div>
                             <div className="space-y-1.5">
                                 <Label>Etapa Inicial</Label>
@@ -1971,7 +2195,7 @@ export default function CrmPage() {
             </Dialog>
 
             {/* MODAL: DETALHES DO NEGÓCIO & NOTAS */}
-            <Dialog open={!!selectedDeal} onOpenChange={(open) => !open && setSelectedDeal(null)}>
+            <Dialog open={!!selectedDeal} onOpenChange={(open) => !open && requestCloseDealModal()}>
                 <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
                     {selectedDeal && (
                         <>
@@ -2054,13 +2278,13 @@ export default function CrmPage() {
 
                                 <div className="grid grid-cols-2 gap-3">
                                     <div className="space-y-1.5">
-                                        <Label>Responsável</Label>
+                                        <Label>Prioridade</Label>
                                         <Select
-                                            value={editDealForm.assignedUserId || "UNASSIGNED"}
+                                            value={editDealForm.priority}
                                             onValueChange={(val) =>
                                                 setEditDealForm({
                                                     ...editDealForm,
-                                                    assignedUserId: val === "UNASSIGNED" ? "" : val,
+                                                    priority: val as "LOW" | "NORMAL" | "HIGH" | "URGENT",
                                                 })
                                             }
                                         >
@@ -2068,12 +2292,10 @@ export default function CrmPage() {
                                                 <SelectValue />
                                             </SelectTrigger>
                                             <SelectContent>
-                                                <SelectItem value="UNASSIGNED">Sem responsável</SelectItem>
-                                                {agents.map((a) => (
-                                                    <SelectItem key={a.id} value={a.id}>
-                                                        {a.name || a.email}
-                                                    </SelectItem>
-                                                ))}
+                                                <SelectItem value="LOW">⚪ Baixa</SelectItem>
+                                                <SelectItem value="NORMAL">🔵 Normal</SelectItem>
+                                                <SelectItem value="HIGH">🟠 Alta</SelectItem>
+                                                <SelectItem value="URGENT">🔴 Urgente</SelectItem>
                                             </SelectContent>
                                         </Select>
                                     </div>
@@ -2122,7 +2344,32 @@ export default function CrmPage() {
                                     </div>
                                 </div>
 
-                                <div className="flex items-center justify-between gap-2 pt-1">
+                                <div className="space-y-1.5">
+                                    <Label>Responsável / Atendente</Label>
+                                    <Select
+                                        value={editDealForm.assignedUserId || "UNASSIGNED"}
+                                        onValueChange={(val) =>
+                                            setEditDealForm({
+                                                ...editDealForm,
+                                                assignedUserId: val === "UNASSIGNED" ? "" : val,
+                                            })
+                                        }
+                                    >
+                                        <SelectTrigger>
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="UNASSIGNED">Sem responsável</SelectItem>
+                                            {agents.map((a) => (
+                                                <SelectItem key={a.id} value={a.id}>
+                                                    {a.name || a.email}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+
+                                <div className="sticky bottom-0 z-10 -mx-1 flex items-center justify-between gap-2 border-t bg-background/95 px-1 pt-3 pb-1 backdrop-blur">
                                     <div className="flex gap-2">
                                         <Button
                                             type="button"
@@ -2156,7 +2403,17 @@ export default function CrmPage() {
                                             </Button>
                                         )}
                                     </div>
-                                    <Button type="button" size="sm" onClick={handleSaveDealDetails}>
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        disabled={savingDealDetails}
+                                        onClick={() => handleSaveDealDetails(false)}
+                                        className="gap-1.5"
+                                    >
+                                        {savingDealDetails && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                                        {isEditDealDirty && !savingDealDetails && (
+                                            <span className="h-2 w-2 rounded-full bg-amber-300" />
+                                        )}
                                         Salvar Alterações
                                     </Button>
                                 </div>
@@ -2238,6 +2495,51 @@ export default function CrmPage() {
                             </div>
                         </>
                     )}
+                </DialogContent>
+            </Dialog>
+
+            {/* MODAL: CONFIRMAÇÃO DE ALTERAÇÕES NÃO SALVAS */}
+            <Dialog open={unsavedConfirmOpen} onOpenChange={setUnsavedConfirmOpen}>
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2">
+                            <AlertTriangle className="h-5 w-5 text-amber-500" />
+                            Alterações não salvas
+                        </DialogTitle>
+                        <DialogDescription>
+                            Você alterou informações deste card sem salvar. Deseja salvar antes de sair?
+                        </DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter className="gap-2 sm:gap-2">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => setUnsavedConfirmOpen(false)}
+                        >
+                            Continuar editando
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="destructive"
+                            onClick={() => {
+                                setUnsavedConfirmOpen(false);
+                                setSelectedDeal(null);
+                            }}
+                        >
+                            Descartar
+                        </Button>
+                        <Button
+                            type="button"
+                            disabled={savingDealDetails}
+                            onClick={async () => {
+                                const ok = await handleSaveDealDetails(true);
+                                if (ok) setUnsavedConfirmOpen(false);
+                            }}
+                        >
+                            {savingDealDetails && <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />}
+                            Salvar e sair
+                        </Button>
+                    </DialogFooter>
                 </DialogContent>
             </Dialog>
 

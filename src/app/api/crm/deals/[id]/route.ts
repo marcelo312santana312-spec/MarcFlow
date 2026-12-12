@@ -17,6 +17,7 @@ const updateDealSchema = z.object({
     title: z.string().min(1).optional(),
     valueCents: z.number().int().min(0).max(2_000_000_000).optional(),
     status: z.enum(["OPEN", "WON", "LOST"]).optional(),
+    priority: z.enum(["LOW", "NORMAL", "HIGH", "URGENT"]).optional(),
     followUpAt: z.string().datetime().nullable().optional(),
     contactName: z.string().nullable().optional(),
     contactPhone: z.string().nullable().optional(),
@@ -134,6 +135,7 @@ export async function PATCH(
         };
 
         if (input.title !== undefined) data.title = input.title;
+        if (input.priority !== undefined) data.priority = input.priority;
         if (input.valueCents !== undefined) data.valueCents = input.valueCents;
         if (input.contactName !== undefined) data.contactName = input.contactName;
         if (input.contactPhone !== undefined) data.contactPhone = input.contactPhone;

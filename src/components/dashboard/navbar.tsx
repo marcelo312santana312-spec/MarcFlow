@@ -6,7 +6,15 @@ import { SessionSelector } from "@/components/dashboard/session-selector";
 import { Button } from "@/components/ui/button";
 import { RealtimeClock } from "@/components/dashboard/realtime-clock";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Bell, ChevronRight, Inbox, Trash2 } from "lucide-react";
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from "@/components/ui/dialog";
+import { Bell, ChevronRight, Inbox, Trash2, CalendarClock } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { navGroups } from "@/components/dashboard/sidebar-nav";
 import { formatDistanceToNow } from "date-fns";
@@ -42,6 +50,7 @@ export function Navbar({ appName, logoUrl }: NavbarProps) {
     const [unreadCount, setUnreadCount] = useState(0);
     const [isOpen, setIsOpen] = useState(false);
     const [socket, setSocket] = useState<Socket | null>(null);
+    const [popupAlert, setPopupAlert] = useState<Notification | null>(null);
 
     const fetchNotifications = async () => {
         try {
@@ -79,6 +88,14 @@ export function Navbar({ appName, logoUrl }: NavbarProps) {
                 // Add to notifications list
                 setNotifications(prev => [notification, ...prev]);
                 setUnreadCount(prev => prev + 1);
+
+                // Show prominent modal pop-up for scheduled follow-ups & appointments
+                if (
+                    notification.type === "CRM_FOLLOWUP" ||
+                    notification.type === "APPOINTMENT_REMINDER"
+                ) {
+                    setPopupAlert(notification);
+                }
 
                 // Show toast popup
                 toast.info(notification.title, {
@@ -244,6 +261,36 @@ export function Navbar({ appName, logoUrl }: NavbarProps) {
                     </PopoverContent>
                 </Popover>
             </div>
+            <Dialog open={!!popupAlert} onOpenChange={(o) => !o && setPopupAlert(null)}>
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2">
+                            <CalendarClock className="h-5 w-5 text-primary shrink-0" />
+                            <span>{popupAlert?.title}</span>
+                        </DialogTitle>
+                        <DialogDescription className="pt-2 text-sm text-foreground/90">
+                            {popupAlert?.message}
+                        </DialogDescription>
+                    </DialogHeader>
+                    <DialogFooter className="gap-2 sm:gap-2">
+                        <Button variant="outline" onClick={() => setPopupAlert(null)}>
+                            Dispensar
+                        </Button>
+                        {popupAlert?.href && (
+                            <Button
+                                onClick={() => {
+                                    const target = popupAlert.href!;
+                                    if (!popupAlert.read) markAsRead(popupAlert.id);
+                                    setPopupAlert(null);
+                                    router.push(target);
+                                }}
+                            >
+                                Abrir agora
+                            </Button>
+                        )}
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </header>
     );
 }

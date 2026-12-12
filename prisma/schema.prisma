@@ -856,6 +856,7 @@ model Deal {
   title                String
   valueCents           Int       @default(0)
   status               String    @default("OPEN") // OPEN, WON, LOST
+  priority             String    @default("NORMAL") // LOW, NORMAL, HIGH, URGENT
   assignedUserId       String?
   productId            String?
   lostReason           String?

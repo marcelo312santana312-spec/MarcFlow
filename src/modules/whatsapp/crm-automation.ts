@@ -7,6 +7,33 @@ import { redactCrmSettings } from "@/lib/crm-settings";
 import { waManager } from "./manager";
 
 let crmTickRunning = false;
+const notifiedDueAppointments = new Set<string>();
+
+async function notifyUserInApp(params: {
+    userId: string;
+    title: string;
+    message: string;
+    type: string;
+    href?: string;
+}) {
+    try {
+        const notif = await prisma.notification.create({
+            data: {
+                userId: params.userId,
+                title: params.title,
+                message: params.message,
+                type: params.type,
+                href: params.href || null,
+            },
+        });
+        const io = (global as any).io;
+        if (io) {
+            io.to(`user:${params.userId}`).emit("notification:new", notif);
+        }
+    } catch (err) {
+        logger.warn("CrmAutomation", "Falha ao emitir notificação in-app:", err);
+    }
+}
 
 function firstNameOf(name?: string | null): string {
     const clean = (name || "").trim();
@@ -32,7 +59,7 @@ async function processDealFollowUps(now: Date) {
             followUpCount: { lt: 3 },
         },
         include: {
-            session: { select: { id: true, sessionId: true, config: true } },
+            session: { select: { id: true, sessionId: true, userId: true, config: true } },
         },
         orderBy: { followUpAt: "asc" },
         take: 25,
@@ -103,6 +130,14 @@ async function processDealFollowUps(now: Date) {
                 }),
             ]);
             logger.info("CrmAutomation", `Follow-up #${nextCount} enviado para deal ${deal.id} (${targetJid})`);
+            const notifyTargetId = deal.assignedUserId || deal.session.userId;
+            await notifyUserInApp({
+                userId: notifyTargetId,
+                title: `⏰ Follow-up / Agendamento: ${deal.title}`,
+                message: `Chegou o horário agendado para ${deal.contactName || targetJid.split("@")[0]} (${valor}).`,
+                type: "CRM_FOLLOWUP",
+                href: "/dashboard/crm",
+            });
         } catch (err) {
             logger.error("CrmAutomation", `Falha ao enviar follow-up do deal ${deal.id}`, err);
         }
@@ -141,16 +176,27 @@ async function processAppointmentReminders(now: Date, tz: string) {
 
         try {
             if (isWithin2h && !appt.reminder2hSent) {
-                const text = `Olá${nome}! ⏰ Lembrete: seu agendamento *${appt.title}* é daqui a pouco, hoje às *${horaStr}*.\n\nNos vemos em breve!`;
-                await (inst.socket as WASocket).sendMessage(appt.contactJid, { text });
+                if (!appt.contactJid.endsWith("@manual")) {
+                    const text = `Olá${nome}! ⏰ Lembrete: seu agendamento *${appt.title}* é daqui a pouco, hoje às *${horaStr}*.\n\nNos vemos em breve!`;
+                    await (inst.socket as WASocket).sendMessage(appt.contactJid, { text });
+                }
                 await prisma.appointment.update({
                     where: { id: appt.id },
                     data: { reminder2hSent: true, reminder24hSent: true },
                 });
+                await notifyUserInApp({
+                    userId: appt.userId,
+                    title: `📅 Compromisso em breve: ${appt.title}`,
+                    message: `Agendado para hoje (${dataStr}) às ${horaStr} com ${appt.contactName || appt.contactJid.split("@")[0]}.`,
+                    type: "APPOINTMENT_REMINDER",
+                    href: "/dashboard/agenda",
+                });
                 logger.info("CrmAutomation", `Lembrete 2h enviado para agendamento ${appt.id}`);
             } else if (!appt.reminder24hSent) {
-                const text = `Olá${nome}! 📅 Confirmando seu agendamento *${appt.title}* para *${dataStr}* às *${horaStr}*.\n\nResponda *SIM* para confirmar ou nos avise se precisar reagendar!`;
-                await (inst.socket as WASocket).sendMessage(appt.contactJid, { text });
+                if (!appt.contactJid.endsWith("@manual")) {
+                    const text = `Olá${nome}! 📅 Confirmando seu agendamento *${appt.title}* para *${dataStr}* às *${horaStr}*.\n\nResponda *SIM* para confirmar ou nos avise se precisar reagendar!`;
+                    await (inst.socket as WASocket).sendMessage(appt.contactJid, { text });
+                }
                 await prisma.appointment.update({
                     where: { id: appt.id },
                     data: { reminder24hSent: true },
@@ -160,6 +206,31 @@ async function processAppointmentReminders(now: Date, tz: string) {
         } catch (err) {
             logger.error("CrmAutomation", `Falha ao enviar lembrete do agendamento ${appt.id}`, err);
         }
+    }
+
+    // Pop-up imediato no painel quando faltar <= 15 minutos para o horário do agendamento
+    const in15m = new Date(now.getTime() + 15 * 60_000);
+    const imminent = await prisma.appointment.findMany({
+        where: {
+            status: { in: ["SCHEDULED", "CONFIRMED"] },
+            scheduledAt: { gte: new Date(now.getTime() - 2 * 60_000), lte: in15m },
+        },
+        take: 20,
+    });
+    for (const appt of imminent) {
+        if (notifiedDueAppointments.has(appt.id)) continue;
+        notifiedDueAppointments.add(appt.id);
+        const dt = moment(appt.scheduledAt).tz(tz);
+        await notifyUserInApp({
+            userId: appt.userId,
+            title: `🔔 Horário de Atendimento: ${appt.title}`,
+            message: `Agendamento às ${dt.format("HH:mm")} com ${appt.contactName || appt.contactJid.split("@")[0]}.`,
+            type: "APPOINTMENT_REMINDER",
+            href: "/dashboard/agenda",
+        });
+    }
+    if (notifiedDueAppointments.size > 500) {
+        notifiedDueAppointments.clear();
     }
 }
 
