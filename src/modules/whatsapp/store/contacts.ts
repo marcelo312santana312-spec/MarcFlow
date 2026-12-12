@@ -38,18 +38,30 @@ export function bindContactSync(sock: WASocket, sessionId: string) {
             try {
                 if (!update.id) continue;
                 
+                const lidVal = (update as any).lid || (update.id.endsWith("@lid") ? update.id : undefined);
+                const altVal = (update as any).phoneNumber
+                    ? `${String((update as any).phoneNumber).replace(/\D/g, "")}@s.whatsapp.net`
+                    : undefined;
+                const verifiedVal = (update as any).verifiedName || undefined;
+
                 await prisma.contact.upsert({
                     where: { sessionId_jid: { sessionId: dbSessionId, jid: update.id } },
                     create: {
                         sessionId: dbSessionId,
                         jid: update.id,
-                        name: update.name || update.notify,
-                        notify: update.notify,
+                        lid: lidVal,
+                        remoteJidAlt: altVal,
+                        name: update.name || undefined,
+                        notify: update.notify || undefined,
+                        verifiedName: verifiedVal,
                         profilePic: update.imgUrl?.startsWith("http") ? update.imgUrl : undefined
                     },
                     update: {
-                        name: update.name || undefined,
-                        notify: update.notify || undefined,
+                        ...(lidVal ? { lid: lidVal } : {}),
+                        ...(altVal ? { remoteJidAlt: altVal } : {}),
+                        ...(update.name ? { name: update.name } : {}),
+                        ...(update.notify ? { notify: update.notify } : {}),
+                        ...(verifiedVal ? { verifiedName: verifiedVal } : {}),
                         profilePic: update.imgUrl?.startsWith("http") ? update.imgUrl : undefined
                     }
                 });
@@ -99,17 +111,29 @@ export function bindContactSync(sock: WASocket, sessionId: string) {
                 try {
                     if (!contact.id) continue;
                     
+                    const lidVal = (contact as any).lid || (contact.id.endsWith("@lid") ? contact.id : undefined);
+                    const altVal = (contact as any).phoneNumber
+                        ? `${String((contact as any).phoneNumber).replace(/\D/g, "")}@s.whatsapp.net`
+                        : undefined;
+                    const verifiedVal = (contact as any).verifiedName || undefined;
+
                     await prisma.contact.upsert({
                         where: { sessionId_jid: { sessionId: dbSessionId, jid: contact.id } },
                         create: {
                             sessionId: dbSessionId,
                             jid: contact.id,
-                            name: contact.name || contact.notify,
-                            notify: contact.notify
+                            lid: lidVal,
+                            remoteJidAlt: altVal,
+                            name: contact.name || undefined,
+                            notify: contact.notify || undefined,
+                            verifiedName: verifiedVal,
                         },
                         update: {
-                            name: contact.name || undefined,
-                            notify: contact.notify || undefined
+                            ...(lidVal ? { lid: lidVal } : {}),
+                            ...(altVal ? { remoteJidAlt: altVal } : {}),
+                            ...(contact.name ? { name: contact.name } : {}),
+                            ...(contact.notify ? { notify: contact.notify } : {}),
+                            ...(verifiedVal ? { verifiedName: verifiedVal } : {}),
                         }
                     });
                 } catch (e) {

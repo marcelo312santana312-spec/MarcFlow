@@ -166,8 +166,26 @@ export async function PATCH(
             });
             if (prod) data.valueCents = prod.priceCents;
         }
-        if (input.assignedUserId !== undefined && !isStaffRole(user.role)) {
-            data.assignedUserId = input.assignedUserId || null;
+        if (input.assignedUserId !== undefined) {
+            if (input.assignedUserId) {
+                const ownerId = await getTeamOwnerId(user.id);
+                const targetAgent = await prisma.user.findFirst({
+                    where: {
+                        id: input.assignedUserId,
+                        OR: [{ id: ownerId }, { ownerId }],
+                    },
+                    select: { id: true },
+                });
+                if (!targetAgent && user.role !== "SUPERADMIN") {
+                    return NextResponse.json(
+                        { status: false, message: "Atendente inválido para esta equipe." },
+                        { status: 400 }
+                    );
+                }
+                data.assignedUserId = input.assignedUserId;
+            } else {
+                data.assignedUserId = null;
+            }
         }
         if (input.followUpAt !== undefined) {
             data.followUpAt = input.followUpAt ? new Date(input.followUpAt) : null;
@@ -236,16 +254,16 @@ export async function PATCH(
                 metadata: { fromValueCents: existing.valueCents, toValueCents: input.valueCents },
             });
         }
-        if (input.assignedUserId !== undefined && input.assignedUserId !== existing.assignedUserId && !isStaffRole(user.role)) {
+        if (input.assignedUserId !== undefined && input.assignedUserId !== existing.assignedUserId) {
             await recordDealAudit({
                 dealId: id,
                 userId: user.id,
                 actorName,
                 action: "ASSIGNED",
                 summary: updated.assignedUser
-                    ? `Responsável alterado para ${updated.assignedUser.name || updated.assignedUser.email}.`
+                    ? `Card transferido para ${updated.assignedUser.name || updated.assignedUser.email}.`
                     : "Responsável removido do negócio.",
-                metadata: { assignedUserId: updated.assignedUserId },
+                metadata: { fromAssignedUserId: existing.assignedUserId, assignedUserId: updated.assignedUserId },
             });
         }
         if (stageChanged) {

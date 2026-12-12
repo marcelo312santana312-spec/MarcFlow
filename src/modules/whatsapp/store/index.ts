@@ -598,7 +598,7 @@ async function processAndSaveMessage(
                     sessionId: dbSessionId,
                     jid: contactJid,
                     notify: !fromMe ? pushName : undefined,
-                    name: !fromMe ? pushName : undefined,
+                    // pushName kept only in notify so saved phonebook name is never overwritten
                     // @ts-ignore
                     remoteJidAlt: remoteJidAlt || undefined
                 },

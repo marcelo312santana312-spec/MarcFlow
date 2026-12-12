@@ -150,15 +150,30 @@ export async function POST(request: NextRequest) {
       status,
     } = body;
 
-    if (!sessionId || !contactJid || !title || !scheduledAt) {
+    if (!sessionId || !title || !scheduledAt) {
       return NextResponse.json(
         {
           status: false,
-          message: "Sessão, contato, título e data/hora são obrigatórios.",
+          message: "Sessão, título e data/hora são obrigatórios.",
         },
         { status: 400 }
       );
     }
+
+    const rawContact = String(contactJid || "").trim();
+    if (!rawContact && !String(contactName || "").trim()) {
+      return NextResponse.json(
+        {
+          status: false,
+          message: "Informe o nome do cliente ou o WhatsApp.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const resolvedContactJid = rawContact
+      ? normalizeContactJid(rawContact)
+      : `manual_${Date.now()}_${Math.random().toString(36).slice(2, 6)}@manual`;
 
     const dbSession = await resolveSessionByIdOrSlug(String(sessionId));
     if (!dbSession) {
@@ -184,7 +199,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const normalizedJid = normalizeContactJid(String(contactJid));
+    const normalizedJid = resolvedContactJid;
     const safeStatus =
       status && ALLOWED_STATUSES.has(String(status)) ? String(status) : "SCHEDULED";
     const parsedDuration = Number(durationMin);

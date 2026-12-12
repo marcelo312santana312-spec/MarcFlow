@@ -48,8 +48,8 @@ const MEDIA_LABEL: Record<string, string> = {
     IMAGE: "Imagem", VIDEO: "Vídeo", AUDIO: "Áudio", DOCUMENT: "Documento", STICKER: "Figurinha", LOCATION: "Localização", CONTACT: "Contato",
 };
 
-function getDisplayName(chat: ChatContact): string {
-    return chat.name || chat.notify || chat.jid.split('@')[0];
+function getDisplayName(chat: ChatContact & { verifiedName?: string | null }): string {
+    return chat.name || chat.verifiedName || chat.notify || chat.jid.split('@')[0];
 }
 
 function MessagePreview({ chat }: { chat: ChatContact }) {

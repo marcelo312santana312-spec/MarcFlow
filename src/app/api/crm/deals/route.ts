@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { canAccessSession, getAuthenticatedUser } from "@/lib/api-auth";
 import { checkPlanFeature } from "@/lib/subscription";
+import { batchResolveToPhoneJid, resolveToPhoneJid } from "@/lib/jid-utils";
 import { z } from "zod";
 import {
     cleanPhoneFromJid,
@@ -20,7 +21,7 @@ import {
 
 const createDealSchema = z.object({
     sessionId: z.string().min(1),
-    contactJid: z.string().min(1),
+    contactJid: z.string().optional().default(""),
     contactName: z.string().optional().nullable(),
     contactPhone: z.string().optional().nullable(),
     title: z.string().min(1),
@@ -92,7 +93,16 @@ export async function GET(req: NextRequest) {
         };
 
         if (isStaffRole(user.role)) {
-            where.assignedUserId = user.id;
+            if (assignedUserId === "UNASSIGNED") {
+                where.assignedUserId = null;
+            } else if (assignedUserId === "MINE") {
+                where.assignedUserId = user.id;
+            } else {
+                where.OR = [
+                    { assignedUserId: user.id },
+                    { assignedUserId: null },
+                ];
+            }
         } else if (assignedUserId === "UNASSIGNED") {
             where.assignedUserId = null;
         } else if (assignedUserId && assignedUserId !== "ALL") {
@@ -104,12 +114,18 @@ export async function GET(req: NextRequest) {
         if (status && status !== "ALL") where.status = status;
         if (contactJid) where.contactJid = contactJid;
         if (search) {
-            where.OR = [
+            const searchOr = [
                 { title: { contains: search } },
                 { contactName: { contains: search } },
                 { contactPhone: { contains: search } },
                 { contactJid: { contains: search } },
             ];
+            if (where.OR) {
+                where.AND = [{ OR: where.OR }, { OR: searchOr }];
+                delete where.OR;
+            } else {
+                where.OR = searchOr;
+            }
         }
 
         const deals = await prisma.deal.findMany({
@@ -118,9 +134,39 @@ export async function GET(req: NextRequest) {
             include: DEAL_INCLUDE,
         });
 
+        // Resolve @lid contacts to real phone numbers in batch for display
+        const lidBySession = new Map<string, string[]>();
+        for (const d of deals) {
+            if (d.contactJid.endsWith("@lid")) {
+                const list = lidBySession.get(d.sessionId) || [];
+                list.push(d.contactJid);
+                lidBySession.set(d.sessionId, list);
+            }
+        }
+        const resolvedBySession = new Map<string, Map<string, string>>();
+        await Promise.all(
+            Array.from(lidBySession.entries()).map(async ([sessId, jids]) => {
+                const map = await batchResolveToPhoneJid(jids, sessId).catch(() => new Map<string, string>());
+                resolvedBySession.set(sessId, map);
+            })
+        );
+
+        const enrichedDeals = deals.map((d) => {
+            if (!d.contactJid.endsWith("@lid")) return d;
+            const resolvedJid = resolvedBySession.get(d.sessionId)?.get(d.contactJid);
+            if (resolvedJid && resolvedJid.endsWith("@s.whatsapp.net")) {
+                const digits = resolvedJid.split("@")[0].replace(/\D/g, "");
+                return {
+                    ...d,
+                    contactPhone: digits || d.contactPhone,
+                };
+            }
+            return d;
+        });
+
         return NextResponse.json({
             status: true,
-            data: deals,
+            data: enrichedDeals,
         });
     } catch (error) {
         console.error("GET /api/crm/deals error:", error);
@@ -225,19 +271,43 @@ export async function POST(req: NextRequest) {
             }
         }
 
-        const assignedUserId = isStaffRole(user.role)
-            ? user.id
-            : input.assignedUserId ?? null;
+        const rawPhoneDigits = (input.contactPhone || "").replace(/\D/g, "");
+        let finalJid = (input.contactJid || "").trim();
+        if (!finalJid) {
+            finalJid = rawPhoneDigits
+                ? `${rawPhoneDigits}@s.whatsapp.net`
+                : `manual_${Date.now()}_${Math.random().toString(36).slice(2, 6)}@manual`;
+        } else if (finalJid.endsWith("@lid")) {
+            const resolvedPhoneJid = await resolveToPhoneJid(finalJid, resolvedSession.id).catch(() => null);
+            if (resolvedPhoneJid && resolvedPhoneJid.endsWith("@s.whatsapp.net")) {
+                finalJid = resolvedPhoneJid;
+            }
+        }
+
+        const finalPhone =
+            rawPhoneDigits ||
+            (finalJid.endsWith("@s.whatsapp.net") ? cleanPhoneFromJid(finalJid) : null);
+
+        let assignedUserId: string | null = input.assignedUserId ?? null;
+        if (isStaffRole(user.role) && !assignedUserId) {
+            assignedUserId = user.id;
+        }
+        if (assignedUserId && user.role !== "SUPERADMIN") {
+            const validMember = await prisma.user.findFirst({
+                where: { id: assignedUserId, OR: [{ id: ownerId }, { ownerId }] },
+                select: { id: true },
+            });
+            if (!validMember) assignedUserId = isStaffRole(user.role) ? user.id : null;
+        }
 
         const deal = await prisma.deal.create({
             data: {
                 pipelineId,
                 stageId,
                 sessionId: resolvedSession.id,
-                contactJid: input.contactJid,
-                contactName: input.contactName || null,
-                contactPhone:
-                    input.contactPhone || cleanPhoneFromJid(input.contactJid),
+                contactJid: finalJid,
+                contactName: input.contactName?.trim() || null,
+                contactPhone: finalPhone,
                 title: input.title,
                 valueCents: resolvedValueCents,
                 status: initialStatus,

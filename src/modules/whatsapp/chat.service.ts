@@ -62,12 +62,19 @@ export class ChatService {
         // Fast return if no messages
         if (rawLastMessages.length === 0) return [];
 
-        // 2. Batch fetch contacts & groups ONLY for JIDs that have messages
+        // 2. Batch fetch contacts & groups ONLY for JIDs that have messages (including @lid / remoteJidAlt matches)
         const jids = rawLastMessages.map(m => m.remoteJid);
         const [contacts, groups, states] = await Promise.all([
             prisma.contact.findMany({
-                where: { sessionId: dbSessionId, jid: { in: jids } },
-                select: { jid: true, name: true, notify: true, profilePic: true }
+                where: {
+                    sessionId: dbSessionId,
+                    OR: [
+                        { jid: { in: jids } },
+                        { lid: { in: jids } },
+                        { remoteJidAlt: { in: jids } },
+                    ],
+                },
+                select: { jid: true, lid: true, remoteJidAlt: true, name: true, notify: true, verifiedName: true, profilePic: true }
             }),
             prisma.group.findMany({
                 where: { sessionId: dbSessionId, jid: { in: jids } },
@@ -80,10 +87,28 @@ export class ChatService {
         ]);
         const unreadMap = new Map(states.map(s => [s.jid, s.unreadCount]));
 
-        // Build lookup map
-        const infoMap = new Map<string, { name: string | null; notify: string | null; profilePic: string | null }>();
-        contacts.forEach(c => infoMap.set(c.jid, { name: c.name, notify: c.notify, profilePic: c.profilePic }));
-        groups.forEach(g => infoMap.set(g.jid, { name: g.subject, notify: g.subject, profilePic: null }));
+        // Build lookup map (preferring saved contact name over pushName/notify)
+        const infoMap = new Map<string, { name: string | null; notify: string | null; verifiedName: string | null; profilePic: string | null }>();
+        const mergeInfo = (key: string | null | undefined, c: { name: string | null; notify: string | null; verifiedName: string | null; profilePic: string | null }) => {
+            if (!key) return;
+            const prev = infoMap.get(key);
+            if (!prev) {
+                infoMap.set(key, { name: c.name, notify: c.notify, verifiedName: c.verifiedName, profilePic: c.profilePic });
+            } else {
+                infoMap.set(key, {
+                    name: prev.name || c.name,
+                    notify: prev.notify || c.notify,
+                    verifiedName: prev.verifiedName || c.verifiedName,
+                    profilePic: prev.profilePic || c.profilePic,
+                });
+            }
+        };
+        contacts.forEach(c => {
+            mergeInfo(c.jid, c);
+            mergeInfo(c.lid, c);
+            mergeInfo(c.remoteJidAlt, c);
+        });
+        groups.forEach(g => infoMap.set(g.jid, { name: g.subject, notify: g.subject, verifiedName: null, profilePic: null }));
 
         // 3. Build result array (already sorted by SQL DESC)
         const result: any[] = [];
@@ -97,6 +122,7 @@ export class ChatService {
                 jid: msg.remoteJid,
                 name: info?.name || null,
                 notify: info?.notify || null,
+                verifiedName: info?.verifiedName || null,
                 profilePic: info?.profilePic || null,
                 unreadCount: unreadMap.get(msg.remoteJid) || 0,
                 lastMessage: {

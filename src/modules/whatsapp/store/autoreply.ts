@@ -316,13 +316,23 @@ async function syncIncomingMessageToCrm(params: {
         const firstStage = pipeline?.stages?.[0];
         if (!pipeline || !firstStage) return;
 
-        const cleanPhone = preferredJid.split("@")[0] || preferredJid;
+        let resolvedPhoneJid = preferredJid;
+        if (resolvedPhoneJid.endsWith("@lid")) {
+            const { resolveToPhoneJid } = await import("@/lib/jid-utils");
+            const pn = await resolveToPhoneJid(resolvedPhoneJid, session.id).catch(() => null);
+            if (pn && pn.endsWith("@s.whatsapp.net")) {
+                resolvedPhoneJid = pn;
+            }
+        }
+        const cleanPhone = resolvedPhoneJid.endsWith("@s.whatsapp.net")
+            ? resolvedPhoneJid.split("@")[0].replace(/\D/g, "")
+            : resolvedPhoneJid.split("@")[0] || resolvedPhoneJid;
         const createdDeal = await prisma.deal.create({
             data: {
                 pipelineId: pipeline.id,
                 stageId: firstStage.id,
                 sessionId: session.id,
-                contactJid: preferredJid,
+                contactJid: resolvedPhoneJid,
                 contactName: pushName || null,
                 contactPhone: cleanPhone,
                 title: pushName ? `Lead - ${pushName}` : `Lead - ${cleanPhone}`,
@@ -523,7 +533,7 @@ export async function bindAutoReply(sock: WASocket, sessionId: string) {
 
         logger.debug("AutoReply", `Processing for ${sessionId}. Config: ${config ? "Found" : "Missing"}, ${config?.enabled ? "Enabled" : "Disabled"}`);
 
-        if (!config || !config.enabled) return;
+        const botEnabled = Boolean(config && config.enabled);
 
         for (const msg of messages) {
             const fromMe = msg.key.fromMe || false;
@@ -615,6 +625,7 @@ export async function bindAutoReply(sock: WASocket, sessionId: string) {
             }
 
             // Sincroniza resposta do cliente com CRM (Ticket/SLA, pausa de follow-up e captura automática opcional)
+            // Executa mesmo se o Bot/Auto-Reply estiver desativado na sessão!
             if (!fromMe && !isGroup && remoteJid !== "status@broadcast" && !remoteJid.endsWith("@newsletter")) {
                 await syncIncomingMessageToCrm({
                     session,
@@ -622,8 +633,10 @@ export async function bindAutoReply(sock: WASocket, sessionId: string) {
                     remoteJid,
                     senderJid,
                     pushName: msg.pushName,
-                }).catch((err) => logger.debug("CrmSync", "Falha não-crítica ao sincronizar DM com CRM", err));
+                }).catch((err) => logger.warn("CrmSync", "Falha ao sincronizar DM com CRM", err));
             }
+
+            if (!botEnabled) continue;
 
             // Respeita botPausedUntil no ConversationTicket antes de responder
             if (!fromMe && !isGroup) {

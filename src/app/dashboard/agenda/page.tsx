@@ -210,8 +210,8 @@ export default function AgendaPage() {
       toast.error("Selecione uma sessão de WhatsApp.");
       return;
     }
-    if (!formContactPhone.trim() || !formTitle.trim() || !formScheduledAt) {
-      toast.error("Preencha WhatsApp do cliente, título e data/hora.");
+    if ((!formContactPhone.trim() && !formContactName.trim()) || !formTitle.trim() || !formScheduledAt) {
+      toast.error("Preencha o nome ou WhatsApp do cliente, título e data/hora.");
       return;
     }
 
@@ -246,6 +246,38 @@ export default function AgendaPage() {
       toast.error("Erro ao salvar agendamento.");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const [sendingToCrmId, setSendingToCrmId] = useState<string | null>(null);
+
+  const handleSendToCrm = async (item: AppointmentItem) => {
+    setSendingToCrmId(item.id);
+    try {
+      const isManual = item.contactJid.endsWith("@manual");
+      const digits = isManual ? "" : item.contactJid.split("@")[0].replace(/\D/g, "");
+      const res = await fetch("/api/crm/deals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sessionId: item.session?.sessionId || formSessionId,
+          contactJid: isManual ? "" : item.contactJid,
+          contactName: item.contactName || item.title,
+          contactPhone: digits || null,
+          title: item.title,
+          valueCents: 0,
+          followUpAt: item.scheduledAt,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.status) {
+        throw new Error(json?.message || "Erro ao enviar para o CRM.");
+      }
+      toast.success("Card criado no CRM com sucesso!");
+    } catch (err: any) {
+      toast.error(err?.message || "Erro ao enviar agendamento para o CRM.");
+    } finally {
+      setSendingToCrmId(null);
     }
   };
 
@@ -577,7 +609,7 @@ export default function AgendaPage() {
                                   <User className="h-3.5 w-3.5" />
                                   {item.contactName || formatPhone(item.contactJid)}
                                 </span>
-                                {item.contactName && (
+                                {item.contactName && !item.contactJid.endsWith("@manual") && (
                                   <span className="text-xs font-mono">
                                     {formatPhone(item.contactJid)}
                                   </span>
@@ -627,6 +659,15 @@ export default function AgendaPage() {
 
                           {/* Ações Rápidas */}
                           <div className="flex flex-wrap items-center gap-1.5 self-end md:self-center">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={sendingToCrmId === item.id}
+                              onClick={() => handleSendToCrm(item)}
+                              title="Criar card deste contato no CRM"
+                            >
+                              {sendingToCrmId === item.id ? "Enviando..." : "Enviar p/ CRM"}
+                            </Button>
                             {item.status === "SCHEDULED" && (
                               <Button
                                 size="sm"

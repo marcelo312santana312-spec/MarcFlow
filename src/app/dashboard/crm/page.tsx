@@ -69,6 +69,8 @@ import {
     Smartphone,
     Download,
     FileSpreadsheet,
+    RefreshCw,
+    Phone,
 } from "lucide-react";
 
 interface PipelineStage {
@@ -278,6 +280,8 @@ export default function CrmPage() {
     const [dealModalTab, setDealModalTab] = useState<"notes" | "audit">("notes");
     const [editDealForm, setEditDealForm] = useState({
         title: "",
+        contactName: "",
+        contactPhone: "",
         valueReais: "",
         stageId: "",
         assignedUserId: "",
@@ -478,11 +482,13 @@ export default function CrmPage() {
             return;
         }
         const digits = newDealForm.contactPhone.replace(/\D/g, "");
-        if (!digits) {
-            toast.error("Informe o telefone/WhatsApp do contato");
+        if (!digits && !newDealForm.contactName.trim()) {
+            toast.error("Informe pelo menos o nome do cliente ou o telefone/WhatsApp.");
             return;
         }
-        const jid = newDealForm.contactPhone.includes("@")
+        const jid = !digits
+            ? ""
+            : newDealForm.contactPhone.includes("@")
             ? newDealForm.contactPhone.trim()
             : `${digits}@s.whatsapp.net`;
 
@@ -537,6 +543,8 @@ export default function CrmPage() {
         setDealModalTab("notes");
         setEditDealForm({
             title: deal.title,
+            contactName: deal.contactName || "",
+            contactPhone: deal.contactPhone || (deal.contactJid.endsWith("@s.whatsapp.net") ? deal.contactJid.split("@")[0] : ""),
             valueReais: (deal.valueCents / 100).toFixed(2).replace(".", ","),
             stageId: deal.stageId,
             assignedUserId: deal.assignedUserId || "",
@@ -556,6 +564,8 @@ export default function CrmPage() {
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     title: editDealForm.title.trim(),
+                    contactName: editDealForm.contactName.trim() || null,
+                    contactPhone: editDealForm.contactPhone.replace(/\D/g, "") || null,
                     valueCents: parseBRLInputToCents(editDealForm.valueReais),
                     stageId: editDealForm.stageId,
                     assignedUserId: editDealForm.assignedUserId || null,
@@ -939,6 +949,32 @@ export default function CrmPage() {
     };
 
     const [exporting, setExporting] = useState(false);
+    const [syncingCrm, setSyncingCrm] = useState(false);
+
+    const handleSyncCrm = async () => {
+        setSyncingCrm(true);
+        try {
+            const res = await fetch("/api/crm/sync", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    sessionId: sessionFilter !== "ALL" ? sessionFilter : "ALL",
+                    pipelineId: currentPipeline?.id,
+                    createDeals: true,
+                }),
+            });
+            const json = await res.json();
+            if (!res.ok || !json.status) {
+                throw new Error(json?.message || "Erro ao sincronizar conversas.");
+            }
+            toast.success(json.message || "Conversas sincronizadas!");
+            await loadAll();
+        } catch (err: any) {
+            toast.error(err?.message || "Falha ao sincronizar conversas.");
+        } finally {
+            setSyncingCrm(false);
+        }
+    };
 
     const handleExportReport = async (format: "csv" | "xlsx") => {
         setExporting(true);
@@ -1093,6 +1129,18 @@ export default function CrmPage() {
                                 ))}
                             </SelectContent>
                         </Select>
+                    )}
+                    {(activeTab === "kanban" || activeTab === "tickets") && (
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={handleSyncCrm}
+                            disabled={syncingCrm}
+                            title="Importar conversas recentes do WhatsApp para o CRM"
+                        >
+                            <RefreshCw className={`h-4 w-4 mr-1.5 ${syncingCrm ? "animate-spin" : ""}`} />
+                            {syncingCrm ? "Sincronizando..." : "Sincronizar"}
+                        </Button>
                     )}
                     {(activeTab === "kanban" || activeTab === "tickets") && (
                         <Popover>
@@ -1357,9 +1405,19 @@ export default function CrmPage() {
                                                                     {formatBRL(deal.valueCents)}
                                                                 </span>
                                                             </div>
-                                                            <p className="text-xs text-muted-foreground truncate">
-                                                                {deal.contactName || formatPhoneClean(deal.contactJid, deal.contactPhone)}
-                                                            </p>
+                                                            <div className="space-y-0.5">
+                                                                {deal.contactName && (
+                                                                    <p className="text-xs font-medium text-foreground/80 truncate">
+                                                                        {deal.contactName}
+                                                                    </p>
+                                                                )}
+                                                                <p className="text-[11px] text-muted-foreground flex items-center gap-1 truncate font-mono">
+                                                                    <Phone className="h-2.5 w-2.5 shrink-0" />
+                                                                    {deal.contactJid.endsWith("@manual") && !deal.contactPhone
+                                                                        ? "Sem WhatsApp"
+                                                                        : formatPhoneClean(deal.contactJid, deal.contactPhone)}
+                                                                </p>
+                                                            </div>
                                                             {(deal.session || deal.assignedUser || deal.product || deal.lostReason) && (
                                                                 <div className="flex flex-wrap gap-1 pt-0.5">
                                                                     {deal.session && (
@@ -1769,10 +1827,9 @@ export default function CrmPage() {
                                 />
                             </div>
                             <div className="space-y-1.5">
-                                <Label>WhatsApp (com DDD) *</Label>
+                                <Label>WhatsApp (opcional)</Label>
                                 <Input
-                                    required
-                                    placeholder="5511999998888"
+                                    placeholder="5511999998888 (ou deixe em branco)"
                                     value={newDealForm.contactPhone}
                                     onChange={(e) => setNewDealForm({ ...newDealForm, contactPhone: e.target.value })}
                                 />
@@ -1945,6 +2002,24 @@ export default function CrmPage() {
                                         <Input
                                             value={editDealForm.valueReais}
                                             onChange={(e) => setEditDealForm({ ...editDealForm, valueReais: e.target.value })}
+                                        />
+                                    </div>
+                                </div>
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div className="space-y-1.5">
+                                        <Label>Nome do Cliente</Label>
+                                        <Input
+                                            placeholder="Ex.: Maria Silva"
+                                            value={editDealForm.contactName}
+                                            onChange={(e) => setEditDealForm({ ...editDealForm, contactName: e.target.value })}
+                                        />
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        <Label>Telefone / WhatsApp</Label>
+                                        <Input
+                                            placeholder="Ex.: 5511999999999 (opcional)"
+                                            value={editDealForm.contactPhone}
+                                            onChange={(e) => setEditDealForm({ ...editDealForm, contactPhone: e.target.value })}
                                         />
                                     </div>
                                 </div>

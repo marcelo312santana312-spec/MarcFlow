@@ -29,7 +29,7 @@ export function canAccessDealRecord(
     deal: { assignedUserId: string | null }
 ): boolean {
     if (!isStaffRole(user.role)) return true;
-    return deal.assignedUserId === user.id;
+    return deal.assignedUserId === user.id || deal.assignedUserId === null;
 }
 
 export async function recordDealAudit(params: {
