@@ -1088,10 +1088,10 @@ function HighlightSegment({ text, q }: { text: string; q: string }) {
 function Highlight({ text, q }: { text: string; q: string }) {
     const parts: React.ReactNode[] = [];
     let lastIndex = 0;
-    URL_REGEX.lastIndex = 0;
+    const urlRegex = new RegExp(URL_REGEX.source, "gi");
     let match: RegExpExecArray | null;
 
-    while ((match = URL_REGEX.exec(text)) !== null) {
+    while ((match = urlRegex.exec(text)) !== null) {
         const start = match.index;
         let rawUrl = match[0];
         let trailing = "";
