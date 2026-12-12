@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Send, Paperclip, ArrowLeft, FileText, Image as ImageIcon, Music, Video, Download, ArrowDown, CornerUpLeft, Copy, Trash2, Info, X, Search, Phone, MoreVertical, Smile, Mic, Check, CheckCheck, Clock, UserRound, RefreshCw, MailOpen, Zap, Briefcase, QrCode, Bot, Loader2, Plus, StickyNote } from "lucide-react";
+import { Send, Paperclip, ArrowLeft, FileText, Image as ImageIcon, Music, Video, Download, ArrowDown, CornerUpLeft, Copy, Trash2, Info, X, Search, Phone, MoreVertical, Smile, Mic, Check, CheckCheck, Clock, UserRound, RefreshCw, MailOpen, Zap, Briefcase, QrCode, Bot, Loader2, Plus, StickyNote, Eye, ExternalLink } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
@@ -209,6 +210,9 @@ export function ChatWindow({ sessionId, jid, name, onBack, returnTo }: ChatWindo
     // Delete confirmation
     const [deleteConfirmMsg, setDeleteConfirmMsg] = useState<Message | null>(null);
 
+    // Inline PDF viewer modal
+    const [pdfPreview, setPdfPreview] = useState<{ url: string; title: string } | null>(null);
+
     // Reply state
     const [replyingTo, setReplyingTo] = useState<Message | null>(null);
 
@@ -295,7 +299,17 @@ export function ChatWindow({ sessionId, jid, name, onBack, returnTo }: ChatWindo
                     if (readTimer.current) clearTimeout(readTimer.current);
                     readTimer.current = setTimeout(() => { markChatRead(sessionId, jid).catch(() => undefined); }, 800);
                 }
-                const combined = [...prev, ...relevant];
+                // Drop optimistic temp messages that match newly echoed fromMe messages
+                const filteredPrev = prev.filter(p => {
+                    if (!p.keyId.startsWith("temp-")) return true;
+                    const pTs = new Date(p.timestamp).getTime();
+                    return !relevant.some(r =>
+                        r.fromMe &&
+                        (r.content || "").trim() === (p.content || "").trim() &&
+                        Math.abs(new Date(r.timestamp).getTime() - pTs) < 20000
+                    );
+                });
+                const combined = [...filteredPrev, ...relevant];
                 const unique = Array.from(new Map(combined.map(m => [m.keyId, m])).values());
                 return unique.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
             });
@@ -376,13 +390,62 @@ export function ChatWindow({ sessionId, jid, name, onBack, returnTo }: ChatWindo
     };
 
     const handleSend = async () => {
-        if (!input.trim()) return;
+        const text = input.trim();
+        if (!text) return;
+        const reply = replyingTo;
+        const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+        const normalizedJid = jid.endsWith("@c.us") ? jid.replace("@c.us", "@s.whatsapp.net") : jid;
+
+        const optimisticMsg: Message = {
+            id: tempId,
+            keyId: tempId,
+            content: text,
+            fromMe: true,
+            timestamp: new Date().toISOString(),
+            type: "TEXT",
+            status: "PENDING",
+            remoteJid: normalizedJid,
+            quoteId: reply?.keyId || null,
+            quoted: reply
+                ? {
+                      keyId: reply.keyId,
+                      content: reply.content || null,
+                      fromMe: reply.fromMe,
+                      senderJid: reply.senderJid || null,
+                      pushName: reply.pushName || null,
+                  }
+                : null,
+        };
+
+        // Instant UI feedback
+        setInput("");
+        setReplyingTo(null);
+        if (inputRef.current) {
+            inputRef.current.style.height = "44px";
+            inputRef.current.focus();
+        }
+        setAutoScroll(true);
+        setMessages((prev) => [...prev, optimisticMsg]);
+
         try {
-            await sendChatMessage(sessionId, jid, input, replyingTo?.keyId);
-            setInput("");
-            setReplyingTo(null);
-            setTimeout(() => fetchMessages(), 800);
-        } catch (e: any) { toast.error(e.message || "Falha ao enviar"); }
+            const res = await sendChatMessage(sessionId, jid, text, reply?.keyId);
+            const realKeyId = res?.keyId;
+            setMessages((prev) => {
+                if (realKeyId && prev.some((m) => m.keyId === realKeyId)) {
+                    return prev.filter((m) => m.keyId !== tempId);
+                }
+                return prev.map((m) =>
+                    m.keyId === tempId
+                        ? { ...m, id: realKeyId || m.id, keyId: realKeyId || m.keyId, status: "SENT" }
+                        : m
+                );
+            });
+        } catch (e: any) {
+            setMessages((prev) =>
+                prev.map((m) => (m.keyId === tempId ? { ...m, status: "FAILED" } : m))
+            );
+            toast.error(e.message || "Falha ao enviar");
+        }
     };
 
     const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -523,6 +586,57 @@ export function ChatWindow({ sessionId, jid, name, onBack, returnTo }: ChatWindo
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
+
+            <Dialog open={!!pdfPreview} onOpenChange={(open) => { if (!open) setPdfPreview(null); }}>
+                <DialogContent className="max-w-4xl w-[95vw] h-[88vh] flex flex-col p-0 overflow-hidden gap-0">
+                    <DialogHeader className="px-4 py-3 border-b flex flex-row items-center justify-between gap-2 space-y-0 pr-12">
+                        <DialogTitle className="flex items-center gap-2 text-sm font-semibold truncate">
+                            <FileText className="h-4 w-4 text-red-500 shrink-0" />
+                            <span className="truncate">{pdfPreview?.title || "Documento PDF"}</span>
+                        </DialogTitle>
+                        {pdfPreview && (
+                            <div className="flex items-center gap-1.5 shrink-0">
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    className="h-7 text-xs gap-1"
+                                    onClick={() => window.open(pdfPreview.url, "_blank", "noopener,noreferrer")}
+                                >
+                                    <ExternalLink className="h-3.5 w-3.5" />
+                                    Nova aba
+                                </Button>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="default"
+                                    className="h-7 text-xs gap-1"
+                                    onClick={() =>
+                                        handleDownload(
+                                            pdfPreview.url,
+                                            pdfPreview.title.toLowerCase().endsWith(".pdf")
+                                                ? pdfPreview.title
+                                                : `${pdfPreview.title}.pdf`
+                                        )
+                                    }
+                                >
+                                    <Download className="h-3.5 w-3.5" />
+                                    Baixar
+                                </Button>
+                            </div>
+                        )}
+                    </DialogHeader>
+                    <div className="flex-1 min-h-0 bg-muted/30">
+                        {pdfPreview && (
+                            <iframe
+                                src={pdfPreview.url}
+                                title={pdfPreview.title}
+                                className="w-full h-full border-0 bg-white"
+                            />
+                        )}
+                    </div>
+                </DialogContent>
+            </Dialog>
 
             {/* Header */}
             <div className="shrink-0 z-10 flex items-center gap-3.5 border-b border-border/40 bg-background px-4 py-3 sm:px-5">
@@ -712,15 +826,83 @@ export function ChatWindow({ sessionId, jid, name, onBack, returnTo }: ChatWindo
                                                     <img src={msg.mediaUrl} alt="Figurinha" className="max-h-32 object-contain rounded-lg" loading="lazy" />
                                                 </div>
                                             )}
-                                            {msg.type !== 'TEXT' && msg.type !== 'IMAGE' && msg.type !== 'STICKER' && msg.type !== 'VIDEO' && msg.type !== 'AUDIO' && (
-                                                <div className="mb-1 flex items-center justify-between gap-2 rounded-lg bg-black/5 px-2 py-1.5 dark:bg-white/10">
-                                                    <div className="flex min-w-0 items-center gap-2 truncate">
-                                                        <FileText className="h-4 w-4 shrink-0" />
-                                                        <span className="truncate text-xs font-medium">{msg.type === "DOCUMENT" ? "Documento" : msg.type === "LOCATION" ? "Localização" : msg.type === "CONTACT" ? "Contato" : "Mensagem"}</span>
+                                            {msg.type !== 'TEXT' && msg.type !== 'IMAGE' && msg.type !== 'STICKER' && msg.type !== 'VIDEO' && msg.type !== 'AUDIO' && (() => {
+                                                const isPdf = msg.type === "DOCUMENT" && !!msg.mediaUrl && (
+                                                    msg.mediaUrl.toLowerCase().endsWith(".pdf") ||
+                                                    (msg.content || "").toLowerCase().endsWith(".pdf")
+                                                );
+                                                const docLabel = msg.type === "DOCUMENT"
+                                                    ? (msg.content?.trim() || (isPdf ? "Documento.pdf" : "Documento"))
+                                                    : msg.type === "LOCATION"
+                                                        ? "Localização"
+                                                        : msg.type === "CONTACT"
+                                                            ? "Contato"
+                                                            : "Mensagem";
+                                                const extFromUrl = msg.mediaUrl?.match(/\.([a-zA-Z0-9]{1,8})(?:\?|$)/)?.[1];
+                                                const dlFileName = msg.type === "DOCUMENT" && msg.content?.trim()
+                                                    ? (msg.content.includes(".") ? msg.content.trim() : `${msg.content.trim()}.${extFromUrl || (isPdf ? "pdf" : "bin")}`)
+                                                    : `${msg.type}-${msg.keyId}${extFromUrl ? `.${extFromUrl}` : ""}`;
+
+                                                return (
+                                                    <div
+                                                        className={cn(
+                                                            "mb-1 flex items-center justify-between gap-2 rounded-lg bg-black/5 px-2.5 py-2 dark:bg-white/10",
+                                                            isPdf && "cursor-pointer hover:bg-black/10 dark:hover:bg-white/15 transition-colors"
+                                                        )}
+                                                        onClick={isPdf ? () => setPdfPreview({ url: msg.mediaUrl!, title: docLabel }) : undefined}
+                                                    >
+                                                        <div className="flex min-w-0 items-center gap-2.5">
+                                                            <div className={cn(
+                                                                "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
+                                                                isPdf ? "bg-red-500/15 text-red-600 dark:text-red-400" : "bg-primary/10 text-primary"
+                                                            )}>
+                                                                <FileText className="h-4 w-4" />
+                                                            </div>
+                                                            <div className="min-w-0">
+                                                                <p className="truncate text-xs font-semibold">{docLabel}</p>
+                                                                {isPdf && (
+                                                                    <p className="text-[10px] text-muted-foreground">PDF • Clique para abrir na conversa</p>
+                                                                )}
+                                                            </div>
+                                                        </div>
+                                                        {msg.mediaUrl && (
+                                                            <div className="flex items-center gap-0.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+                                                                {isPdf && (
+                                                                    <Button
+                                                                        size="icon"
+                                                                        variant="ghost"
+                                                                        title="Visualizar PDF"
+                                                                        className="h-7 w-7 rounded-full"
+                                                                        onClick={() => setPdfPreview({ url: msg.mediaUrl!, title: docLabel })}
+                                                                    >
+                                                                        <Eye className="h-3.5 w-3.5" />
+                                                                    </Button>
+                                                                )}
+                                                                {msg.type === "DOCUMENT" && (
+                                                                    <Button
+                                                                        size="icon"
+                                                                        variant="ghost"
+                                                                        title="Abrir em nova aba"
+                                                                        className="h-7 w-7 rounded-full"
+                                                                        onClick={() => window.open(msg.mediaUrl!, "_blank", "noopener,noreferrer")}
+                                                                    >
+                                                                        <ExternalLink className="h-3.5 w-3.5" />
+                                                                    </Button>
+                                                                )}
+                                                                <Button
+                                                                    size="icon"
+                                                                    variant="ghost"
+                                                                    title="Baixar"
+                                                                    className="h-7 w-7 rounded-full"
+                                                                    onClick={() => handleDownload(msg.mediaUrl!, dlFileName)}
+                                                                >
+                                                                    <Download className="h-3.5 w-3.5" />
+                                                                </Button>
+                                                            </div>
+                                                        )}
                                                     </div>
-                                                    {msg.mediaUrl && <Button size="icon" variant="ghost" className="h-7 w-7 rounded-full shrink-0" onClick={() => handleDownload(msg.mediaUrl!, `${msg.type}-${msg.keyId}`)}><Download className="h-3.5 w-3.5" /></Button>}
-                                                </div>
-                                            )}
+                                                );
+                                            })()}
                                             {!(msg.type === 'AUDIO' && msg.mediaUrl) && <div className="flex items-end gap-3">
                                                 {msg.content && <span className="flex-1 whitespace-pre-wrap break-words text-[15px] leading-snug"><Highlight text={msg.content} q={q} /></span>}
                                                 <span className="ml-auto flex shrink-0 translate-y-1 items-center gap-1 text-[11px] leading-none text-[#667781] dark:text-[#8696A0]">
@@ -888,11 +1070,68 @@ function StatusTicks({ status }: { status: string }) {
     return <Check className="h-4 w-4" />;
 }
 
-function Highlight({ text, q }: { text: string; q: string }) {
+const URL_REGEX = /(https?:\/\/[^\s<>"']+|www\.[^\s<>"']+\.[a-z]{2,}[^\s<>"']*)/gi;
+
+function HighlightSegment({ text, q }: { text: string; q: string }) {
     if (!q) return <>{text}</>;
     const i = text.toLowerCase().indexOf(q);
     if (i < 0) return <>{text}</>;
-    return <>{text.slice(0, i)}<mark className="rounded bg-yellow-300/70 px-0.5 text-inherit">{text.slice(i, i + q.length)}</mark>{text.slice(i + q.length)}</>;
+    return (
+        <>
+            {text.slice(0, i)}
+            <mark className="rounded bg-yellow-300/70 px-0.5 text-inherit">{text.slice(i, i + q.length)}</mark>
+            {text.slice(i + q.length)}
+        </>
+    );
+}
+
+function Highlight({ text, q }: { text: string; q: string }) {
+    const parts: React.ReactNode[] = [];
+    let lastIndex = 0;
+    URL_REGEX.lastIndex = 0;
+    let match: RegExpExecArray | null;
+
+    while ((match = URL_REGEX.exec(text)) !== null) {
+        const start = match.index;
+        let rawUrl = match[0];
+        let trailing = "";
+        while (/[.,;:!?)\]]$/.test(rawUrl)) {
+            trailing = rawUrl.slice(-1) + trailing;
+            rawUrl = rawUrl.slice(0, -1);
+        }
+
+        if (start > lastIndex) {
+            parts.push(<HighlightSegment key={`t-${lastIndex}`} text={text.slice(lastIndex, start)} q={q} />);
+        }
+
+        const href = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
+        parts.push(
+            <a
+                key={`u-${start}`}
+                href={href}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                className="underline decoration-current/60 hover:decoration-current text-blue-700 dark:text-sky-300 break-all"
+            >
+                <HighlightSegment text={rawUrl} q={q} />
+            </a>
+        );
+
+        if (trailing) {
+            parts.push(<HighlightSegment key={`p-${start}`} text={trailing} q={q} />);
+        }
+
+        lastIndex = start + match[0].length;
+    }
+
+    if (lastIndex === 0) {
+        return <HighlightSegment text={text} q={q} />;
+    }
+    if (lastIndex < text.length) {
+        parts.push(<HighlightSegment key={`t-${lastIndex}`} text={text.slice(lastIndex)} q={q} />);
+    }
+    return <>{parts}</>;
 }
 
 function HeaderBtn({ children, active, ...p }: React.ButtonHTMLAttributes<HTMLButtonElement> & { active?: boolean }) {

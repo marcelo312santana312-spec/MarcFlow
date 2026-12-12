@@ -239,7 +239,7 @@ export class ChatService {
         };
     }
 
-    static async sendTextMessage(sessionId: string, jid: string, messagePayload: any, mentions?: string[], quotedMessageId?: string) {
+    static async sendTextMessage(sessionId: string, jid: string, messagePayload: any, mentions?: string[], quotedMessageId?: string, bypassAntiSpam = false) {
         const instance = waManager.getInstance(sessionId);
         if (!instance || !instance.socket) {
             throw new Error("WhatsApp session is disconnected or not found");
@@ -365,6 +365,9 @@ export class ChatService {
         if (quotedOption) {
             options.quoted = quotedOption;
         }
+        if (bypassAntiSpam) {
+            options._skipAntiSpam = true;
+        }
 
         const sendResult = await instance.socket.sendMessage(jid, msgPayload, options);
 
@@ -419,7 +422,8 @@ export class ChatService {
         type: string,
         mimetype: string,
         fileName: string,
-        caption: string
+        caption: string,
+        bypassAntiSpam = false
     ) {
         const instance = waManager.getInstance(sessionId);
         if (!instance || !instance.socket) {
@@ -457,7 +461,8 @@ export class ChatService {
             content = { document: buffer, mimetype, fileName, ...messageOptions };
         }
 
-        const sendResult = await instance.socket.sendMessage(jid, content);
+        const sendOptions: any = bypassAntiSpam ? { _skipAntiSpam: true } : undefined;
+        const sendResult = await instance.socket.sendMessage(jid, content, sendOptions);
 
         // Fire webhook for sent media message (non-blocking)
         try {

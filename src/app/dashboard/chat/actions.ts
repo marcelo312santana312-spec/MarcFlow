@@ -75,8 +75,8 @@ export async function sendChatMessage(sessionId: string, jid: string, text: stri
     if (!canAccess) throw new Error("Forbidden");
 
     try {
-        await ChatService.sendTextMessage(sessionId, jid, { text }, undefined, quotedMessageId);
-        return { success: true };
+        const result = await ChatService.sendTextMessage(sessionId, jid, { text }, undefined, quotedMessageId, true);
+        return { success: true, keyId: result?.key?.id || null };
     } catch (error: any) {
         throw new Error(`Failed to send message: ${error.message}`);
     }
@@ -110,7 +110,8 @@ export async function sendMediaMessage(formData: FormData) {
             type,
             file.type,
             file.name,
-            caption
+            caption,
+            true
         );
 
         return { success: true };
@@ -175,6 +176,6 @@ export async function sendVoiceMessage(formData: FormData) {
     await sessionFor(sessionId);
     if (file.size > 16 * 1024 * 1024) throw new Error("Áudio grande demais");
     const ogg = await toOggOpus(Buffer.from(await file.arrayBuffer()));
-    await ChatService.sendMediaMessage(sessionId, jid, ogg, "voice", "audio/ogg; codecs=opus", "voz.ogg", "");
+    await ChatService.sendMediaMessage(sessionId, jid, ogg, "voice", "audio/ogg; codecs=opus", "voz.ogg", "", true);
     return { success: true };
 }

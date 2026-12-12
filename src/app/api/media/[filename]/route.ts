@@ -67,7 +67,7 @@ export async function GET(
 
         const fileBuffer = await readFile(filePath);
 
-        // Determine content type based on extension
+        // Determine content type based on extension (with PDF magic-bytes fallback for older .bin files)
         const ext = path.extname(filename).toLowerCase();
         const contentTypeMap: Record<string, string> = {
             '.jpg': 'image/jpeg',
@@ -82,10 +82,26 @@ export async function GET(
             '.opus': 'audio/opus',
             '.m4a': 'audio/mp4',
             '.pdf': 'application/pdf',
+            '.txt': 'text/plain; charset=utf-8',
+            '.csv': 'text/csv; charset=utf-8',
+            '.doc': 'application/msword',
+            '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            '.xls': 'application/vnd.ms-excel',
+            '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            '.ppt': 'application/vnd.ms-powerpoint',
+            '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+            '.zip': 'application/zip',
             '.bin': 'application/octet-stream',
         };
 
-        const contentType = contentTypeMap[ext] || 'application/octet-stream';
+        let contentType = contentTypeMap[ext] || 'application/octet-stream';
+        if (
+            contentType === 'application/octet-stream' &&
+            fileBuffer.length >= 5 &&
+            fileBuffer.subarray(0, 5).toString('ascii') === '%PDF-'
+        ) {
+            contentType = 'application/pdf';
+        }
 
         return new NextResponse(fileBuffer, {
             status: 200,

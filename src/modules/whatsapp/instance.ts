@@ -74,12 +74,20 @@ export class WhatsAppInstance {
             retryRequestDelayMs: 500,
         });
 
-        // Apply Anti-Spam Wrapper to sendMessage
+        // Apply Anti-Spam Wrapper to sendMessage (manual human chat sends can pass { _skipAntiSpam: true })
         const originalSendMessage = this.socket.sendMessage.bind(this.socket);
         const sessionId = this.sessionId;
         this.socket.sendMessage = async function (jid: string, content: any, options?: any) {
-            await antispam.enqueue(sessionId, jid, content);
-            return originalSendMessage(jid, content, options);
+            const skipAntiSpam = Boolean(options?._skipAntiSpam);
+            let cleanOptions = options;
+            if (options && "_skipAntiSpam" in options) {
+                const { _skipAntiSpam, ...rest } = options;
+                cleanOptions = Object.keys(rest).length > 0 ? rest : undefined;
+            }
+            if (!skipAntiSpam) {
+                await antispam.enqueue(sessionId, jid, content);
+            }
+            return originalSendMessage(jid, content, cleanOptions);
         } as any;
 
         // Bind Store for DB Sync & Auto-Reply/Affiliate immediately so offline queue on open isn't missed

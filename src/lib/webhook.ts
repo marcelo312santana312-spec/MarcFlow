@@ -501,11 +501,21 @@ export async function downloadAndSaveMedia(message: WAMessage, sessionId: string
 
         let ext = extMap[messageType] || 'bin';
 
+        // Prefer original document fileName extension when available (e.g. .pdf, .docx, .xlsx)
+        const docFileName: string | undefined = (messageContent as any)[messageType]?.fileName;
+        const fileNameExt = docFileName?.match(/\.([a-zA-Z0-9]{1,8})$/)?.[1]?.toLowerCase();
+
         // Try to get extension from mimetype if available
-        const mime = (messageContent as any)[messageType]?.mimetype;
-        if (mime) {
+        const mime = ((messageContent as any)[messageType]?.mimetype || "").toLowerCase();
+        if (mime === 'application/pdf' || fileNameExt === 'pdf') {
+            ext = 'pdf';
+        } else if (fileNameExt && messageType === 'documentMessage') {
+            ext = fileNameExt;
+        } else if (mime) {
             const mimeExt = mime.split('/')[1]?.split(';')[0];
-            if (mimeExt) ext = mimeExt;
+            if (mimeExt && mimeExt !== 'octet-stream' && !mimeExt.startsWith('vnd.')) {
+                ext = mimeExt;
+            }
         }
 
         const filename = `${sessionId}-${message.key.id}.${ext}`;
