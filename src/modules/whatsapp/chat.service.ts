@@ -361,6 +361,7 @@ export class ChatService {
             msgPayload.mentions = mentions;
         }
 
+        const targetJid = normalizeJid(jid) || jid;
         const options: any = { mentions: mentions || [] };
         if (quotedOption) {
             options.quoted = quotedOption;
@@ -369,7 +370,7 @@ export class ChatService {
             options._skipAntiSpam = true;
         }
 
-        const sendResult = await instance.socket.sendMessage(jid, msgPayload, options);
+        const sendResult = await instance.socket.sendMessage(targetJid, msgPayload, options);
 
         // Fire webhook for sent message (non-blocking)
         try {
@@ -461,8 +462,9 @@ export class ChatService {
             content = { document: buffer, mimetype, fileName, ...messageOptions };
         }
 
+        const targetJid = normalizeJid(jid) || jid;
         const sendOptions: any = bypassAntiSpam ? { _skipAntiSpam: true } : undefined;
-        const sendResult = await instance.socket.sendMessage(jid, content, sendOptions);
+        const sendResult = await instance.socket.sendMessage(targetJid, content, sendOptions);
 
         // Fire webhook for sent media message (non-blocking)
         try {

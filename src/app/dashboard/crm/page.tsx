@@ -1094,8 +1094,15 @@ export default function CrmPage() {
     };
 
     const openChat = (sessionSlug: string, jid: string) => {
+        let normalized = jid.trim();
+        if (normalized.endsWith("@s.whatsapp.net")) {
+            const digits = normalized.slice(0, -"@s.whatsapp.net".length).replace(/\D/g, "");
+            if ((digits.length === 10 || digits.length === 11) && /^[1-9][1-9]/.test(digits)) {
+                normalized = `55${digits}@s.whatsapp.net`;
+            }
+        }
         router.push(
-            `/dashboard/chat?sessionId=${encodeURIComponent(sessionSlug)}&jid=${encodeURIComponent(jid)}`
+            `/dashboard/chat?sessionId=${encodeURIComponent(sessionSlug)}&jid=${encodeURIComponent(normalized)}`
         );
     };
 

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { canAccessSession, getAuthenticatedUser } from "@/lib/api-auth";
 import { checkPlanFeature } from "@/lib/subscription";
-import { batchResolveToPhoneJid, resolveToPhoneJid } from "@/lib/jid-utils";
+import { batchResolveToPhoneJid, normalizeBrPhoneDigits, normalizeJid, resolveToPhoneJid } from "@/lib/jid-utils";
 import { z } from "zod";
 import {
     cleanPhoneFromJid,
@@ -272,7 +272,7 @@ export async function POST(req: NextRequest) {
             }
         }
 
-        const rawPhoneDigits = (input.contactPhone || "").replace(/\D/g, "");
+        const rawPhoneDigits = normalizeBrPhoneDigits(input.contactPhone);
         let finalJid = (input.contactJid || "").trim();
         if (!finalJid) {
             finalJid = rawPhoneDigits
@@ -281,13 +281,15 @@ export async function POST(req: NextRequest) {
         } else if (finalJid.endsWith("@lid")) {
             const resolvedPhoneJid = await resolveToPhoneJid(finalJid, resolvedSession.id).catch(() => null);
             if (resolvedPhoneJid && resolvedPhoneJid.endsWith("@s.whatsapp.net")) {
-                finalJid = resolvedPhoneJid;
+                finalJid = normalizeJid(resolvedPhoneJid);
             }
+        } else {
+            finalJid = normalizeJid(finalJid);
         }
 
         const finalPhone =
             rawPhoneDigits ||
-            (finalJid.endsWith("@s.whatsapp.net") ? cleanPhoneFromJid(finalJid) : null);
+            (finalJid.endsWith("@s.whatsapp.net") ? normalizeBrPhoneDigits(cleanPhoneFromJid(finalJid)) : null);
 
         let assignedUserId: string | null = input.assignedUserId ?? null;
         if (isStaffRole(user.role) && !assignedUserId) {

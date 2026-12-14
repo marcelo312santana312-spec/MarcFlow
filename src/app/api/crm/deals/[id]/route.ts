@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { canAccessSession, getAuthenticatedUser } from "@/lib/api-auth";
+import { normalizeBrPhoneDigits } from "@/lib/jid-utils";
 import { getTeamOwnerId } from "../../_helpers";
 import { z } from "zod";
 import {
@@ -138,7 +139,16 @@ export async function PATCH(
         if (input.priority !== undefined) data.priority = input.priority;
         if (input.valueCents !== undefined) data.valueCents = input.valueCents;
         if (input.contactName !== undefined) data.contactName = input.contactName;
-        if (input.contactPhone !== undefined) data.contactPhone = input.contactPhone;
+        if (input.contactPhone !== undefined) {
+            const normalizedPhone = normalizeBrPhoneDigits(input.contactPhone);
+            data.contactPhone = normalizedPhone || null;
+            if (
+                normalizedPhone &&
+                (existing.contactJid.endsWith("@manual") || existing.contactJid.endsWith("@s.whatsapp.net"))
+            ) {
+                data.contactJid = `${normalizedPhone}@s.whatsapp.net`;
+            }
+        }
         if (input.lostReason !== undefined) data.lostReason = input.lostReason?.trim() || null;
         if (input.pauseFollowUpOnReply !== undefined) data.pauseFollowUpOnReply = input.pauseFollowUpOnReply;
         if (input.productId !== undefined) {

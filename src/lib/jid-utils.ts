@@ -10,16 +10,62 @@ export function isLidJid(jid: string | undefined | null): boolean {
 }
 
 /**
+ * Normalize Brazilian phone digits by prepending country code "55" when the
+ * user entered only DDD + number (10 or 11 digits, optionally with a leading 0).
+ */
+export function normalizeBrPhoneDigits(raw: string | undefined | null): string {
+    if (!raw) return "";
+    let digits = raw.replace(/\D/g, "");
+    if (!digits) return "";
+    // Strip leading trunk zero (e.g. 011999998888 -> 11999998888)
+    if (digits.startsWith("0") && (digits.length === 11 || digits.length === 12)) {
+        digits = digits.slice(1);
+    }
+    // Brazilian DDD (11-99) + 8 or 9 digit subscriber number without DDI 55
+    if ((digits.length === 10 || digits.length === 11) && /^[1-9][1-9]/.test(digits)) {
+        return `55${digits}`;
+    }
+    return digits;
+}
+
+/**
  * Normalize a JID to standard format.
- * Primarily ensures that @c.us is converted to @s.whatsapp.net.
- * Does not touch @g.us or @broadcast.
+ * - Converts @c.us to @s.whatsapp.net
+ * - Prepends DDI 55 to Brazilian 10/11-digit phone JIDs (e.g. 11999998888@s.whatsapp.net -> 5511999998888@s.whatsapp.net)
+ * - Does not touch @g.us, @lid, @broadcast, @newsletter, or @manual.
  */
 export function normalizeJid(jid: string | undefined | null): string {
     if (!jid) return "";
-    if (jid.endsWith("@c.us")) {
-        return jid.replace("@c.us", "@s.whatsapp.net");
+    const trimmed = jid.trim();
+    if (!trimmed) return "";
+    if (
+        trimmed.endsWith("@g.us") ||
+        trimmed.endsWith("@lid") ||
+        trimmed.endsWith("@broadcast") ||
+        trimmed.endsWith("@newsletter") ||
+        trimmed.endsWith("@manual")
+    ) {
+        return trimmed;
     }
-    return jid;
+    let normalized = trimmed.endsWith("@c.us")
+        ? trimmed.replace("@c.us", "@s.whatsapp.net")
+        : trimmed;
+
+    if (normalized.endsWith("@s.whatsapp.net")) {
+        const userPart = normalized.slice(0, -"@s.whatsapp.net".length);
+        // Preserve device suffix if present (e.g. 5511999998888:1)
+        const [rawNumber, deviceSuffix] = userPart.split(":");
+        const normalizedNumber = normalizeBrPhoneDigits(rawNumber);
+        if (normalizedNumber) {
+            return `${normalizedNumber}${deviceSuffix ? `:${deviceSuffix}` : ""}@s.whatsapp.net`;
+        }
+    } else if (!normalized.includes("@")) {
+        const normalizedNumber = normalizeBrPhoneDigits(normalized);
+        if (normalizedNumber) {
+            return `${normalizedNumber}@s.whatsapp.net`;
+        }
+    }
+    return normalized;
 }
 
 /**
