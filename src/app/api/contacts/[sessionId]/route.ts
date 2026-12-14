@@ -1,7 +1,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { batchResolveToPhoneJid } from "@/lib/jid-utils";
+import { batchResolveToPhoneJid, normalizeJid } from "@/lib/jid-utils";
 import { getAuthenticatedUser, canAccessSession } from "@/lib/api-auth";
 
 export async function GET(
@@ -80,5 +80,102 @@ export async function GET(
     } catch (error) {
         console.error("Error fetching contacts:", error);
         return NextResponse.json({ status: false, message: "Internal Server Error", error: "Internal Server Error" }, { status: 500 });
+    }
+}
+
+export async function PATCH(
+    req: NextRequest,
+    { params }: { params: Promise<{ sessionId: string }> }
+) {
+    try {
+        const user = await getAuthenticatedUser(req);
+        if (!user) {
+            return NextResponse.json({ status: false, message: "Unauthorized", error: "Unauthorized" }, { status: 401 });
+        }
+
+        const { sessionId } = await params;
+        const canAccess = await canAccessSession(user.id, user.role, sessionId);
+        if (!canAccess) {
+            return NextResponse.json({ status: false, message: "Sem permissão para esta sessão" }, { status: 403 });
+        }
+
+        const sessionData = await prisma.session.findUnique({
+            where: { sessionId },
+            select: { id: true },
+        });
+        if (!sessionData) {
+            return NextResponse.json({ status: false, message: "Sessão não encontrada" }, { status: 404 });
+        }
+
+        const body = await req.json().catch(() => ({}));
+        const rawJid = typeof body?.jid === "string" ? body.jid.trim() : "";
+        const cleanName = typeof body?.name === "string" ? body.name.trim() : "";
+
+        if (!rawJid || !cleanName) {
+            return NextResponse.json(
+                { status: false, message: "Informe o JID e o nome do contato." },
+                { status: 400 }
+            );
+        }
+
+        const canonicalJid = normalizeJid(rawJid) || rawJid;
+        const jidCandidates = Array.from(new Set([rawJid, canonicalJid]));
+
+        // Update existing contact matching jid / lid / remoteJidAlt, or upsert canonicalJid
+        const existingContacts = await prisma.contact.findMany({
+            where: {
+                sessionId: sessionData.id,
+                OR: [
+                    { jid: { in: jidCandidates } },
+                    { lid: { in: jidCandidates } },
+                    { remoteJidAlt: { in: jidCandidates } },
+                ],
+            },
+            select: { id: true },
+        });
+
+        if (existingContacts.length > 0) {
+            await prisma.contact.updateMany({
+                where: { id: { in: existingContacts.map((c) => c.id) } },
+                data: { name: cleanName },
+            });
+        } else {
+            await prisma.contact.upsert({
+                where: { sessionId_jid: { sessionId: sessionData.id, jid: canonicalJid } },
+                create: {
+                    sessionId: sessionData.id,
+                    jid: canonicalJid,
+                    name: cleanName,
+                },
+                update: { name: cleanName },
+            });
+        }
+
+        // Keep CRM Deals and ConversationTickets in sync with the saved contact name
+        await Promise.all([
+            prisma.deal.updateMany({
+                where: {
+                    sessionId: sessionData.id,
+                    contactJid: { in: jidCandidates },
+                },
+                data: { contactName: cleanName },
+            }),
+            prisma.conversationTicket.updateMany({
+                where: {
+                    sessionId: sessionData.id,
+                    contactJid: { in: jidCandidates },
+                },
+                data: { contactName: cleanName },
+            }),
+        ]);
+
+        return NextResponse.json({
+            status: true,
+            message: "Contato salvo com sucesso!",
+            data: { jid: canonicalJid, name: cleanName },
+        });
+    } catch (error) {
+        console.error("Error updating contact name:", error);
+        return NextResponse.json({ status: false, message: "Erro ao salvar contato" }, { status: 500 });
     }
 }

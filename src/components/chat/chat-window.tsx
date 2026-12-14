@@ -522,7 +522,43 @@ export function ChatWindow({ sessionId, jid, name, onBack, returnTo }: ChatWindo
     }, []);
 
 
-    const displayName = name || groupSubject || jid.split('@')[0];
+    const [contactPopoverOpen, setContactPopoverOpen] = useState(false);
+    const [savedContactName, setSavedContactName] = useState<string | null>(null);
+    const [contactNameInput, setContactNameInput] = useState("");
+    const [savingContactName, setSavingContactName] = useState(false);
+
+    useEffect(() => {
+        setSavedContactName(null);
+        setContactNameInput(name || "");
+    }, [jid, name]);
+
+    const handleSaveContactName = async (e?: React.FormEvent) => {
+        e?.preventDefault();
+        const trimmed = contactNameInput.trim();
+        if (!trimmed) {
+            toast.error("Digite o nome do contato.");
+            return;
+        }
+        setSavingContactName(true);
+        try {
+            const res = await fetch(`/api/contacts/${encodeURIComponent(sessionId)}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ jid, name: trimmed }),
+            });
+            const json = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(json.message || "Falha ao salvar contato");
+            setSavedContactName(trimmed);
+            setContactPopoverOpen(false);
+            toast.success("Contato salvo no Chat e CRM!");
+        } catch (err: any) {
+            toast.error(err.message || "Erro ao salvar contato");
+        } finally {
+            setSavingContactName(false);
+        }
+    };
+
+    const displayName = savedContactName || name || groupSubject || jid.split('@')[0];
     const isGroup = jid.endsWith("@g.us");
     const phone = jid.split("@")[0];
     const avatarSrc = `/api/chat/${sessionId}/${encodeURIComponent(jid)}/avatar`;
@@ -659,17 +695,44 @@ export function ChatWindow({ sessionId, jid, name, onBack, returnTo }: ChatWindo
                 <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                         <h3 className="truncate text-lg font-semibold text-foreground">{displayName}</h3>
-                        <Popover>
+                        <Popover open={contactPopoverOpen} onOpenChange={(open) => {
+                            setContactPopoverOpen(open);
+                            if (open) setContactNameInput(savedContactName || name || "");
+                        }}>
                             <PopoverTrigger asChild>
                                 <button type="button" title="Dados do contato" className="shrink-0 rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"><UserRound className="h-4 w-4" /></button>
                             </PopoverTrigger>
-                            <PopoverContent align="start" className="w-72 space-y-3">
+                            <PopoverContent align="start" className="w-76 space-y-3">
                                 <div className="flex items-center gap-3">
                                     <Avatar className="h-14 w-14"><AvatarImage src={avatarSrc} alt="" className="object-cover" /><AvatarFallback>{displayName.slice(0, 2).toUpperCase()}</AvatarFallback></Avatar>
                                     <div className="min-w-0"><p className="truncate font-semibold">{displayName}</p><p className="text-xs text-muted-foreground">{isGroup ? "Grupo" : formatPhone(phone)}</p></div>
                                 </div>
+                                {!isGroup && (
+                                    <form onSubmit={handleSaveContactName} className="space-y-1.5">
+                                        <label className="text-[11px] font-medium text-muted-foreground">
+                                            Salvar nome do contato
+                                        </label>
+                                        <div className="flex gap-1.5">
+                                            <input
+                                                type="text"
+                                                value={contactNameInput}
+                                                onChange={(e) => setContactNameInput(e.target.value)}
+                                                placeholder="Ex.: Maria Silva"
+                                                className="h-8 flex-1 rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:ring-1 focus:ring-primary"
+                                            />
+                                            <Button
+                                                type="submit"
+                                                size="sm"
+                                                disabled={savingContactName || !contactNameInput.trim()}
+                                                className="h-8 px-2.5 text-xs shrink-0"
+                                            >
+                                                {savingContactName ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Salvar"}
+                                            </Button>
+                                        </div>
+                                    </form>
+                                )}
                                 <div className="rounded-lg bg-muted/50 p-2 font-mono text-[11px] break-all">{jid}</div>
-                                <Button variant="outline" size="sm" className="w-full" onClick={() => navigator.clipboard.writeText(isGroup ? jid : phone).then(() => toast.success("Copiado!"))}>
+                                <Button variant="outline" size="sm" className="w-full gap-1.5" onClick={() => navigator.clipboard.writeText(isGroup ? jid : phone).then(() => toast.success("Copiado!"))}>
                                     <Copy className="h-3.5 w-3.5" />{isGroup ? "Copiar ID do grupo" : "Copiar número"}
                                 </Button>
                             </PopoverContent>

@@ -234,6 +234,17 @@ export async function PATCH(
             include: DEAL_INCLUDE,
         });
 
+        // Sync saved contact name into the session Contacts book when linked to a real WhatsApp JID
+        if (input.contactName !== undefined && updated.contactName && updated.contactJid.endsWith("@s.whatsapp.net")) {
+            prisma.contact
+                .upsert({
+                    where: { sessionId_jid: { sessionId: updated.sessionId, jid: updated.contactJid } },
+                    create: { sessionId: updated.sessionId, jid: updated.contactJid, name: updated.contactName },
+                    update: { name: updated.contactName },
+                })
+                .catch(() => undefined);
+        }
+
         const actorName = user.name || user.email;
         const stageChanged = Boolean(input.stageId && input.stageId !== existing.stageId);
 
