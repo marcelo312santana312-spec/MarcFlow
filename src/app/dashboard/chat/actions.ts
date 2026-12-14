@@ -66,26 +66,34 @@ export async function getChatMessages(
     };
 }
 
+function formatSendError(error: any): string {
+    const raw = String(error?.message || error || "");
+    if (/connection closed|disconnected|not found|428|precondition required/i.test(raw)) {
+        return "Sessão do WhatsApp desconectada ou reconectando. Aguarde alguns segundos e tente novamente.";
+    }
+    return raw ? `Falha ao enviar: ${raw}` : "Falha ao enviar mensagem.";
+}
+
 // Send a basic text message
 export async function sendChatMessage(sessionId: string, jid: string, text: string, quotedMessageId?: string) {
     const user = await getAuthenticatedUserForAction();
-    if (!user) throw new Error("Unauthorized");
+    if (!user) return { success: false, keyId: null, error: "Sessão expirada. Faça login novamente." };
 
     const canAccess = await canAccessSession(user.id, user.role, sessionId);
-    if (!canAccess) throw new Error("Forbidden");
+    if (!canAccess) return { success: false, keyId: null, error: "Sem permissão para esta sessão do WhatsApp." };
 
     try {
         const result = await ChatService.sendTextMessage(sessionId, jid, { text }, undefined, quotedMessageId, true);
-        return { success: true, keyId: result?.key?.id || null };
+        return { success: true, keyId: result?.key?.id || null, error: null };
     } catch (error: any) {
-        throw new Error(`Failed to send message: ${error.message}`);
+        return { success: false, keyId: null, error: formatSendError(error) };
     }
 }
 
 // Upload and Send Media
 export async function sendMediaMessage(formData: FormData) {
     const user = await getAuthenticatedUserForAction();
-    if (!user) throw new Error("Unauthorized");
+    if (!user) return { success: false, error: "Sessão expirada. Faça login novamente." };
 
     const sessionId = formData.get("sessionId") as string;
     const jid = formData.get("jid") as string;
@@ -94,11 +102,11 @@ export async function sendMediaMessage(formData: FormData) {
     const caption = formData.get("caption") as string || "";
 
     if (!sessionId || !jid || !file || !type) {
-        throw new Error("Missing required fields");
+        return { success: false, error: "Dados incompletos para envio de mídia." };
     }
 
     const canAccess = await canAccessSession(user.id, user.role, sessionId);
-    if (!canAccess) throw new Error("Forbidden");
+    if (!canAccess) return { success: false, error: "Sem permissão para esta sessão do WhatsApp." };
 
     try {
         const buffer = Buffer.from(await file.arrayBuffer());
@@ -114,10 +122,10 @@ export async function sendMediaMessage(formData: FormData) {
             true
         );
 
-        return { success: true };
+        return { success: true, error: null };
     } catch (error: any) {
         console.error("Media send error:", error);
-        throw new Error(`Failed to send media: ${error.message}`);
+        return { success: false, error: formatSendError(error) };
     }
 }
 
@@ -172,10 +180,14 @@ export async function sendVoiceMessage(formData: FormData) {
     const sessionId = formData.get("sessionId") as string;
     const jid = formData.get("jid") as string;
     const file = formData.get("file") as File | null;
-    if (!sessionId || !jid || !file) throw new Error("Dados incompletos");
-    await sessionFor(sessionId);
-    if (file.size > 16 * 1024 * 1024) throw new Error("Áudio grande demais");
-    const ogg = await toOggOpus(Buffer.from(await file.arrayBuffer()));
-    await ChatService.sendMediaMessage(sessionId, jid, ogg, "voice", "audio/ogg; codecs=opus", "voz.ogg", "", true);
-    return { success: true };
+    if (!sessionId || !jid || !file) return { success: false, error: "Dados incompletos para envio de áudio." };
+    try {
+        await sessionFor(sessionId);
+        if (file.size > 16 * 1024 * 1024) return { success: false, error: "Áudio grande demais (máximo 16 MB)." };
+        const ogg = await toOggOpus(Buffer.from(await file.arrayBuffer()));
+        await ChatService.sendMediaMessage(sessionId, jid, ogg, "voice", "audio/ogg; codecs=opus", "voz.ogg", "", true);
+        return { success: true, error: null };
+    } catch (error: any) {
+        return { success: false, error: formatSendError(error) };
+    }
 }

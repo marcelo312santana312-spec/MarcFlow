@@ -373,7 +373,8 @@ export function ChatWindow({ sessionId, jid, name, onBack, returnTo }: ChatWindo
             fd.append("jid", jid);
             setSendingVoice(true);
             try {
-                await sendVoiceMessage(fd);
+                const res = await sendVoiceMessage(fd);
+                if (!res?.success) throw new Error(res?.error || "Falha ao enviar o áudio");
                 setTimeout(() => fetchMessages(), 1000);
             } catch (e) { toast.error((e as Error).message || "Falha ao enviar o áudio"); }
             finally { setSendingVoice(false); }
@@ -429,6 +430,9 @@ export function ChatWindow({ sessionId, jid, name, onBack, returnTo }: ChatWindo
 
         try {
             const res = await sendChatMessage(sessionId, jid, text, reply?.keyId);
+            if (!res?.success) {
+                throw new Error(res?.error || "Falha ao enviar mensagem");
+            }
             const realKeyId = res?.keyId;
             setMessages((prev) => {
                 if (realKeyId && prev.some((m) => m.keyId === realKeyId)) {
@@ -494,7 +498,8 @@ export function ChatWindow({ sessionId, jid, name, onBack, returnTo }: ChatWindo
         formData.append("jid", jid);
         try {
             toast.info(`Enviando ${file.name}...`);
-            await sendMediaMessage(formData);
+            const res = await sendMediaMessage(formData);
+            if (!res?.success) throw new Error(res?.error || "Falha ao enviar a mídia");
             toast.success("Enviado!");
             setTimeout(() => fetchMessages(), 800);
         } catch (error: any) { toast.error(error.message || "Falha ao enviar a mídia"); }
