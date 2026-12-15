@@ -1,0 +1,163 @@
+export type ChangelogCategory = "feature" | "improvement" | "fix" | "security";
+
+export interface ChangelogItem {
+    category: ChangelogCategory;
+    title: string;
+    description: string;
+}
+
+export interface ChangelogRelease {
+    version: string;
+    date: string; // YYYY-MM-DD
+    title: string;
+    summary: string;
+    items: ChangelogItem[];
+}
+
+export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+    {
+        version: "v2.9.0",
+        date: "2026-12-15",
+        title: "Controle de Coluna ADM, Data no Card e Resolução de Telefone (@lid)",
+        summary: "Mais controle comercial para o administrador no funil do CRM, visibilidade imediata de datas nos cards e telefones reais em novos leads.",
+        items: [
+            {
+                category: "feature",
+                title: "Coluna \"Somente ADM\" configurável no Funil do CRM",
+                description: "Agora o administrador pode marcar qualquer coluna (como \"Novo Lead\") como Somente ADM em Configurar Funis. Consultores só passam a enxergar os cards após atribuição de responsável.",
+            },
+            {
+                category: "improvement",
+                title: "Data de criação visível direto no card do Kanban",
+                description: "Cada card do funil agora exibe a data e hora de criação diretamente na frente do card, sem precisar abrir os detalhes.",
+            },
+            {
+                category: "fix",
+                title: "Data real da conversa ao sincronizar leads + filtro padrão de 7 dias",
+                description: "O botão Sincronizar Conversas passou a gravar a data real da conversa no WhatsApp como data de criação do card e limitar por padrão aos últimos 7 dias.",
+            },
+            {
+                category: "fix",
+                title: "Resolução automática de IDs privados (@lid) para telefone real",
+                description: "Novos leads vindos com identificador interno do WhatsApp agora consultam o mapeamento da conexão ativa para exibir o número real formatado no título e no card.",
+            },
+            {
+                category: "feature",
+                title: "Tela de Novidades & Notas de Atualização",
+                description: "Nova página dedicada para acompanhar a evolução do sistema, melhorias entregues e correções aplicadas em cada versão.",
+            },
+        ],
+    },
+    {
+        version: "v2.8.0",
+        date: "2026-12-14",
+        title: "Salvar Contato no Chat, DDI 55 Automático e Estabilidade do Banco",
+        summary: "Edição rápida do nome do contato direto na conversa, normalização automática de telefones brasileiros e aumento da capacidade de conexões simultâneas.",
+        items: [
+            {
+                category: "feature",
+                title: "Salvar nome do contato direto no Chat",
+                description: "No ícone de Dados do Contato dentro da conversa agora é possível salvar ou editar o nome do cliente, sincronizando automaticamente com a Agenda de Contatos e os cards do CRM.",
+            },
+            {
+                category: "fix",
+                title: "Normalização automática do DDI 55 em telefones brasileiros",
+                description: "Números cadastrados apenas com DDD + telefone (10 ou 11 dígitos) agora recebem o prefixo 55 automaticamente, garantindo sincronização correta nos dois sentidos entre CRM e WhatsApp.",
+            },
+            {
+                category: "fix",
+                title: "Mensagens de erro amigáveis no envio do Chat",
+                description: "Quando uma sessão do WhatsApp está reconectando, o chat exibe um aviso claro em português em vez de erro técnico.",
+            },
+            {
+                category: "improvement",
+                title: "Pool de conexões do banco ampliado (5x mais capacidade)",
+                description: "Ajuste no pool do Prisma para suportar múltiplas sessões WhatsApp sincronizando simultaneamente sem quedas ou 502.",
+            },
+        ],
+    },
+    {
+        version: "v2.7.0",
+        date: "2026-12-12",
+        title: "Pacote Completo de Produtividade no CRM e Chat (13 Melhorias)",
+        summary: "Grande pacote focado em velocidade de atendimento, organização do funil Kanban, priorização visual e alertas em tempo real.",
+        items: [
+            {
+                category: "feature",
+                title: "Links clicáveis e visualizador de PDF direto na conversa",
+                description: "URLs recebidas e enviadas no chat agora são clicáveis e documentos PDF abrem em um visualizador integrado na própria conversa, com opção de baixar com extensão correta.",
+            },
+            {
+                category: "improvement",
+                title: "Envio instantâneo (otimista) no Chat",
+                description: "Mensagens enviadas manualmente por atendentes aparecem instantaneamente na tela e não sofrem atraso artificial do filtro anti-spam (mantido apenas para disparos automáticos).",
+            },
+            {
+                category: "feature",
+                title: "Prioridade nos cards do CRM e ordenação por data de renovação",
+                description: "Novos níveis de prioridade (Baixa, Normal, Alta, Urgente) com borda colorida e filtro, além de ordenação padrão por data de Follow-up / Renovação.",
+            },
+            {
+                category: "improvement",
+                title: "Barra de rolagem no topo do Kanban e confirmação ao sair",
+                description: "Barra horizontal sincronizada no topo do funil, botão Salvar fixo logo após selecionar o atendente e alerta de confirmação caso haja alterações não salvas no card.",
+            },
+            {
+                category: "feature",
+                title: "Pop-up em tempo real para agendamentos e follow-ups",
+                description: "O painel exibe um pop-up interativo no momento em que chega o horário de um follow-up do CRM ou compromisso da Agenda.",
+            },
+            {
+                category: "improvement",
+                title: "Transferência de cards e sincronização liberadas para atendentes",
+                description: "Consultores podem transferir cards entre responsáveis, sincronizar conversas pelo CRM e cadastrar/editar nome e telefone mesmo em contatos sem WhatsApp.",
+            },
+        ],
+    },
+    {
+        version: "v2.6.0",
+        date: "2026-12-11",
+        title: "Identidade Visual (White-Label) e Relatórios Excel/CSV no CRM",
+        summary: "Personalização de marca para cada empresa cliente e exportação gerencial completa do funil de vendas.",
+        items: [
+            {
+                category: "feature",
+                title: "Identidade Visual personalizada por empresa",
+                description: "Cada conta agora pode subir sua própria logo, nome da empresa, cor primária e cor da barra lateral — aplicadas automaticamente para toda a equipe.",
+            },
+            {
+                category: "feature",
+                title: "Exportação de relatórios em Excel (.xlsx) e CSV no CRM",
+                description: "Extração completa dos negócios filtrados com aba de KPIs e métricas consolidadas.",
+            },
+            {
+                category: "improvement",
+                title: "Filtro e identificação por número de WhatsApp no CRM",
+                description: "Contas com múltiplos WhatsApps conectados agora identificam facilmente a origem de cada card e podem filtrar o funil por conexão.",
+            },
+        ],
+    },
+    {
+        version: "v2.5.0",
+        date: "2026-12-10",
+        title: "Auditoria Completa de Segurança e Canal de Feedback",
+        summary: "Endurecimento completo de segurança em 14 pontos de auditoria e novo canal direto para dúvidas e sugestões dos usuários.",
+        items: [
+            {
+                category: "security",
+                title: "Hardening completo de segurança (14 pontos auditados)",
+                description: "Reforço de isolamento multi-tenant, validação de assinaturas em webhooks, proteção de segredos, restrição de acesso ao banco de dados e controle estrito de permissões por perfil.",
+            },
+            {
+                category: "feature",
+                title: "Botão flutuante de Dúvidas & Sugestões",
+                description: "Canal direto no canto da tela para usuários enviarem sugestões e acompanharem respostas do administrador.",
+            },
+            {
+                category: "improvement",
+                title: "Padronização de deploy via imagem pré-compilada (GHCR)",
+                description: "Atualizações mais rápidas e estáveis em produção sem sobrecarregar a memória do servidor.",
+            },
+        ],
+    },
+];
