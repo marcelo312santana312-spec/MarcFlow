@@ -837,6 +837,7 @@ model PipelineStage {
   order       Int      @default(0)
   isWon       Boolean  @default(false)
   isLost      Boolean  @default(false)
+  adminOnly   Boolean  @default(false)
   autoMessage String?  @db.Text
 
   pipeline   Pipeline @relation(fields: [pipelineId], references: [id], onDelete: Cascade)

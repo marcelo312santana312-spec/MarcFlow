@@ -15,6 +15,7 @@ const stageInputSchema = z.object({
     order: z.number().int().min(0),
     isWon: z.boolean().optional().default(false),
     isLost: z.boolean().optional().default(false),
+    adminOnly: z.boolean().optional().default(false),
     autoMessage: z.string().max(1500).nullable().optional(),
 });
 
@@ -129,6 +130,7 @@ export async function POST(req: NextRequest) {
                                 order: s.order,
                                 isWon: s.isWon,
                                 isLost: s.isLost,
+                                adminOnly: Boolean(s.adminOnly),
                                 autoMessage: s.autoMessage?.trim() || null,
                             },
                         });
@@ -141,6 +143,7 @@ export async function POST(req: NextRequest) {
                                 order: s.order,
                                 isWon: s.isWon,
                                 isLost: s.isLost,
+                                adminOnly: Boolean(s.adminOnly),
                                 autoMessage: s.autoMessage?.trim() || null,
                             },
                         });
@@ -174,6 +177,7 @@ export async function POST(req: NextRequest) {
                                   order: s.order,
                                   isWon: s.isWon,
                                   isLost: s.isLost,
+                                  adminOnly: Boolean(s.adminOnly),
                                   autoMessage: s.autoMessage?.trim() || null,
                               }))
                             : DEFAULT_PIPELINE_STAGES,

@@ -126,6 +126,54 @@ export async function resolveToPhoneJid(
 }
 
 /**
+ * Format a numeric phone string cleanly for display in titles and cards.
+ */
+export function formatPhoneLabel(raw: string | undefined | null): string {
+    const digits = (raw || "").replace(/\D/g, "");
+    if (!digits) return "";
+    if (digits.startsWith("55") && (digits.length === 12 || digits.length === 13)) {
+        const ddd = digits.slice(2, 4);
+        const rest = digits.slice(4);
+        return `+55 (${ddd}) ${rest.slice(0, rest.length - 4)}-${rest.slice(-4)}`;
+    }
+    return `+${digits}`;
+}
+
+/**
+ * Resolve a @lid JID using inlineAlt, an active Baileys socket lidMapping,
+ * and finally the Contact DB table.
+ */
+export async function resolveLidWithOptionalSocket(
+    jid: string,
+    dbSessionId: string,
+    sock?: any,
+    inlineAlt?: string | null
+): Promise<string> {
+    if (!jid || !isLidJid(jid)) return normalizeJid(jid) || jid;
+
+    if (inlineAlt && !isLidJid(inlineAlt)) {
+        return normalizeJid(inlineAlt) || inlineAlt;
+    }
+
+    try {
+        const lidMapping = sock?.signalRepository?.lidMapping;
+        if (lidMapping && typeof lidMapping.getPNForLID === "function") {
+            const pn = await lidMapping.getPNForLID(jid);
+            if (pn) {
+                const digits = String(pn).split("@")[0].split(":")[0].replace(/\D/g, "");
+                if (digits.length >= 8 && digits.length <= 15) {
+                    return normalizeJid(`${digits}@s.whatsapp.net`);
+                }
+            }
+        }
+    } catch {
+        // Fallback to DB lookup below
+    }
+
+    return resolveToPhoneJid(jid, dbSessionId, inlineAlt);
+}
+
+/**
  * Resolve a @lid JID using sessionId (string, e.g., "session-01") instead of dbSessionId (cuid).
  * This is a convenience wrapper that first looks up the DB session ID.
  */

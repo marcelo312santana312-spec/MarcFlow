@@ -83,6 +83,7 @@ interface PipelineStage {
     order: number;
     isWon: boolean;
     isLost: boolean;
+    adminOnly?: boolean;
     autoMessage?: string | null;
 }
 
@@ -194,6 +195,9 @@ function formatPhoneClean(jid: string, fallback?: string | null): string {
         const rest = raw.slice(4);
         return `+55 (${ddd}) ${rest.slice(0, rest.length - 4)}-${rest.slice(-4)}`;
     }
+    if (jid.endsWith("@lid") && !fallback) {
+        return "WhatsApp (sem nº público)";
+    }
     return raw || jid.split("@")[0];
 }
 
@@ -216,6 +220,7 @@ export default function CrmPage() {
     const { data: authData } = useAuthSession();
     const { sessions, sessionId: activeSessionSlug } = useWaSession();
     const currentUserId = authData?.user?.id;
+    const isStaff = (authData?.user as any)?.role === "STAFF";
 
     const [activeTab, setActiveTab] = useState("kanban");
     const [loading, setLoading] = useState(true);
@@ -249,6 +254,7 @@ export default function CrmPage() {
             color: string;
             isWon: boolean;
             isLost: boolean;
+            adminOnly: boolean;
             autoMessage: string;
         }>;
     }>({ name: "", stages: [] });
@@ -777,11 +783,11 @@ export default function CrmPage() {
             setPipelineForm({
                 name: "",
                 stages: [
-                    { name: "Novo Lead", color: "#3B82F6", isWon: false, isLost: false, autoMessage: "" },
-                    { name: "Em Atendimento", color: "#F59E0B", isWon: false, isLost: false, autoMessage: "" },
-                    { name: "Proposta Enviada", color: "#8B5CF6", isWon: false, isLost: false, autoMessage: "" },
-                    { name: "Fechado (Ganho)", color: "#10B981", isWon: true, isLost: false, autoMessage: "" },
-                    { name: "Perdido", color: "#EF4444", isWon: false, isLost: true, autoMessage: "" },
+                    { name: "Novo Lead", color: "#3B82F6", isWon: false, isLost: false, adminOnly: false, autoMessage: "" },
+                    { name: "Em Atendimento", color: "#F59E0B", isWon: false, isLost: false, adminOnly: false, autoMessage: "" },
+                    { name: "Proposta Enviada", color: "#8B5CF6", isWon: false, isLost: false, adminOnly: false, autoMessage: "" },
+                    { name: "Fechado (Ganho)", color: "#10B981", isWon: true, isLost: false, adminOnly: false, autoMessage: "" },
+                    { name: "Perdido", color: "#EF4444", isWon: false, isLost: true, adminOnly: false, autoMessage: "" },
                 ],
             });
         } else {
@@ -794,6 +800,7 @@ export default function CrmPage() {
                     color: s.color,
                     isWon: s.isWon,
                     isLost: s.isLost,
+                    adminOnly: Boolean(s.adminOnly),
                     autoMessage: s.autoMessage || "",
                 })),
             });
@@ -823,6 +830,7 @@ export default function CrmPage() {
                         order: idx,
                         isWon: s.isWon,
                         isLost: s.isLost,
+                        adminOnly: Boolean(s.adminOnly),
                         autoMessage: s.autoMessage.trim() || null,
                     })),
                 }),
@@ -1545,6 +1553,10 @@ export default function CrmPage() {
                             >
                             {(currentPipeline?.stages || []).map((stage) => {
                                 const stageDeals = filteredDeals.filter((d) => d.stageId === stage.id);
+                                // Consultores (STAFF) não enxergam colunas marcadas como "Somente ADM" quando não há cards atribuídos a eles
+                                if (isStaff && stage.adminOnly && stageDeals.length === 0) {
+                                    return null;
+                                }
                                 const stageTotal = stageDeals.reduce((sum, d) => sum + d.valueCents, 0);
 
                                 return (
@@ -1570,6 +1582,11 @@ export default function CrmPage() {
                                                     <Badge variant="secondary" className="text-xs">
                                                         {stageDeals.length}
                                                     </Badge>
+                                                    {stage.adminOnly && (
+                                                        <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400">
+                                                            Somente ADM
+                                                        </Badge>
+                                                    )}
                                                 </div>
                                                 <p className="text-xs font-medium text-muted-foreground mt-0.5">
                                                     {formatBRL(stageTotal)}
@@ -1664,6 +1681,16 @@ export default function CrmPage() {
                                                                     {new Date(deal.followUpAt).toLocaleDateString("pt-BR")}
                                                                 </div>
                                                             )}
+                                                            <div className="flex items-center gap-1 text-[10px] text-muted-foreground">
+                                                                <Clock className="h-2.5 w-2.5 shrink-0" />
+                                                                Criado em{" "}
+                                                                {new Date(deal.createdAt).toLocaleString("pt-BR", {
+                                                                    day: "2-digit",
+                                                                    month: "2-digit",
+                                                                    hour: "2-digit",
+                                                                    minute: "2-digit",
+                                                                })}
+                                                            </div>
                                                         </div>
 
                                                         <div className="mt-2.5 flex items-center justify-between gap-2 border-t pt-2">
@@ -2704,7 +2731,7 @@ export default function CrmPage() {
                                             ...p,
                                             stages: [
                                                 ...p.stages,
-                                                { name: "", color: "#3B82F6", isWon: false, isLost: false, autoMessage: "" },
+                                                { name: "", color: "#3B82F6", isWon: false, isLost: false, adminOnly: false, autoMessage: "" },
                                             ],
                                         }))
                                     }
@@ -2759,6 +2786,21 @@ export default function CrmPage() {
                                                 }}
                                             />
                                             Perdido
+                                        </label>
+                                        <label
+                                            className="flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-400"
+                                            title="Consultores (STAFF) só enxergam os cards desta coluna após o ADM atribuir um responsável"
+                                        >
+                                            <input
+                                                type="checkbox"
+                                                checked={st.adminOnly}
+                                                onChange={(e) => {
+                                                    const copy = [...pipelineForm.stages];
+                                                    copy[idx] = { ...copy[idx], adminOnly: e.target.checked };
+                                                    setPipelineForm({ ...pipelineForm, stages: copy });
+                                                }}
+                                            />
+                                            Somente ADM
                                         </label>
                                         {pipelineForm.stages.length > 1 && (
                                             <Button

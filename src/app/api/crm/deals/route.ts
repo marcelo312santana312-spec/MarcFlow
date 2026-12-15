@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { canAccessSession, getAuthenticatedUser } from "@/lib/api-auth";
 import { checkPlanFeature } from "@/lib/subscription";
-import { batchResolveToPhoneJid, normalizeBrPhoneDigits, normalizeJid, resolveToPhoneJid } from "@/lib/jid-utils";
+import { batchResolveToPhoneJid, formatPhoneLabel, normalizeBrPhoneDigits, normalizeJid, resolveLidWithOptionalSocket, resolveToPhoneJid } from "@/lib/jid-utils";
+import { waManager } from "@/modules/whatsapp/manager";
 import { z } from "zod";
 import {
     cleanPhoneFromJid,
@@ -96,12 +97,13 @@ export async function GET(req: NextRequest) {
         if (isStaffRole(user.role)) {
             if (assignedUserId === "UNASSIGNED") {
                 where.assignedUserId = null;
+                where.stage = { adminOnly: false };
             } else if (assignedUserId === "MINE") {
                 where.assignedUserId = user.id;
             } else {
                 where.OR = [
                     { assignedUserId: user.id },
-                    { assignedUserId: null },
+                    { assignedUserId: null, stage: { adminOnly: false } },
                 ];
             }
         } else if (assignedUserId === "UNASSIGNED") {
@@ -152,18 +154,35 @@ export async function GET(req: NextRequest) {
             })
         );
 
-        const enrichedDeals = deals.map((d) => {
-            if (!d.contactJid.endsWith("@lid")) return d;
-            const resolvedJid = resolvedBySession.get(d.sessionId)?.get(d.contactJid);
-            if (resolvedJid && resolvedJid.endsWith("@s.whatsapp.net")) {
-                const digits = resolvedJid.split("@")[0].replace(/\D/g, "");
+        const enrichedDeals = await Promise.all(
+            deals.map(async (d) => {
+                if (!d.contactJid.endsWith("@lid")) return d;
+                let resolvedJid = resolvedBySession.get(d.sessionId)?.get(d.contactJid);
+                if (!resolvedJid || resolvedJid.endsWith("@lid")) {
+                    const sock = waManager.getInstance(d.session?.sessionId)?.socket;
+                    resolvedJid = await resolveLidWithOptionalSocket(d.contactJid, d.sessionId, sock).catch(() => d.contactJid);
+                }
+                if (resolvedJid && resolvedJid.endsWith("@s.whatsapp.net")) {
+                    const digits = resolvedJid.split("@")[0].replace(/\D/g, "");
+                    const lidRaw = d.contactJid.split("@")[0];
+                    const cleanTitle =
+                        digits && d.title.includes(lidRaw)
+                            ? d.title.replace(lidRaw, formatPhoneLabel(digits))
+                            : d.title;
+                    return {
+                        ...d,
+                        title: cleanTitle,
+                        contactPhone: digits || d.contactPhone,
+                    };
+                }
+                // Never expose raw @lid numeric ID as if it were a phone number
+                const lidRaw = d.contactJid.split("@")[0];
                 return {
                     ...d,
-                    contactPhone: digits || d.contactPhone,
+                    contactPhone: d.contactPhone === lidRaw ? null : d.contactPhone,
                 };
-            }
-            return d;
-        });
+            })
+        );
 
         return NextResponse.json({
             status: true,

@@ -110,7 +110,11 @@ export async function PATCH(
             user.role,
             existing.sessionId
         );
-        if (!canAccess || !canAccessDealRecord(user, existing)) {
+        if (
+            !canAccess ||
+            !canAccessDealRecord(user, existing) ||
+            (isStaffRole(user.role) && !existing.assignedUserId && existing.stage?.adminOnly)
+        ) {
             return NextResponse.json(
                 { status: false, message: "Sem permissão" },
                 { status: 403 }
@@ -337,7 +341,7 @@ export async function DELETE(
         }
 
         const { id } = await params;
-        const existing = await prisma.deal.findUnique({ where: { id } });
+        const existing = await prisma.deal.findUnique({ where: { id }, include: { stage: true } });
         if (!existing) {
             return NextResponse.json(
                 { status: false, message: "Negócio não encontrado" },
@@ -350,7 +354,11 @@ export async function DELETE(
             user.role,
             existing.sessionId
         );
-        if (!canAccess || !canAccessDealRecord(user, existing)) {
+        if (
+            !canAccess ||
+            !canAccessDealRecord(user, existing) ||
+            (isStaffRole(user.role) && !existing.assignedUserId && existing.stage?.adminOnly)
+        ) {
             return NextResponse.json(
                 { status: false, message: "Sem permissão" },
                 { status: 403 }

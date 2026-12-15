@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { canAccessSession, getAuthenticatedUser } from "@/lib/api-auth";
 import { checkPlanFeature } from "@/lib/subscription";
-import { batchResolveToPhoneJid } from "@/lib/jid-utils";
+import { batchResolveToPhoneJid, formatPhoneLabel, resolveLidWithOptionalSocket } from "@/lib/jid-utils";
+import { waManager } from "@/modules/whatsapp/manager";
 import {
     ensureDefaultPipeline,
     getTeamOwnerId,
@@ -34,6 +35,10 @@ export async function POST(req: NextRequest) {
         const requestedPipelineId = typeof body?.pipelineId === "string" ? body.pipelineId.trim() : "";
         const createDeals = body?.createDeals !== false;
         const limitPerSession = Math.min(100, Math.max(10, Number(body?.limit) || 50));
+        // Por padrão sincroniza apenas os últimos 7 dias para não puxar conversas antigas de meses atrás
+        const rawDaysBack = body?.daysBack !== undefined ? Number(body.daysBack) : 7;
+        const daysBack = Number.isFinite(rawDaysBack) && rawDaysBack >= 0 ? Math.min(90, rawDaysBack) : 7;
+        const cutoffDate = daysBack > 0 ? new Date(Date.now() - daysBack * 24 * 60 * 60 * 1000) : null;
 
         let targetSessionIds = await getUserAccessibleSessionIds(user.id, user.role);
         if (sessionParam && sessionParam !== "ALL") {
@@ -67,11 +72,18 @@ export async function POST(req: NextRequest) {
         let syncedTickets = 0;
         let syncedDeals = 0;
 
+        const dbSessions = await prisma.session.findMany({
+            where: { id: { in: targetSessionIds } },
+            select: { id: true, sessionId: true },
+        });
+        const sessionSlugById = new Map(dbSessions.map((s) => [s.id, s.sessionId]));
+
         for (const dbSessionId of targetSessionIds) {
-            // Busca as conversas individuais mais recentes da sessão
+            // Busca as conversas individuais mais recentes da sessão dentro da janela configurada
             const recentMsgs = await prisma.message.findMany({
                 where: {
                     sessionId: dbSessionId,
+                    ...(cutoffDate ? { timestamp: { gte: cutoffDate } } : {}),
                     NOT: [
                         { remoteJid: { endsWith: "@g.us" } },
                         { remoteJid: { endsWith: "@newsletter" } },
@@ -143,9 +155,14 @@ export async function POST(req: NextRequest) {
                 existingDeals.map((d) => (d.contactPhone || "").replace(/\D/g, "")).filter(Boolean)
             );
 
+            const activeSock = waManager.getInstance(sessionSlugById.get(dbSessionId) || "")?.socket;
+
             for (const rawJid of rawJids) {
                 const lastTs = latestByJid.get(rawJid) || new Date();
-                const canonicalJid = resolvedMap.get(rawJid) || rawJid;
+                let canonicalJid = resolvedMap.get(rawJid) || rawJid;
+                if (canonicalJid.endsWith("@lid") && activeSock) {
+                    canonicalJid = await resolveLidWithOptionalSocket(canonicalJid, dbSessionId, activeSock).catch(() => canonicalJid);
+                }
                 const digits = canonicalJid.endsWith("@s.whatsapp.net")
                     ? canonicalJid.split("@")[0].replace(/\D/g, "")
                     : "";
@@ -182,8 +199,8 @@ export async function POST(req: NextRequest) {
                     const dealTitle = displayName
                         ? `Lead - ${displayName}`
                         : phoneValue
-                        ? `Lead - ${phoneValue}`
-                        : `Lead - ${canonicalJid.split("@")[0]}`;
+                        ? `Lead - ${formatPhoneLabel(phoneValue)}`
+                        : "Novo Lead (WhatsApp)";
 
                     await prisma.deal
                         .create({
@@ -197,6 +214,7 @@ export async function POST(req: NextRequest) {
                                 title: dealTitle,
                                 valueCents: 0,
                                 status: "OPEN",
+                                createdAt: lastTs,
                                 lastInteractionAt: lastTs,
                             },
                         })

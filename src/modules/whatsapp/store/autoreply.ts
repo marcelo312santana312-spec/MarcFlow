@@ -221,11 +221,13 @@ async function syncIncomingMessageToCrm(params: {
     ticketJid: string;
     remoteJid: string;
     senderJid: string;
+    remoteJidAlt?: string | null;
+    sock?: WASocket;
     pushName?: string | null;
 }) {
-    const { session, ticketJid, remoteJid, senderJid, pushName } = params;
+    const { session, ticketJid, remoteJid, senderJid, remoteJidAlt, sock, pushName } = params;
     const now = new Date();
-    const candidates = [...new Set([ticketJid, remoteJid, senderJid].filter(Boolean))];
+    const candidates = [...new Set([ticketJid, remoteJid, senderJid, remoteJidAlt].filter(Boolean) as string[])];
     if (candidates.length === 0) return;
 
     const preferredJid =
@@ -318,15 +320,16 @@ async function syncIncomingMessageToCrm(params: {
 
         let resolvedPhoneJid = preferredJid;
         if (resolvedPhoneJid.endsWith("@lid")) {
-            const { resolveToPhoneJid } = await import("@/lib/jid-utils");
-            const pn = await resolveToPhoneJid(resolvedPhoneJid, session.id).catch(() => null);
+            const { resolveLidWithOptionalSocket } = await import("@/lib/jid-utils");
+            const pn = await resolveLidWithOptionalSocket(resolvedPhoneJid, session.id, sock, remoteJidAlt).catch(() => null);
             if (pn && pn.endsWith("@s.whatsapp.net")) {
                 resolvedPhoneJid = pn;
             }
         }
+        const { formatPhoneLabel } = await import("@/lib/jid-utils");
         const cleanPhone = resolvedPhoneJid.endsWith("@s.whatsapp.net")
             ? resolvedPhoneJid.split("@")[0].replace(/\D/g, "")
-            : resolvedPhoneJid.split("@")[0] || resolvedPhoneJid;
+            : null;
         const createdDeal = await prisma.deal.create({
             data: {
                 pipelineId: pipeline.id,
@@ -335,7 +338,11 @@ async function syncIncomingMessageToCrm(params: {
                 contactJid: resolvedPhoneJid,
                 contactName: pushName || null,
                 contactPhone: cleanPhone,
-                title: pushName ? `Lead - ${pushName}` : `Lead - ${cleanPhone}`,
+                title: pushName
+                    ? `Lead - ${pushName}`
+                    : cleanPhone
+                    ? `Lead - ${formatPhoneLabel(cleanPhone)}`
+                    : "Novo Lead (WhatsApp)",
                 valueCents: 0,
                 status: "OPEN",
                 lastInteractionAt: now,
@@ -632,6 +639,8 @@ export async function bindAutoReply(sock: WASocket, sessionId: string) {
                     ticketJid,
                     remoteJid,
                     senderJid,
+                    remoteJidAlt: msg.key.remoteJidAlt,
+                    sock,
                     pushName: msg.pushName,
                 }).catch((err) => logger.warn("CrmSync", "Falha ao sincronizar DM com CRM", err));
             }
