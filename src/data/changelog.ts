@@ -16,6 +16,29 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.9.1",
+        date: "2026-12-16",
+        title: "Transferência Segura de Cards ao Excluir Sessão & Proteção no Sincronismo",
+        summary: "Evita perda acidental de cards do CRM ao trocar ou excluir uma conexão WhatsApp e impede a recriação de cards arquivados.",
+        items: [
+            {
+                category: "feature",
+                title: "Transferir cards do CRM ao excluir uma conexão WhatsApp",
+                description: "Ao excluir uma sessão com cards vinculados, o sistema agora avisa a quantidade de cards e permite transferi-los automaticamente para outra conexão WhatsApp (preservando notas, etapas e responsáveis).",
+            },
+            {
+                category: "improvement",
+                title: "Botão \"Desconectar (trocar QR Code)\" mais claro",
+                description: "Facilita renovar a conexão com o celular sem precisar excluir a sessão nem mexer nos cards do CRM.",
+            },
+            {
+                category: "fix",
+                title: "Sincronizar Conversas não recria mais cards arquivados",
+                description: "O sincronismo do CRM agora respeita cards arquivados e usa janela padrão de 24h para evitar duplicação de leads antigos.",
+            },
+        ],
+    },
+    {
         version: "v2.9.0",
         date: "2026-12-15",
         title: "Controle de Coluna ADM, Data no Card e Resolução de Telefone (@lid)",

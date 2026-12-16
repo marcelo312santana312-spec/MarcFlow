@@ -35,9 +35,9 @@ export async function POST(req: NextRequest) {
         const requestedPipelineId = typeof body?.pipelineId === "string" ? body.pipelineId.trim() : "";
         const createDeals = body?.createDeals !== false;
         const limitPerSession = Math.min(100, Math.max(10, Number(body?.limit) || 50));
-        // Por padrão sincroniza apenas os últimos 7 dias para não puxar conversas antigas de meses atrás
-        const rawDaysBack = body?.daysBack !== undefined ? Number(body.daysBack) : 7;
-        const daysBack = Number.isFinite(rawDaysBack) && rawDaysBack >= 0 ? Math.min(90, rawDaysBack) : 7;
+        // Por padrão sincroniza apenas as últimas 24h (1 dia) para não puxar conversas antigas
+        const rawDaysBack = body?.daysBack !== undefined ? Number(body.daysBack) : 1;
+        const daysBack = Number.isFinite(rawDaysBack) && rawDaysBack >= 0 ? Math.min(90, rawDaysBack) : 1;
         const cutoffDate = daysBack > 0 ? new Date(Date.now() - daysBack * 24 * 60 * 60 * 1000) : null;
 
         let targetSessionIds = await getUserAccessibleSessionIds(user.id, user.role);
@@ -144,7 +144,7 @@ export async function POST(req: NextRequest) {
                     select: { contactJid: true },
                 }),
                 prisma.deal.findMany({
-                    where: { sessionId: dbSessionId, archivedAt: null },
+                    where: { sessionId: dbSessionId },
                     select: { contactJid: true, contactPhone: true },
                 }),
             ]);

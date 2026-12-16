@@ -115,6 +115,64 @@ export async function DELETE(
             return NextResponse.json({ status: false, message: "Forbidden - Cannot delete this session", error: "Forbidden - Cannot delete this session" }, { status: 403 });
         }
 
+        const dbSession = await prisma.session.findUnique({
+            where: { sessionId },
+            select: { id: true, sessionId: true, name: true },
+        });
+        if (!dbSession) {
+            return NextResponse.json({ status: false, message: "Sessão não encontrada" }, { status: 404 });
+        }
+
+        const url = new URL(request.url);
+        const body = await request.json().catch(() => ({}));
+        const transferTo = (url.searchParams.get("transferTo") || body?.transferTo || "").trim();
+        const forceDeleteDeals =
+            url.searchParams.get("forceDeleteDeals") === "true" || body?.forceDeleteDeals === true;
+
+        const dealsCount = await prisma.deal.count({
+            where: { sessionId: dbSession.id },
+        });
+
+        let transferredDeals = 0;
+
+        if (dealsCount > 0) {
+            if (transferTo) {
+                const targetSession = await prisma.session.findFirst({
+                    where: { OR: [{ sessionId: transferTo }, { id: transferTo }] },
+                    select: { id: true, sessionId: true, name: true },
+                });
+                if (!targetSession || targetSession.id === dbSession.id) {
+                    return NextResponse.json(
+                        { status: false, message: "Sessão de destino inválida para transferir os cards." },
+                        { status: 400 }
+                    );
+                }
+                const canAccessTarget = await canAccessSession(user.id, user.role, targetSession.sessionId);
+                if (!canAccessTarget) {
+                    return NextResponse.json(
+                        { status: false, message: "Sem permissão para transferir cards para esta sessão." },
+                        { status: 403 }
+                    );
+                }
+
+                const moved = await prisma.deal.updateMany({
+                    where: { sessionId: dbSession.id },
+                    data: { sessionId: targetSession.id },
+                });
+                transferredDeals = moved.count;
+            } else if (!forceDeleteDeals) {
+                return NextResponse.json(
+                    {
+                        status: false,
+                        code: "HAS_CRM_DEALS",
+                        dealsCount,
+                        message: `Esta conexão possui ${dealsCount} card(s) no CRM. Selecione outra conexão para transferir os cards antes de excluir.`,
+                    },
+                    { status: 409 }
+                );
+            }
+        }
+
         // Disconnect WhatsApp session first
         const instance = waManager.getInstance(sessionId);
         if (instance?.socket) {
@@ -131,7 +189,14 @@ export async function DELETE(
             where: { sessionId }
         });
 
-        return NextResponse.json({ status: true, message: "Session deleted successfully" });
+        return NextResponse.json({
+            status: true,
+            transferredDeals,
+            message:
+                transferredDeals > 0
+                    ? `${transferredDeals} card(s) do CRM transferido(s) e sessão excluída com sucesso!`
+                    : "Session deleted successfully",
+        });
 
     } catch (e) {
         console.error("Delete session error:", e);

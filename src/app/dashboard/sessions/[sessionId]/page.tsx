@@ -34,6 +34,18 @@ type SessionDetail = {
         name: string;
     };
     hasInstance: boolean;
+    _count?: {
+        deals?: number;
+        messages?: number;
+        contacts?: number;
+    };
+};
+
+type SimpleSession = {
+    id: string;
+    sessionId: string;
+    name: string;
+    status: string;
 };
 
 export default function SessionDetailPage() {
@@ -50,6 +62,24 @@ export default function SessionDetailPage() {
     const [phoneNumber, setPhoneNumber] = useState("");
     const [pairingCode, setPairingCode] = useState<string | null>(null);
     const [isPairing, setIsPairing] = useState(false);
+    const [otherSessions, setOtherSessions] = useState<SimpleSession[]>([]);
+    const [transferTarget, setTransferTarget] = useState<string>("");
+    const [deletingSession, setDeletingSession] = useState(false);
+
+    useEffect(() => {
+        fetch("/api/sessions")
+            .then((r) => (r.ok ? r.json() : null))
+            .then((json) => {
+                const list: SimpleSession[] = (json?.data || json || []).filter(
+                    (s: SimpleSession) => s && s.sessionId && s.sessionId !== sessionId
+                );
+                setOtherSessions(list);
+                if (list.length > 0) {
+                    setTransferTarget((prev) => prev || list[0].sessionId);
+                }
+            })
+            .catch(() => undefined);
+    }, [sessionId]);
 
     const fetchSession = async () => {
         try {
@@ -179,16 +209,30 @@ export default function SessionDetailPage() {
     };
 
     const deleteSession = async () => {
+        const dealsCount = session?._count?.deals || 0;
+        setDeletingSession(true);
         try {
-            const res = await fetch(`/api/sessions/${sessionId}/settings`, { method: 'DELETE' });
+            const qs = new URLSearchParams();
+            if (dealsCount > 0) {
+                if (transferTarget && transferTarget !== "__DELETE_DEALS__") {
+                    qs.set("transferTo", transferTarget);
+                } else {
+                    qs.set("forceDeleteDeals", "true");
+                }
+            }
+            const query = qs.toString() ? `?${qs.toString()}` : "";
+            const res = await fetch(`/api/sessions/${sessionId}/settings${query}`, { method: "DELETE" });
+            const json = await res.json().catch(() => ({}));
             if (res.ok) {
-                toast.success("Sessão excluída");
+                toast.success(json.message || "Sessão excluída");
                 router.push("/dashboard/sessions");
             } else {
-                toast.error("Falha ao excluir");
+                toast.error(json.message || "Falha ao excluir");
             }
-        } catch (e) {
+        } catch {
             toast.error("Erro ao excluir a sessão");
+        } finally {
+            setDeletingSession(false);
         }
     };
 
@@ -366,8 +410,9 @@ export default function SessionDetailPage() {
                                 className="w-full justify-start"
                                 onClick={() => performAction('logout')}
                                 disabled={session.status !== 'CONNECTED'}
+                                title="Desconecta o WhatsApp para ler um novo QR Code sem apagar seus cards do CRM"
                             >
-                                <LogOut className="mr-2 h-4 w-4" /> Sair
+                                <LogOut className="mr-2 h-4 w-4" /> Desconectar (trocar QR Code)
                             </Button>
 
                             <AlertDialog>
@@ -381,16 +426,59 @@ export default function SessionDetailPage() {
                                 </AlertDialogTrigger>
                                 <AlertDialogContent>
                                     <AlertDialogHeader>
-                                        <AlertDialogTitle>Você tem certeza absoluta?</AlertDialogTitle>
-                                        <AlertDialogDescription>
-                                            Esta ação não pode ser desfeita. A sessão será excluída permanentemente
-                                            e os dados da sua conexão serão removidos do servidor.
+                                        <AlertDialogTitle>Excluir conexão WhatsApp?</AlertDialogTitle>
+                                        <AlertDialogDescription asChild>
+                                            <div className="space-y-3 text-sm text-muted-foreground">
+                                                <p>
+                                                    Se o seu objetivo for apenas reconectar ou ler um novo QR Code, use o botão{" "}
+                                                    <strong className="text-foreground">Desconectar (trocar QR Code)</strong> em vez de excluir.
+                                                </p>
+                                                {(session._count?.deals || 0) > 0 && (
+                                                    <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 space-y-2 text-foreground">
+                                                        <p className="font-semibold text-xs">
+                                                            ⚠️ Esta conexão possui {session._count?.deals} card(s) no CRM.
+                                                        </p>
+                                                        {otherSessions.length > 0 ? (
+                                                            <div className="space-y-1.5">
+                                                                <label className="block text-xs text-muted-foreground">
+                                                                    Transferir todos os cards do CRM para:
+                                                                </label>
+                                                                <select
+                                                                    value={transferTarget}
+                                                                    onChange={(e) => setTransferTarget(e.target.value)}
+                                                                    className="w-full h-9 rounded-md border border-input bg-background px-2.5 text-xs"
+                                                                >
+                                                                    {otherSessions.map((s) => (
+                                                                        <option key={s.sessionId} value={s.sessionId}>
+                                                                            {s.name} ({s.sessionId}) — recomendado
+                                                                        </option>
+                                                                    ))}
+                                                                    <option value="__DELETE_DEALS__">
+                                                                        Não transferir (apagar também os {session._count?.deals} cards)
+                                                                    </option>
+                                                                </select>
+                                                            </div>
+                                                        ) : (
+                                                            <p className="text-xs text-red-600 dark:text-red-400">
+                                                                Não há outra conexão ativa para transferir os cards. Se continuar, os{" "}
+                                                                {session._count?.deals} cards do CRM também serão removidos. Crie a nova conexão antes se quiser preservá-los!
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                )}
+                                            </div>
                                         </AlertDialogDescription>
                                     </AlertDialogHeader>
                                     <AlertDialogFooter>
-                                        <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                                        <AlertDialogAction onClick={deleteSession} className="bg-red-600 hover:bg-red-700">
-                                            Excluir
+                                        <AlertDialogCancel disabled={deletingSession}>Cancelar</AlertDialogCancel>
+                                        <AlertDialogAction
+                                            onClick={deleteSession}
+                                            disabled={deletingSession}
+                                            className="bg-red-600 hover:bg-red-700"
+                                        >
+                                            {(session._count?.deals || 0) > 0 && transferTarget && transferTarget !== "__DELETE_DEALS__"
+                                                ? "Transferir cards e excluir"
+                                                : "Excluir sessão"}
                                         </AlertDialogAction>
                                     </AlertDialogFooter>
                                 </AlertDialogContent>

@@ -34,6 +34,7 @@ export async function GET(
                         groups: true,
                         messages: true,
                         contacts: true,
+                        deals: true,
                         autoReplies: true,
                         scheduledMessages: true
                     }
