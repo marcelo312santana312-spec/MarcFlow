@@ -16,6 +16,29 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.11.0",
+        date: "2026-12-17",
+        title: "Galeria de 18 Templates Prontos Orientados a Receita",
+        summary: "Mais 10 fluxos prontos em 1 clique — 6 novos segmentos comerciais e 4 máquinas de receita (recuperação, indicação premiada, Google 5 estrelas e clube de assinatura), agora com filtros por objetivo e segmento.",
+        items: [
+            {
+                category: "feature",
+                title: "6 novos segmentos prontos para ativar em 1 clique",
+                description: "Odontologia & Clínica Médica, Oficina Mecânica & Estética Automotiva, Pet Shop & Veterinária, Academia/Pilates, Advocacia/Contabilidade e Moda/Varejo/Atacado.",
+            },
+            {
+                category: "feature",
+                title: "4 templates geradores de receita para qualquer negócio",
+                description: "Recuperação de Orçamento / Lead Frio, Indicação Premiada (Indique e Ganhe), Avaliação 5 Estrelas no Google + Cupom de Retorno e Clube de Assinatura / Recorrência.",
+            },
+            {
+                category: "improvement",
+                title: "Nova Galeria com busca e filtros por Objetivo e Segmento",
+                description: "Filtre por Captar & Vender, Agendamento, Recorrência ou Recuperação, além de segmento e busca rápida — cada card destaca o impacto direto na receita.",
+            },
+        ],
+    },
+    {
         version: "v2.10.2",
         date: "2026-12-17",
         title: "Proteção Anti-Duplicação de Cards no CRM",

@@ -1,10 +1,24 @@
 import type { FlowGraph } from "./types";
+import { GROWTH_FLOW_TEMPLATES } from "./templates-growth";
+
+export type FlowTemplateGoal = "vendas" | "agendamento" | "recorrencia" | "recuperacao";
+
+export type FlowTemplateSegment =
+    | "Beleza & Estética"
+    | "Saúde"
+    | "Automotivo"
+    | "Serviços"
+    | "Comércio"
+    | "Todos os Nichos";
 
 export interface FlowTemplate {
     id: string;
     name: string;
     niche: string;
+    segment: FlowTemplateSegment;
+    goal: FlowTemplateGoal;
     description: string;
+    revenueHighlight: string;
     badge: string;
     trigger: {
         type: "FIRST_MESSAGE" | "KEYWORD" | "ANY_MESSAGE";
@@ -14,12 +28,15 @@ export interface FlowTemplate {
     graph: FlowGraph;
 }
 
-export const FLOW_TEMPLATES: FlowTemplate[] = [
+const CORE_FLOW_TEMPLATES: FlowTemplate[] = [
     {
         id: "clinica-estetica",
         name: "Clínica & Estética — Triagem e Agendamento",
         niche: "Clínica & Estética",
+        segment: "Beleza & Estética",
+        goal: "agendamento",
         badge: "Alta conversão",
+        revenueHighlight: "Preenche horários vagos e qualifica procedimentos de maior ticket com IA.",
         description: "Recepciona o paciente, identifica o procedimento desejado, coleta horário preferido, qualifica com IA e avisa a recepção.",
         trigger: { type: "FIRST_MESSAGE" },
         graph: {
@@ -143,7 +160,10 @@ export const FLOW_TEMPLATES: FlowTemplate[] = [
         id: "loja-delivery",
         name: "Loja & Delivery — Pedido Rápido + ERP",
         niche: "Loja & Delivery",
+        segment: "Comércio",
+        goal: "vendas",
         badge: "Venda direta",
+        revenueHighlight: "Atende pedidos no pico sem fila e aumenta conversão no delivery.",
         description: "Apresenta o menu de atendimento, coleta o pedido e endereço, envia para webhook/ERP via HTTP e confirma o pagamento.",
         trigger: { type: "KEYWORD", keyword: "pedido", matchType: "CONTAINS" },
         graph: {
@@ -275,7 +295,10 @@ export const FLOW_TEMPLATES: FlowTemplate[] = [
         id: "imobiliaria",
         name: "Imobiliária — Qualificação de Lead com IA",
         niche: "Imobiliária",
+        segment: "Serviços",
+        goal: "vendas",
         badge: "Qualificação IA",
+        revenueHighlight: "Entrega ao corretor só leads com região e faixa de valor já filtrados.",
         description: "Segmenta compra ou locação, captura bairro/orçamento e usa IA para gerar o perfil do comprador para o corretor.",
         trigger: { type: "FIRST_MESSAGE" },
         graph: {
@@ -374,7 +397,10 @@ export const FLOW_TEMPLATES: FlowTemplate[] = [
         id: "pos-venda-pix",
         name: "Pós-Venda & Cobrança PIX",
         niche: "Pós-Venda & Financeiro",
+        segment: "Todos os Nichos",
+        goal: "recuperacao",
         badge: "Recuperação",
+        revenueHighlight: "Acelera o recebimento via PIX copia-e-cola e reduz inadimplência.",
         description: "Confirma recebimento ou envia segunda via / chave PIX copia e cola, com registro automático em webhook.",
         trigger: { type: "KEYWORD", keyword: "pix", matchType: "CONTAINS" },
         graph: {
@@ -484,7 +510,10 @@ export const FLOW_TEMPLATES: FlowTemplate[] = [
         id: "pesquisa-gelinho-sabores",
         name: "Pesquisa de Sabores & Formatos (Ex.: Gelinho)",
         niche: "Pesquisa & Lançamento",
+        segment: "Todos os Nichos",
+        goal: "recorrencia",
         badge: "Pesquisa ativa",
+        revenueHighlight: "Descobre o que o cliente quer comprar antes de lançar novos produtos/ofertas.",
         description: "Pergunta quais sabores e formatos seus clientes preferem, registra sugestões extras e agradece — pronto para disparar para contatos escolhidos e analisar respostas.",
         trigger: { type: "KEYWORD", keyword: "pesquisa", matchType: "CONTAINS" },
         graph: {
@@ -606,7 +635,10 @@ export const FLOW_TEMPLATES: FlowTemplate[] = [
         id: "barbearia-agendamento",
         name: "Barbearia — Agendamento & Tabela de Cortes",
         niche: "Barbearia",
+        segment: "Beleza & Estética",
+        goal: "agendamento",
         badge: "Pronto p/ usar",
+        revenueHighlight: "Agenda cortes 24h por dia e incentiva combos (Corte + Barba + Sobrancelha).",
         description: "Recepciona o cliente, mostra serviços (Corte, Barba, Combo), coleta barbeiro e horário preferido, qualifica com IA e avisa a equipe.",
         trigger: { type: "KEYWORD", keyword: "agendar", matchType: "CONTAINS" },
         graph: {
@@ -782,7 +814,10 @@ export const FLOW_TEMPLATES: FlowTemplate[] = [
         id: "manicure-nail-designer",
         name: "Manicure & Nail Designer — Agendamento de Unhas",
         niche: "Manicure & Salão",
+        segment: "Beleza & Estética",
+        goal: "agendamento",
         badge: "Pronto p/ usar",
+        revenueHighlight: "Organiza agenda de alongamento e manutenção sem interromper o atendimento.",
         description: "Apresenta técnicas (Gel, Fibra, Tradicional, Manutenção), verifica se precisa remoção, coleta dia/horário e confirma com a profissional.",
         trigger: { type: "KEYWORD", keyword: "unha", matchType: "CONTAINS" },
         graph: {
@@ -904,7 +939,10 @@ export const FLOW_TEMPLATES: FlowTemplate[] = [
         id: "seguradora-protecao-veicular",
         name: "Seguradora & Proteção Veicular — Cotação e Renovação",
         niche: "Seguradora & Proteção",
+        segment: "Automotivo",
+        goal: "vendas",
         badge: "Alta conversão",
+        revenueHighlight: "Qualifica cotações de veículos e renovações em segundos para o consultor fechar.",
         description: "Qualifica leads de seguro/proteção veicular coletando modelo, ano, placa e CEP/cidade, gera resumo IA para o consultor e atende renovações e sinistros.",
         trigger: { type: "KEYWORD", keyword: "cotação", matchType: "CONTAINS" },
         graph: {
@@ -1034,4 +1072,9 @@ export const FLOW_TEMPLATES: FlowTemplate[] = [
             ],
         },
     },
+];
+
+export const FLOW_TEMPLATES: FlowTemplate[] = [
+    ...CORE_FLOW_TEMPLATES,
+    ...GROWTH_FLOW_TEMPLATES,
 ];

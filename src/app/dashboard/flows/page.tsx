@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Check, ChevronLeft, ChevronRight, Copy, FileText, Loader2, MoreVertical, Pause, Pencil, Play, Plus, Search, SlidersHorizontal, Sparkles, Trash2, Wand2, Workflow, type LucideIcon } from "lucide-react";
 import { AiFlowDialog } from "@/components/flows/flow-ai-dialog";
-import { FLOW_TEMPLATES, type FlowTemplate } from "@/modules/flows/templates";
+import { FLOW_TEMPLATES, type FlowTemplate, type FlowTemplateGoal, type FlowTemplateSegment } from "@/modules/flows/templates";
 import { useSession } from "@/components/dashboard/session-provider";
 import { SessionGuard } from "@/components/dashboard/session-guard";
 import { Button } from "@/components/ui/button";
@@ -52,6 +52,9 @@ export default function FlowsPage() {
     const [templatesOpen, setTemplatesOpen] = useState(false);
     const [aiOpen, setAiOpen] = useState(false);
     const [creatingTemplateId, setCreatingTemplateId] = useState<string | null>(null);
+    const [tplGoal, setTplGoal] = useState<"all" | FlowTemplateGoal>("all");
+    const [tplSegment, setTplSegment] = useState<"all" | FlowTemplateSegment>("all");
+    const [tplSearch, setTplSearch] = useState("");
     const [name, setName] = useState("");
     const [busy, setBusy] = useState(false);
     const [toDelete, setToDelete] = useState<FlowRow | null>(null);
@@ -317,34 +320,145 @@ export default function FlowsPage() {
             </div>
 
             <Dialog open={templatesOpen} onOpenChange={o => !creatingTemplateId && setTemplatesOpen(o)}>
-                <DialogContent className="sm:max-w-2xl">
+                <DialogContent className="flex max-h-[88vh] flex-col sm:max-w-4xl">
                     <DialogHeader>
-                        <DialogTitle className="flex items-center gap-2"><Sparkles className="h-5 w-5 text-[#0E8A4F]" /> Templates de Nicho (1 Clique)</DialogTitle>
+                        <DialogTitle className="flex items-center gap-2">
+                            <Sparkles className="h-5 w-5 text-[#0E8A4F]" />
+                            Galeria de Templates Prontos ({FLOW_TEMPLATES.length})
+                        </DialogTitle>
                     </DialogHeader>
-                    <p className="text-sm text-muted-foreground">Escolha um fluxo pronto de alta conversão. Ele será criado, configurado com gatilho e publicado automaticamente.</p>
-                    <div className="grid gap-3 sm:grid-cols-2">
-                        {FLOW_TEMPLATES.map(tpl => {
-                            const isBusy = creatingTemplateId === tpl.id;
-                            return (
-                                <div key={tpl.id} className="flex flex-col justify-between rounded-xl border border-border/80 bg-card p-4 transition-colors hover:border-[#12A35E]/50">
-                                    <div>
-                                        <div className="flex items-center justify-between gap-2">
-                                            <span className="text-sm font-bold text-foreground">{tpl.niche}</span>
-                                            <span className="rounded-full bg-[#E7F6EE] px-2.5 py-0.5 text-[11px] font-semibold text-[#0E8A4F]">{tpl.badge}</span>
-                                        </div>
-                                        <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{tpl.description}</p>
+                    <p className="text-sm text-muted-foreground">
+                        Escolha um fluxo pronto focado em gerar vendas, agendamentos ou recorrência. Ele é criado, configurado com gatilho e publicado em 1 clique.
+                    </p>
+
+                    <div className="space-y-2.5 border-b border-border/60 pb-3">
+                        <div className="relative">
+                            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                            <Input
+                                value={tplSearch}
+                                onChange={e => setTplSearch(e.target.value)}
+                                placeholder="Buscar por nicho ou objetivo (ex.: barbearia, oficina, odonto, indicação, PIX)..."
+                                className="h-9 pl-9 text-sm"
+                            />
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5">
+                            {(
+                                [
+                                    { key: "all", label: "Todos" },
+                                    { key: "vendas", label: "Captar & Vender" },
+                                    { key: "agendamento", label: "Agendamento" },
+                                    { key: "recorrencia", label: "Recorrência & Retorno" },
+                                    { key: "recuperacao", label: "Recuperação & Cobrança" },
+                                ] as const
+                            ).map(g => (
+                                <button
+                                    key={g.key}
+                                    type="button"
+                                    onClick={() => setTplGoal(g.key)}
+                                    className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                                        tplGoal === g.key
+                                            ? "bg-[#0E8A4F] text-white"
+                                            : "bg-muted text-muted-foreground hover:bg-muted/80 hover:text-foreground"
+                                    }`}
+                                >
+                                    {g.label}
+                                </button>
+                            ))}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5">
+                            {(
+                                [
+                                    "all",
+                                    "Beleza & Estética",
+                                    "Saúde",
+                                    "Automotivo",
+                                    "Serviços",
+                                    "Comércio",
+                                    "Todos os Nichos",
+                                ] as const
+                            ).map(seg => (
+                                <button
+                                    key={seg}
+                                    type="button"
+                                    onClick={() => setTplSegment(seg)}
+                                    className={`rounded-md border px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
+                                        tplSegment === seg
+                                            ? "border-[#0E8A4F] bg-[#E7F6EE] text-[#0E8A4F] dark:bg-emerald-950/60 dark:text-emerald-300"
+                                            : "border-border/70 bg-background text-muted-foreground hover:text-foreground"
+                                    }`}
+                                >
+                                    {seg === "all" ? "Todos os segmentos" : seg}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div className="grid flex-1 gap-3 overflow-y-auto pr-1 sm:grid-cols-2">
+                        {(() => {
+                            const q = tplSearch.trim().toLowerCase();
+                            const filtered = FLOW_TEMPLATES.filter(tpl => {
+                                if (tplGoal !== "all" && tpl.goal !== tplGoal) return false;
+                                if (tplSegment !== "all" && tpl.segment !== tplSegment) return false;
+                                if (!q) return true;
+                                return (
+                                    tpl.niche.toLowerCase().includes(q) ||
+                                    tpl.name.toLowerCase().includes(q) ||
+                                    tpl.description.toLowerCase().includes(q) ||
+                                    tpl.revenueHighlight.toLowerCase().includes(q) ||
+                                    tpl.segment.toLowerCase().includes(q)
+                                );
+                            });
+
+                            if (filtered.length === 0) {
+                                return (
+                                    <div className="col-span-full py-10 text-center text-sm text-muted-foreground">
+                                        Nenhum template encontrado para esse filtro.
                                     </div>
-                                    <Button
-                                        onClick={() => createFromTemplate(tpl)}
-                                        disabled={!!creatingTemplateId}
-                                        className="mt-4 h-9 w-full rounded-lg bg-[#0E8A4F] text-white hover:bg-[#0B7442]"
-                                    >
-                                        {isBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-                                        {isBusy ? "Criando fluxo..." : "Usar este template"}
-                                    </Button>
-                                </div>
-                            );
-                        })}
+                                );
+                            }
+
+                            return filtered.map(tpl => {
+                                const isBusy = creatingTemplateId === tpl.id;
+                                const triggerLabel =
+                                    tpl.trigger.type === "KEYWORD"
+                                        ? `Palavra-chave: "${tpl.trigger.keyword}"`
+                                        : tpl.trigger.type === "FIRST_MESSAGE"
+                                        ? "Gatilho: 1ª mensagem"
+                                        : "Gatilho: Qualquer mensagem";
+                                return (
+                                    <div key={tpl.id} className="flex flex-col justify-between rounded-xl border border-border/80 bg-card p-4 transition-colors hover:border-[#12A35E]/50">
+                                        <div>
+                                            <div className="flex items-start justify-between gap-2">
+                                                <div>
+                                                    <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{tpl.segment}</span>
+                                                    <h4 className="text-sm font-bold text-foreground">{tpl.niche}</h4>
+                                                </div>
+                                                <span className="shrink-0 rounded-full bg-[#E7F6EE] px-2.5 py-0.5 text-[11px] font-semibold text-[#0E8A4F] dark:bg-emerald-950/70 dark:text-emerald-300">
+                                                    {tpl.badge}
+                                                </span>
+                                            </div>
+                                            <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{tpl.description}</p>
+                                            <div className="mt-2.5 rounded-lg bg-[#E7F6EE]/60 px-2.5 py-1.5 text-[11px] font-medium text-[#0B7442] dark:bg-emerald-950/40 dark:text-emerald-300">
+                                                💡 {tpl.revenueHighlight}
+                                            </div>
+                                        </div>
+                                        <div className="mt-3 space-y-2">
+                                            <p className="text-[11px] text-muted-foreground">{triggerLabel}</p>
+                                            <Button
+                                                onClick={() => createFromTemplate(tpl)}
+                                                disabled={!!creatingTemplateId}
+                                                className="h-9 w-full rounded-lg bg-[#0E8A4F] text-white hover:bg-[#0B7442]"
+                                            >
+                                                {isBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                                                {isBusy ? "Criando fluxo..." : "Usar este template"}
+                                            </Button>
+                                        </div>
+                                    </div>
+                                );
+                            });
+                        })()}
                     </div>
                 </DialogContent>
             </Dialog>
