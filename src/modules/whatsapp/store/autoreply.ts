@@ -216,6 +216,50 @@ async function handleAffiliateMessageForSocket(params: {
     return { handled: result.action === "replied" || result.action === "ignored_duplicate", result };
 }
 
+const crmSyncLocks = new Map<string, Promise<void>>();
+
+function buildPhoneVariants(rawDigits: string): string[] {
+    const clean = rawDigits.replace(/\D/g, "");
+    if (!clean) return [];
+    const variants = new Set<string>([clean]);
+
+    if (clean.startsWith("55") && (clean.length === 12 || clean.length === 13)) {
+        const local = clean.slice(2);
+        variants.add(local);
+        const ddd = local.slice(0, 2);
+        const subscriber = local.slice(2);
+        if (subscriber.length === 9 && subscriber.startsWith("9")) {
+            const without9 = subscriber.slice(1);
+            variants.add(`55${ddd}${without9}`);
+            variants.add(`${ddd}${without9}`);
+        } else if (subscriber.length === 8 && /^[6-9]/.test(subscriber)) {
+            const with9 = `9${subscriber}`;
+            variants.add(`55${ddd}${with9}`);
+            variants.add(`${ddd}${with9}`);
+        }
+    }
+    return [...variants];
+}
+
+async function withCrmSyncLock(lockKey: string, fn: () => Promise<void>): Promise<void> {
+    const prev = crmSyncLocks.get(lockKey) ?? Promise.resolve();
+    let release!: () => void;
+    const current = new Promise<void>((resolve) => {
+        release = resolve;
+    });
+    const chained = prev.then(() => current);
+    crmSyncLocks.set(lockKey, chained);
+    try {
+        await prev;
+        await fn();
+    } finally {
+        release();
+        if (crmSyncLocks.get(lockKey) === chained) {
+            crmSyncLocks.delete(lockKey);
+        }
+    }
+}
+
 async function syncIncomingMessageToCrm(params: {
     session: { id: string; userId: string; config?: any };
     ticketJid: string;
@@ -227,11 +271,48 @@ async function syncIncomingMessageToCrm(params: {
 }) {
     const { session, ticketJid, remoteJid, senderJid, remoteJidAlt, sock, pushName } = params;
     const now = new Date();
-    const candidates = [...new Set([ticketJid, remoteJid, senderJid, remoteJidAlt].filter(Boolean) as string[])];
-    if (candidates.length === 0) return;
+    const rawCandidates = [ticketJid, remoteJid, senderJid, remoteJidAlt].filter(Boolean) as string[];
+    if (rawCandidates.length === 0) return;
 
-    const preferredJid =
-        candidates.find((c) => c.endsWith("@s.whatsapp.net")) || ticketJid || senderJid;
+    const {
+        formatPhoneLabel,
+        normalizeBrPhoneDigits,
+        normalizeJid,
+        resolveLidWithOptionalSocket,
+    } = await import("@/lib/jid-utils");
+
+    // 0. Resolve @lid ANTES de consultar tickets e cards para evitar duplicação por JID divergente
+    const candidateSet = new Set<string>();
+    for (const raw of rawCandidates) {
+        candidateSet.add(raw);
+        const norm = normalizeJid(raw);
+        if (norm) candidateSet.add(norm);
+    }
+
+    let resolvedPhoneJid =
+        [...candidateSet].find((c) => c.endsWith("@s.whatsapp.net")) || ticketJid || senderJid;
+
+    if (resolvedPhoneJid.endsWith("@lid")) {
+        const pn = await resolveLidWithOptionalSocket(resolvedPhoneJid, session.id, sock, remoteJidAlt).catch(() => null);
+        if (pn && pn.endsWith("@s.whatsapp.net")) {
+            resolvedPhoneJid = normalizeJid(pn) || pn;
+            candidateSet.add(pn);
+            candidateSet.add(resolvedPhoneJid);
+        }
+    } else {
+        resolvedPhoneJid = normalizeJid(resolvedPhoneJid) || resolvedPhoneJid;
+        candidateSet.add(resolvedPhoneJid);
+    }
+
+    const cleanPhone = resolvedPhoneJid.endsWith("@s.whatsapp.net")
+        ? normalizeBrPhoneDigits(resolvedPhoneJid.split("@")[0].split(":")[0]) || null
+        : null;
+    const phoneVariants = cleanPhone ? buildPhoneVariants(cleanPhone) : [];
+    for (const phone of phoneVariants) {
+        candidateSet.add(`${phone}@s.whatsapp.net`);
+    }
+
+    const candidates = [...candidateSet];
     const crmCfg = redactCrmSettings((session as any)?.config?.crm);
 
     // 1. Atualiza lastMessageAt / cria ticket com SLA se ainda não existir
@@ -257,7 +338,7 @@ async function syncIncomingMessageToCrm(params: {
             .create({
                 data: {
                     sessionId: session.id,
-                    contactJid: preferredJid,
+                    contactJid: resolvedPhoneJid,
                     contactName: pushName || null,
                     status: "OPEN",
                     priority: "NORMAL",
@@ -268,98 +349,101 @@ async function syncIncomingMessageToCrm(params: {
             .catch(() => undefined);
     }
 
-    // 2. Atualiza última interação dos negócios em aberto e pausa follow-up se cliente respondeu
-    const openDeals = await prisma.deal
-        .findMany({
-            where: {
-                sessionId: session.id,
-                contactJid: { in: candidates },
-                status: "OPEN",
-                archivedAt: null,
-            },
-            select: { id: true, followUpAt: true, pauseFollowUpOnReply: true },
-        })
-        .catch(() => []);
+    // 2 & 3. Serializa por (workspace + telefone/JID) para evitar duplicação por mensagens simultâneas
+    const ownerId = await getTeamOwnerId(session.userId);
+    const lockKey = `${ownerId}:${cleanPhone || resolvedPhoneJid}`;
 
-    for (const deal of openDeals) {
-        const shouldPause = Boolean(deal.pauseFollowUpOnReply && deal.followUpAt);
-        await prisma.deal
-            .update({
-                where: { id: deal.id },
-                data: {
-                    lastInteractionAt: now,
-                    ...(shouldPause ? { followUpAt: null } : {}),
-                },
-            })
-            .catch(() => undefined);
-
-        if (shouldPause) {
-            await prisma.dealAuditLog
-                .create({
-                    data: {
-                        dealId: deal.id,
-                        actorName: "MarcFlow WhatsApp",
-                        action: "FOLLOWUP_PAUSED_BY_REPLY",
-                        summary: "Follow-up automático pausado porque o cliente respondeu no WhatsApp.",
-                    },
-                })
-                .catch(() => undefined);
-        }
-    }
-
-    // 3. Captura automática opcional de novos leads no primeiro estágio do funil
-    if (crmCfg.autoLeadEnabled && openDeals.length === 0) {
-        const ownerId = await getTeamOwnerId(session.userId);
+    await withCrmSyncLock(lockKey, async () => {
         const pipelines = await ensureDefaultPipeline(ownerId);
         const pipeline =
             (crmCfg.autoLeadPipelineId
                 ? pipelines.find((p) => p.id === crmCfg.autoLeadPipelineId)
                 : pipelines[0]) || pipelines[0];
-        const firstStage = pipeline?.stages?.[0];
-        if (!pipeline || !firstStage) return;
 
-        let resolvedPhoneJid = preferredJid;
-        if (resolvedPhoneJid.endsWith("@lid")) {
-            const { resolveLidWithOptionalSocket } = await import("@/lib/jid-utils");
-            const pn = await resolveLidWithOptionalSocket(resolvedPhoneJid, session.id, sock, remoteJidAlt).catch(() => null);
-            if (pn && pn.endsWith("@s.whatsapp.net")) {
-                resolvedPhoneJid = pn;
+        const contactOrConditions: Array<Record<string, unknown>> = [
+            { contactJid: { in: candidates } },
+        ];
+        if (phoneVariants.length > 0) {
+            contactOrConditions.push({ contactPhone: { in: phoneVariants } });
+        }
+
+        // Busca cards abertos no mesmo funil (inclusive criados por outra sessão da mesma empresa) ou na mesma sessão
+        const openDeals = await prisma.deal
+            .findMany({
+                where: {
+                    status: "OPEN",
+                    archivedAt: null,
+                    ...(pipeline
+                        ? { OR: [{ pipelineId: pipeline.id }, { sessionId: session.id }] }
+                        : { sessionId: session.id }),
+                    AND: [{ OR: contactOrConditions }],
+                },
+                select: { id: true, followUpAt: true, pauseFollowUpOnReply: true },
+            })
+            .catch(() => []);
+
+        for (const deal of openDeals) {
+            const shouldPause = Boolean(deal.pauseFollowUpOnReply && deal.followUpAt);
+            await prisma.deal
+                .update({
+                    where: { id: deal.id },
+                    data: {
+                        lastInteractionAt: now,
+                        ...(shouldPause ? { followUpAt: null } : {}),
+                    },
+                })
+                .catch(() => undefined);
+
+            if (shouldPause) {
+                await prisma.dealAuditLog
+                    .create({
+                        data: {
+                            dealId: deal.id,
+                            actorName: "MarcFlow WhatsApp",
+                            action: "FOLLOWUP_PAUSED_BY_REPLY",
+                            summary: "Follow-up automático pausado porque o cliente respondeu no WhatsApp.",
+                        },
+                    })
+                    .catch(() => undefined);
             }
         }
-        const { formatPhoneLabel } = await import("@/lib/jid-utils");
-        const cleanPhone = resolvedPhoneJid.endsWith("@s.whatsapp.net")
-            ? resolvedPhoneJid.split("@")[0].replace(/\D/g, "")
-            : null;
-        const createdDeal = await prisma.deal.create({
-            data: {
-                pipelineId: pipeline.id,
-                stageId: firstStage.id,
-                sessionId: session.id,
-                contactJid: resolvedPhoneJid,
-                contactName: pushName || null,
-                contactPhone: cleanPhone,
-                title: pushName
-                    ? `Lead - ${pushName}`
-                    : cleanPhone
-                    ? `Lead - ${formatPhoneLabel(cleanPhone)}`
-                    : "Novo Lead (WhatsApp)",
-                valueCents: 0,
-                status: "OPEN",
-                lastInteractionAt: now,
-            },
-        });
 
-        await prisma.dealAuditLog
-            .create({
+        // 3. Captura automática opcional de novos leads no primeiro estágio do funil
+        if (crmCfg.autoLeadEnabled && openDeals.length === 0) {
+            const firstStage = pipeline?.stages?.[0];
+            if (!pipeline || !firstStage) return;
+
+            const createdDeal = await prisma.deal.create({
                 data: {
-                    dealId: createdDeal.id,
-                    actorName: "MarcFlow WhatsApp",
-                    action: "CREATED",
-                    summary: `Lead capturado automaticamente na etapa "${firstStage.name}" ao enviar mensagem no WhatsApp.`,
+                    pipelineId: pipeline.id,
+                    stageId: firstStage.id,
+                    sessionId: session.id,
+                    contactJid: resolvedPhoneJid,
+                    contactName: pushName || null,
+                    contactPhone: cleanPhone,
+                    title: pushName
+                        ? `Lead - ${pushName}`
+                        : cleanPhone
+                        ? `Lead - ${formatPhoneLabel(cleanPhone)}`
+                        : "Novo Lead (WhatsApp)",
+                    valueCents: 0,
+                    status: "OPEN",
+                    lastInteractionAt: now,
                 },
-            })
-            .catch(() => undefined);
-    }
+            });
+
+            await prisma.dealAuditLog
+                .create({
+                    data: {
+                        dealId: createdDeal.id,
+                        actorName: "MarcFlow WhatsApp",
+                        action: "CREATED",
+                        summary: `Lead capturado automaticamente na etapa "${firstStage.name}" ao enviar mensagem no WhatsApp.`,
+                    },
+                })
+                .catch(() => undefined);
+        }
+    });
 }
 
 export function ensureAffiliateSocketBound(sock: WASocket, sessionId: string) {

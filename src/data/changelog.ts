@@ -16,6 +16,24 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.10.2",
+        date: "2026-12-17",
+        title: "Proteção Anti-Duplicação de Cards no CRM",
+        summary: "Corrigida a criação de cards duplicados na captura automática de leads pelo WhatsApp (inclusive com @lid, mensagens simultâneas e múltiplas sessões).",
+        items: [
+            {
+                category: "fix",
+                title: "Resolução de @lid e telefone normalizado antes de buscar cards abertos",
+                description: "O número real do cliente (com variações de DDI 55 e 9º dígito) agora é resolvido antes de verificar se já existe card aberto no funil.",
+            },
+            {
+                category: "fix",
+                title: "Deduplicação em todo o funil e trava contra mensagens simultâneas",
+                description: "Evita duplicar cards quando o cliente envia várias mensagens seguidas no mesmo segundo ou entra em contato por mais de um WhatsApp da mesma empresa.",
+            },
+        ],
+    },
+    {
         version: "v2.10.1",
         date: "2026-12-16",
         title: "Novos Templates Prontos por Nicho (Barbearia, Manicure e Seguradora)",
