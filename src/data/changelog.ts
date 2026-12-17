@@ -18,13 +18,13 @@ export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
         version: "v2.11.0",
         date: "2026-12-17",
-        title: "Galeria de 18 Templates Prontos Orientados a Receita",
-        summary: "Mais 10 fluxos prontos em 1 clique — 6 novos segmentos comerciais e 4 máquinas de receita (recuperação, indicação premiada, Google 5 estrelas e clube de assinatura), agora com filtros por objetivo e segmento.",
+        title: "Galeria de 19 Templates Prontos Orientados a Receita",
+        summary: "Mais 11 fluxos prontos em 1 clique — 7 novos segmentos comerciais e 4 máquinas de receita (recuperação, indicação premiada, Google 5 estrelas e clube de assinatura), agora com filtros por objetivo e segmento.",
         items: [
             {
                 category: "feature",
-                title: "6 novos segmentos prontos para ativar em 1 clique",
-                description: "Odontologia & Clínica Médica, Oficina Mecânica & Estética Automotiva, Pet Shop & Veterinária, Academia/Pilates, Advocacia/Contabilidade e Moda/Varejo/Atacado.",
+                title: "7 novos segmentos prontos para ativar em 1 clique",
+                description: "Material de Construção (Orçamento de Obra & Pedreiro Parceiro), Odontologia & Clínica Médica, Oficina Mecânica & Estética Automotiva, Pet Shop & Veterinária, Academia/Pilates, Advocacia/Contabilidade e Moda/Varejo/Atacado.",
             },
             {
                 category: "feature",

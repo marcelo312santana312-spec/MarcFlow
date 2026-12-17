@@ -2,6 +2,160 @@ import type { FlowTemplate } from "./templates";
 
 export const GROWTH_FLOW_TEMPLATES: FlowTemplate[] = [
     {
+        id: "material-construcao",
+        name: "Loja de Material de Construção — Orçamento de Obra & Frete",
+        niche: "Material de Construção",
+        segment: "Comércio",
+        goal: "vendas",
+        badge: "Obra & Orçamento",
+        revenueHighlight: "Captura lista de materiais (texto ou foto), calcula bairro/frete e evita perder orçamento pra concorrência.",
+        description: "Separa obra básica, acabamento/tintas, elétrica/hidráulica, status de entrega e Pedreiro Parceiro, gerando briefing pronto com IA para o vendedor.",
+        trigger: { type: "FIRST_MESSAGE" },
+        graph: {
+            nodes: [
+                { id: "start", type: "start", position: { x: 60, y: 180 }, data: {} },
+                {
+                    id: "mat_menu",
+                    type: "menu",
+                    position: { x: 340, y: 120 },
+                    data: {
+                        name: "Menu Depósito / Construção",
+                        mode: "number",
+                        question: "Olá, {primeiro-nome}! 🏗️🧱 Bem-vindo(a) à nossa Loja de Material de Construção!\n\nComo podemos agilizar sua obra hoje?",
+                        invalidText: "Por favor, responda com o número da opção desejada (1 a 5).",
+                        maxErrors: 3,
+                        expireValue: 1,
+                        expireUnit: "days",
+                        options: [
+                            { id: "opt_basico", text: "Orçamento de Obra Básica (cimento, areia, tijolo, ferro)" },
+                            { id: "opt_acab", text: "Acabamento, Pisos, Tintas, Elétrica ou Hidráulica" },
+                            { id: "opt_entrega", text: "Consultar Status da Minha Entrega" },
+                            { id: "opt_pedreiro", text: "Sou Pedreiro / Engenheiro / Mestre de Obras (Parceiro)" },
+                            { id: "opt_vendedor", text: "Falar direto com um Vendedor" },
+                        ],
+                    },
+                },
+                {
+                    id: "mat_coleta",
+                    type: "content",
+                    position: { x: 740, y: 40 },
+                    data: {
+                        name: "Lista de Materiais & Frete",
+                        items: [
+                            {
+                                id: "in_mat_lista",
+                                kind: "input",
+                                question: "Perfeito! 📝 Pode digitar aqui os *materiais e quantidades* que você precisa (ou explicar em poucas palavras — se tiver foto da lista, já pode mandar logo em seguida):",
+                                answerType: "text",
+                                fieldKey: "lista-materiais-obra",
+                                fieldScope: "CONTACT",
+                                expireValue: 1,
+                                expireUnit: "days",
+                                errorMessage: "Me diga quais materiais você precisa orçar.",
+                                maxAttempts: 2,
+                            },
+                            {
+                                id: "in_mat_frete",
+                                kind: "input",
+                                question: "Qual o *bairro/cidade da obra* (para calcularmos o frete) e para *quando* você precisa receber?",
+                                answerType: "text",
+                                fieldKey: "bairro-prazo-obra",
+                                fieldScope: "CONTACT",
+                                expireValue: 1,
+                                expireUnit: "days",
+                                errorMessage: "Informe o bairro/cidade da entrega e o prazo desejado.",
+                                maxAttempts: 2,
+                            },
+                        ],
+                    },
+                },
+                {
+                    id: "mat_ia",
+                    type: "action",
+                    position: { x: 1120, y: 40 },
+                    data: {
+                        name: "Briefing IA & Vendedor",
+                        actions: [
+                            {
+                                id: "a_mat_ia",
+                                type: "ai_qualifier",
+                                provider: "auto",
+                                systemPrompt:
+                                    "Você é consultor de vendas de uma loja de material de construção. Monte um briefing curto e organizado para o vendedor montar o orçamento rápido: Cliente={nome-completo} ({telefone}), Materiais={lista-materiais-obra}, Bairro/Prazo={bairro-prazo-obra}. Sugira 1 item complementar (ex.: argamassa, impermeabilizante, rejunte, ferramentas) para aumentar o ticket e lembre o vendedor da próxima etapa da obra.",
+                                saveFieldKey: "resumo-orcamento-obra-ia",
+                                saveFieldScope: "CONTACT",
+                                replyToContact: false,
+                            },
+                            {
+                                id: "a_mat_pause",
+                                type: "pauseAutomation",
+                                forever: false,
+                                value: 45,
+                                unit: "minutes",
+                            },
+                        ],
+                    },
+                },
+                {
+                    id: "mat_ok",
+                    type: "content",
+                    position: { x: 1480, y: 40 },
+                    data: {
+                        name: "Confirmação do Orçamento",
+                        items: [
+                            {
+                                id: "c_mat_ok",
+                                kind: "text",
+                                text: "Show, {primeiro-nome}! ✅ Recebemos seu pedido de orçamento:\n\n🧱 Materiais: {lista-materiais-obra}\n🚚 Obra / Prazo: {bairro-prazo-obra}\n\n_(Se tiver foto da lista do pedreiro, pode enviar aqui agora mesmo!)_\n\nNosso vendedor já está calculando os melhores preços e condições no PIX/cartão e te responde em instantes! 💪",
+                            },
+                        ],
+                    },
+                },
+                {
+                    id: "mat_entrega",
+                    type: "content",
+                    position: { x: 740, y: 270 },
+                    data: {
+                        name: "Status da Entrega",
+                        items: [
+                            {
+                                id: "c_mat_ent",
+                                kind: "text",
+                                text: "🚚 Para consultar sua entrega rapidinho, me informe o *nome de quem comprou* ou o *número do pedido/nota* que nossa expedição já verifica a rota do caminhão pra você!",
+                            },
+                        ],
+                    },
+                },
+                {
+                    id: "mat_pedreiro",
+                    type: "content",
+                    position: { x: 740, y: 430 },
+                    data: {
+                        name: "Clube Pedreiro Parceiro",
+                        items: [
+                            {
+                                id: "c_mat_ped",
+                                kind: "text",
+                                text: "👷‍♂️ *Clube do Pedreiro & Engenheiro Parceiro!*\n\nQue bom ter você com a gente, {primeiro-nome}! Aqui profissionais da obra têm *atendimento prioritário, tabela diferenciada e bônus/indicação premiada* a cada obra fechada.\n\nPode mandar a lista da obra ou o contato do cliente aqui embaixo que nosso consultor já te atende com prioridade! 🤝",
+                            },
+                        ],
+                    },
+                },
+            ],
+            edges: [
+                { id: "mat_e1", source: "start", sourceHandle: "next", target: "mat_menu" },
+                { id: "mat_e2", source: "mat_menu", sourceHandle: "option:opt_basico", target: "mat_coleta" },
+                { id: "mat_e3", source: "mat_menu", sourceHandle: "option:opt_acab", target: "mat_coleta" },
+                { id: "mat_e4", source: "mat_menu", sourceHandle: "option:opt_entrega", target: "mat_entrega" },
+                { id: "mat_e5", source: "mat_menu", sourceHandle: "option:opt_pedreiro", target: "mat_pedreiro" },
+                { id: "mat_e6", source: "mat_menu", sourceHandle: "option:opt_vendedor", target: "mat_coleta" },
+                { id: "mat_e7", source: "mat_coleta", sourceHandle: "input:in_mat_frete:valid", target: "mat_ia" },
+                { id: "mat_e8", source: "mat_coleta", sourceHandle: "next", target: "mat_ia" },
+                { id: "mat_e9", source: "mat_ia", sourceHandle: "next", target: "mat_ok" },
+            ],
+        },
+    },
+    {
         id: "odontologia-clinica",
         name: "Odontologia & Clínica Médica — Triagem e Avaliação",
         niche: "Odontologia & Saúde",
