@@ -233,6 +233,8 @@ export default function CrmPage() {
     const [dealStatusFilter, setDealStatusFilter] = useState<"ACTIVE" | "OPEN" | "WON" | "LOST" | "ARCHIVED">("ACTIVE");
     const [dealOwnerFilter, setDealOwnerFilter] = useState<string>("ALL");
     const [dealPriorityFilter, setDealPriorityFilter] = useState<string>("ALL");
+    const [radarFilter, setRadarFilter] = useState<"ALL" | "STALLED" | "OVERDUE" | "HOT">("ALL");
+    const [stalledHours, setStalledHours] = useState<number>(48);
     const [dealSort, setDealSort] = useState<"FOLLOWUP_ASC" | "PRIORITY_DESC" | "UPDATED_DESC" | "CREATED_DESC" | "VALUE_DESC">("FOLLOWUP_ASC");
     const [sessionFilter, setSessionFilter] = useState<string>("ALL");
     const [draggedDealId, setDraggedDealId] = useState<string | null>(null);
@@ -269,8 +271,14 @@ export default function CrmPage() {
         followUp1: "",
         followUp2: "",
         followUp3: "",
+        stalledHours: 48,
+        weeklyReportEnabled: false,
+        weeklyReportPhone: "",
+        weeklyReportDay: 5,
+        weeklyReportHour: 18,
     });
     const [savingCrmAuto, setSavingCrmAuto] = useState(false);
+    const [sendingWeeklyReport, setSendingWeeklyReport] = useState(false);
 
     // Lost Reason Prompt
     const [lostModal, setLostModal] = useState<{ dealId: string; stageId: string; stageName: string } | null>(null);
@@ -453,6 +461,14 @@ export default function CrmPage() {
             if (dealPriorityFilter !== "ALL" && (d.priority || "NORMAL") !== dealPriorityFilter) {
                 return false;
             }
+            if (radarFilter !== "ALL") {
+                if (d.status !== "OPEN" || d.archivedAt) return false;
+                const nowMs = Date.now();
+                const refMs = new Date(d.lastInteractionAt || d.createdAt).getTime();
+                if (radarFilter === "STALLED" && nowMs - refMs < stalledHours * 3600_000) return false;
+                if (radarFilter === "OVERDUE" && (!d.followUpAt || new Date(d.followUpAt).getTime() > nowMs)) return false;
+                if (radarFilter === "HOT" && d.priority !== "URGENT" && d.priority !== "HIGH") return false;
+            }
             if (!q) return true;
             return (
                 d.title.toLowerCase().includes(q) ||
@@ -483,7 +499,48 @@ export default function CrmPage() {
             }
             return new Date(b.lastInteractionAt || b.createdAt).getTime() - new Date(a.lastInteractionAt || a.createdAt).getTime();
         });
-    }, [deals, currentPipeline, sessionFilter, dealSearch, dealStatusFilter, dealOwnerFilter, dealPriorityFilter, dealSort, currentUserId]);
+    }, [deals, currentPipeline, sessionFilter, dealSearch, dealStatusFilter, dealOwnerFilter, dealPriorityFilter, radarFilter, stalledHours, dealSort, currentUserId]);
+
+    const radarStats = useMemo(() => {
+        const nowMs = Date.now();
+        const cutoffMs = stalledHours * 3600_000;
+        const baseOpen = deals.filter((d) => {
+            if (d.archivedAt || d.status !== "OPEN") return false;
+            if (currentPipeline && d.pipelineId !== currentPipeline.id) return false;
+            if (
+                sessionFilter !== "ALL" &&
+                d.session?.sessionId !== sessionFilter &&
+                d.sessionId !== sessionFilter
+            ) {
+                return false;
+            }
+            return true;
+        });
+
+        let stalledCount = 0;
+        let stalledCents = 0;
+        let overdueCount = 0;
+        let overdueCents = 0;
+        let hotCount = 0;
+        let hotCents = 0;
+
+        for (const d of baseOpen) {
+            const refMs = new Date(d.lastInteractionAt || d.createdAt).getTime();
+            if (nowMs - refMs >= cutoffMs) {
+                stalledCount += 1;
+                stalledCents += d.valueCents;
+            }
+            if (d.followUpAt && new Date(d.followUpAt).getTime() <= nowMs) {
+                overdueCount += 1;
+                overdueCents += d.valueCents;
+            }
+            if (d.priority === "URGENT" || d.priority === "HIGH") {
+                hotCount += 1;
+                hotCents += d.valueCents;
+            }
+        }
+        return { stalledCount, stalledCents, overdueCount, overdueCents, hotCount, hotCents };
+    }, [deals, currentPipeline, sessionFilter, stalledHours]);
 
     useEffect(() => {
         const board = boardScrollRef.current;
@@ -866,7 +923,15 @@ export default function CrmPage() {
                     followUp1: d.followUpTemplates?.[0] || "",
                     followUp2: d.followUpTemplates?.[1] || "",
                     followUp3: d.followUpTemplates?.[2] || "",
+                    stalledHours: Number(d.stalledHours) || 48,
+                    weeklyReportEnabled: Boolean(d.weeklyReportEnabled),
+                    weeklyReportPhone: d.weeklyReportPhone || "",
+                    weeklyReportDay: typeof d.weeklyReportDay === "number" ? d.weeklyReportDay : 5,
+                    weeklyReportHour: typeof d.weeklyReportHour === "number" ? d.weeklyReportHour : 18,
                 });
+                if (typeof d.stalledHours === "number" && d.stalledHours >= 12) {
+                    setStalledHours(d.stalledHours);
+                }
             }
             setCrmAutoModalOpen(true);
         } catch {
@@ -893,16 +958,50 @@ export default function CrmPage() {
                         crmAutoForm.followUp2.trim(),
                         crmAutoForm.followUp3.trim(),
                     ],
+                    stalledHours: Number(crmAutoForm.stalledHours) || 48,
+                    weeklyReportEnabled: crmAutoForm.weeklyReportEnabled,
+                    weeklyReportPhone: crmAutoForm.weeklyReportPhone.trim(),
+                    weeklyReportDay: Number(crmAutoForm.weeklyReportDay),
+                    weeklyReportHour: Number(crmAutoForm.weeklyReportHour),
                 }),
             });
             const json = await res.json();
             if (!res.ok) throw new Error(json.message);
+            setStalledHours(Number(crmAutoForm.stalledHours) || 48);
             toast.success("Automações WhatsApp ↔ CRM salvas!");
             setCrmAutoModalOpen(false);
         } catch (err: any) {
             toast.error(err.message || "Erro ao salvar automações");
         } finally {
             setSavingCrmAuto(false);
+        }
+    };
+
+    const handleSendWeeklyReportNow = async () => {
+        const sessSlug = activeSessionSlug || sessions[0]?.sessionId;
+        if (!sessSlug) {
+            toast.error("Nenhuma sessão do WhatsApp disponível");
+            return;
+        }
+        const phone = crmAutoForm.weeklyReportPhone.trim();
+        if (!phone) {
+            toast.error("Informe o número do WhatsApp do dono (com DDD) para enviar.");
+            return;
+        }
+        setSendingWeeklyReport(true);
+        try {
+            const res = await fetch("/api/crm/weekly-report/send", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ sessionId: sessSlug, phone }),
+            });
+            const json = await res.json();
+            if (!res.ok) throw new Error(json.message || "Falha ao enviar relatório");
+            toast.success(json.message || "Relatório executivo enviado no WhatsApp!");
+        } catch (err: any) {
+            toast.error(err.message || "Erro ao enviar relatório");
+        } finally {
+            setSendingWeeklyReport(false);
         }
     };
 
@@ -1528,6 +1627,87 @@ export default function CrmPage() {
                                 </div>
                             </CardContent>
                         </Card>
+                    </div>
+
+                    {/* RADAR DE DINHEIRO PARADO */}
+                    <div
+                        className={`flex flex-wrap items-center justify-between gap-2.5 rounded-xl border px-4 py-2.5 transition-colors ${
+                            radarStats.stalledCount > 0 || radarStats.overdueCount > 0
+                                ? "border-amber-500/40 bg-amber-500/10"
+                                : "border-border/70 bg-muted/40"
+                        }`}
+                    >
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                                <AlertTriangle
+                                    className={`h-4 w-4 ${
+                                        radarStats.stalledCount > 0 || radarStats.overdueCount > 0
+                                            ? "text-amber-600 dark:text-amber-400"
+                                            : "text-emerald-600"
+                                    }`}
+                                />
+                                Radar de Dinheiro Parado:
+                            </span>
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant={radarFilter === "STALLED" ? "default" : "outline"}
+                                className="h-7 gap-1.5 px-2.5 text-xs"
+                                onClick={() => setRadarFilter(radarFilter === "STALLED" ? "ALL" : "STALLED")}
+                            >
+                                <span>❄️ Parados +{stalledHours}h</span>
+                                <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
+                                    {radarStats.stalledCount} • {formatBRL(radarStats.stalledCents)}
+                                </Badge>
+                            </Button>
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant={radarFilter === "OVERDUE" ? "default" : "outline"}
+                                className="h-7 gap-1.5 px-2.5 text-xs"
+                                onClick={() => setRadarFilter(radarFilter === "OVERDUE" ? "ALL" : "OVERDUE")}
+                            >
+                                <span>⏰ Follow-ups vencidos</span>
+                                <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
+                                    {radarStats.overdueCount}
+                                </Badge>
+                            </Button>
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant={radarFilter === "HOT" ? "default" : "outline"}
+                                className="h-7 gap-1.5 px-2.5 text-xs"
+                                onClick={() => setRadarFilter(radarFilter === "HOT" ? "ALL" : "HOT")}
+                            >
+                                <span>🔥 Quentes / Alta prior.</span>
+                                <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
+                                    {radarStats.hotCount} • {formatBRL(radarStats.hotCents)}
+                                </Badge>
+                            </Button>
+                            {radarFilter !== "ALL" && (
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
+                                    className="h-7 px-2 text-xs text-muted-foreground"
+                                    onClick={() => setRadarFilter("ALL")}
+                                >
+                                    Limpar radar
+                                </Button>
+                            )}
+                        </div>
+                        {!isStaff && (
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className="h-7 gap-1.5 px-2.5 text-xs"
+                                onClick={openCrmAutoModal}
+                            >
+                                <Send className="h-3.5 w-3.5 text-emerald-600" />
+                                Relatório Semanal no WhatsApp
+                            </Button>
+                        )}
                     </div>
 
                     {loading ? (
@@ -2923,6 +3103,112 @@ export default function CrmPage() {
                                 className="text-xs"
                             />
                         </div>
+
+                        <div className="space-y-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3.5">
+                            <div className="flex items-center justify-between gap-2">
+                                <div>
+                                    <p className="text-sm font-semibold">📊 Relatório Executivo Semanal no WhatsApp (Modo Dono)</p>
+                                    <p className="text-xs text-muted-foreground">
+                                        Envia automaticamente toda semana um resumo com leads, vendas fechadas, dinheiro parado e ranking da equipe.
+                                    </p>
+                                </div>
+                                <Switch
+                                    checked={crmAutoForm.weeklyReportEnabled}
+                                    onCheckedChange={(checked) =>
+                                        setCrmAutoForm({ ...crmAutoForm, weeklyReportEnabled: checked })
+                                    }
+                                />
+                            </div>
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                <div className="space-y-1.5">
+                                    <Label>WhatsApp do Dono (com DDD)</Label>
+                                    <Input
+                                        placeholder="Ex.: 11999998888"
+                                        value={crmAutoForm.weeklyReportPhone}
+                                        onChange={(e) =>
+                                            setCrmAutoForm({ ...crmAutoForm, weeklyReportPhone: e.target.value })
+                                        }
+                                    />
+                                </div>
+                                <div className="space-y-1.5">
+                                    <Label>Considerar negócio parado após (horas)</Label>
+                                    <Input
+                                        type="number"
+                                        min={12}
+                                        max={720}
+                                        value={crmAutoForm.stalledHours}
+                                        onChange={(e) =>
+                                            setCrmAutoForm({
+                                                ...crmAutoForm,
+                                                stalledHours: Math.max(12, Number(e.target.value) || 48),
+                                            })
+                                        }
+                                    />
+                                </div>
+                            </div>
+                            <div className="grid grid-cols-2 gap-3">
+                                <div className="space-y-1.5">
+                                    <Label>Dia da semana do envio</Label>
+                                    <Select
+                                        value={String(crmAutoForm.weeklyReportDay)}
+                                        onValueChange={(val) =>
+                                            setCrmAutoForm({ ...crmAutoForm, weeklyReportDay: Number(val) })
+                                        }
+                                    >
+                                        <SelectTrigger>
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="1">Segunda-feira</SelectItem>
+                                            <SelectItem value="2">Terça-feira</SelectItem>
+                                            <SelectItem value="3">Quarta-feira</SelectItem>
+                                            <SelectItem value="4">Quinta-feira</SelectItem>
+                                            <SelectItem value="5">Sexta-feira</SelectItem>
+                                            <SelectItem value="6">Sábado</SelectItem>
+                                            <SelectItem value="0">Domingo</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                                <div className="space-y-1.5">
+                                    <Label>Horário do envio</Label>
+                                    <Select
+                                        value={String(crmAutoForm.weeklyReportHour)}
+                                        onValueChange={(val) =>
+                                            setCrmAutoForm({ ...crmAutoForm, weeklyReportHour: Number(val) })
+                                        }
+                                    >
+                                        <SelectTrigger>
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {[7, 8, 9, 10, 12, 14, 16, 17, 18, 19, 20].map((h) => (
+                                                <SelectItem key={h} value={String(h)}>
+                                                    {String(h).padStart(2, "0")}:00
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                            </div>
+                            <div className="flex justify-end">
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={sendingWeeklyReport || !crmAutoForm.weeklyReportPhone.trim()}
+                                    onClick={handleSendWeeklyReportNow}
+                                    className="gap-1.5"
+                                >
+                                    {sendingWeeklyReport ? (
+                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                    ) : (
+                                        <Send className="h-3.5 w-3.5 text-emerald-600" />
+                                    )}
+                                    Enviar relatório agora (teste)
+                                </Button>
+                            </div>
+                        </div>
+
                         <DialogFooter>
                             <Button type="button" variant="outline" onClick={() => setCrmAutoModalOpen(false)}>
                                 Cancelar

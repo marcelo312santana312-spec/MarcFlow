@@ -18,9 +18,19 @@ export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
         version: "v2.11.0",
         date: "2026-12-17",
-        title: "Galeria de 19 Templates Prontos Orientados a Receita",
-        summary: "Mais 11 fluxos prontos em 1 clique — 7 novos segmentos comerciais e 4 máquinas de receita (recuperação, indicação premiada, Google 5 estrelas e clube de assinatura), agora com filtros por objetivo e segmento.",
+        title: "Radar de Dinheiro Parado, Relatório Semanal no WhatsApp & 19 Templates de Receita",
+        summary: "Novo Radar no CRM destacando negócios parados/quentes em 1 clique, Relatório Executivo Semanal automático no WhatsApp do dono (Modo Dono) e Galeria expandida para 19 templates prontos com filtros.",
         items: [
+            {
+                category: "feature",
+                title: "Radar de Dinheiro Parado no topo do CRM (filtro em 1 clique)",
+                description: "Mostra em tempo real quantos negócios e quanto em R$ estão parados há +48h (configurável), follow-ups vencidos e leads quentes/alta prioridade com filtro instantâneo no Kanban.",
+            },
+            {
+                category: "feature",
+                title: "Relatório Executivo Semanal no WhatsApp do Dono (Modo Dono)",
+                description: "Envia automaticamente toda semana (dia e hora configuráveis, além de botão de envio imediato para teste) o resumo de novos leads, vendas fechadas, conversão, dinheiro parado, ranking da equipe e ação recomendada.",
+            },
             {
                 category: "feature",
                 title: "7 novos segmentos prontos para ativar em 1 clique",

@@ -10,6 +10,11 @@ const crmSettingsSchema = z.object({
     autoLeadPipelineId: z.string().nullable().optional(),
     autoSlaMinutes: z.number().int().min(5).max(1440).optional(),
     followUpTemplates: z.array(z.string().min(1).max(1000)).length(3).optional(),
+    stalledHours: z.number().int().min(12).max(720).optional(),
+    weeklyReportEnabled: z.boolean().optional(),
+    weeklyReportPhone: z.string().max(32).optional(),
+    weeklyReportDay: z.number().int().min(0).max(6).optional(),
+    weeklyReportHour: z.number().int().min(0).max(23).optional(),
 });
 
 export async function GET(req: NextRequest) {
@@ -85,6 +90,11 @@ export async function PUT(req: NextRequest) {
             ...(input.autoLeadPipelineId !== undefined && { autoLeadPipelineId: input.autoLeadPipelineId }),
             ...(input.autoSlaMinutes !== undefined && { autoSlaMinutes: input.autoSlaMinutes }),
             ...(input.followUpTemplates !== undefined && { followUpTemplates: input.followUpTemplates }),
+            ...(input.stalledHours !== undefined && { stalledHours: input.stalledHours }),
+            ...(input.weeklyReportEnabled !== undefined && { weeklyReportEnabled: input.weeklyReportEnabled }),
+            ...(input.weeklyReportPhone !== undefined && { weeklyReportPhone: input.weeklyReportPhone.trim() }),
+            ...(input.weeklyReportDay !== undefined && { weeklyReportDay: input.weeklyReportDay }),
+            ...(input.weeklyReportHour !== undefined && { weeklyReportHour: input.weeklyReportHour }),
         };
 
         await prisma.session.update({

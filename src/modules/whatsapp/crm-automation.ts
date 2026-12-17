@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import { isLidJid, resolveToPhoneJid } from "@/lib/jid-utils";
 import { redactCrmSettings } from "@/lib/crm-settings";
+import { sendWeeklyExecutiveReportForSession } from "./crm-weekly-report";
 import { waManager } from "./manager";
 
 let crmTickRunning = false;
@@ -234,6 +235,31 @@ async function processAppointmentReminders(now: Date, tz: string) {
     }
 }
 
+async function processWeeklyExecutiveReports(now: Date, tz: string) {
+    const localNow = moment(now).tz(tz);
+    const currentDay = localNow.day(); // 0=Dom ... 6=Sáb
+    const currentHour = localNow.hour();
+    const currentWeekKey = `${localNow.isoWeekYear()}-W${String(localNow.isoWeek()).padStart(2, "0")}`;
+
+    const sessions = await prisma.session.findMany({
+        where: { status: "CONNECTED" },
+        select: { id: true, sessionId: true, config: true },
+    });
+
+    for (const s of sessions) {
+        const crmCfg = redactCrmSettings((s.config as any)?.crm);
+        if (!crmCfg.weeklyReportEnabled || !crmCfg.weeklyReportPhone) continue;
+        if (crmCfg.weeklyReportLastSentWeek === currentWeekKey) continue;
+        if (currentDay !== crmCfg.weeklyReportDay || currentHour < crmCfg.weeklyReportHour) continue;
+
+        await sendWeeklyExecutiveReportForSession({
+            sessionDbId: s.id,
+            tz,
+            markWeekKey: currentWeekKey,
+        });
+    }
+}
+
 export async function runCrmAutomationsTick(): Promise<void> {
     if (crmTickRunning) return;
     crmTickRunning = true;
@@ -242,6 +268,7 @@ export async function runCrmAutomationsTick(): Promise<void> {
         const tz = await getSystemTz();
         await processDealFollowUps(now);
         await processAppointmentReminders(now, tz);
+        await processWeeklyExecutiveReports(now, tz);
     } catch (err) {
         logger.error("CrmAutomation", "Erro no tick de automações de CRM", err);
     } finally {
