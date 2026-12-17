@@ -16,6 +16,29 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.10.0",
+        date: "2026-12-16",
+        title: "Diagnóstico de Fluxos em Tempo Real, Checklist de Saúde e Reset de Teste",
+        summary: "Acaba com a dúvida de por que um fluxo não disparou: checklist automático, log em tempo real dos motivos de bloqueio e reset de contato em 1 clique.",
+        items: [
+            {
+                category: "feature",
+                title: "Painel \"Diagnóstico & Saúde do Fluxo\" no Editor de Fluxos",
+                description: "Novo botão Diagnóstico no topo do editor (com alerta visual automático) validando publicação, status ativo, gatilhos configurados, erros estruturais e status da conexão WhatsApp.",
+            },
+            {
+                category: "feature",
+                title: "Log em tempo real: \"Por que disparou ou não disparou?\"",
+                description: "Mostra em português o motivo exato de cada mensagem recebida na sessão (ex.: bot pausado por atendimento humano, execução anterior presa, gatilho Primeira Mensagem em contato antigo ou palavra-chave diferente).",
+            },
+            {
+                category: "feature",
+                title: "Botão \"Resetar contato para teste\" em 1 clique",
+                description: "Encerra execuções travadas e limpa a pausa humana de 30 minutos do número informado para retestar o fluxo imediatamente.",
+            },
+        ],
+    },
+    {
         version: "v2.9.1",
         date: "2026-12-16",
         title: "Transferência Segura de Cards ao Excluir Sessão & Proteção no Sincronismo",

@@ -9,7 +9,7 @@ import {
     type Connection, type Edge, type EdgeProps, type Node, type NodeMouseHandler, type IsValidConnection,
 } from "@xyflow/react";
 import {
-    AlertTriangle, ArrowLeft, BarChart3, Bot, Check, CloudOff, History, Loader2, Maximize, Play, Plus, Redo2, Rocket, SlidersHorizontal, Trash2, Undo2, Users, X, Zap,
+    Activity, AlertTriangle, ArrowLeft, BarChart3, Bot, Check, CloudOff, History, Loader2, Maximize, Play, Plus, Redo2, Rocket, SlidersHorizontal, Trash2, Undo2, Users, X, Zap,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -27,6 +27,7 @@ import { EditorContext, type EditorApi, type FlowMeta } from "./editor-context";
 import { BotVarsDialog, IssuesList, RunsSheet, SimulatorSheet, TestDialog, TriggersDialog, type Trigger } from "./flow-dialogs";
 import { DispatchFlowDialog } from "./flow-survey-dialogs";
 import { ResponsesSheet } from "./flow-responses-sheet";
+import { FlowDiagnosticsDialog } from "./flow-diagnostics-dialog";
 
 export interface LoadedFlow {
     id: string;
@@ -87,7 +88,7 @@ export function FlowEditor({ sessionId, initial, initialMeta }: { sessionId: str
     const [toDelete, setToDelete] = useState<string | null>(null);
     const [addOpen, setAddOpen] = useState(false);
     const [issuesOpen, setIssuesOpen] = useState(false);
-    const [dialog, setDialog] = useState<"triggers" | "test" | "runs" | "settings" | "simulate" | "dispatch" | "responses" | null>(null);
+    const [dialog, setDialog] = useState<"triggers" | "test" | "runs" | "settings" | "simulate" | "dispatch" | "responses" | "diagnostics" | null>(null);
     const [busy, setBusy] = useState<"publish" | null>(null);
 
     const revision = useRef(initial.draftRevision);
@@ -311,6 +312,7 @@ export function FlowEditor({ sessionId, initial, initialMeta }: { sessionId: str
 
     const panelNode = panelId ? graph.nodes.find(n => n.id === panelId) : undefined;
     const unpublished = published !== null && published !== serialized;
+    const hasHealthWarning = published === null || unpublished || status !== "ACTIVE" || triggers.length === 0 || errors.length > 0;
 
     return (
         <EditorContext.Provider value={ctx}>
@@ -343,6 +345,19 @@ export function FlowEditor({ sessionId, initial, initialMeta }: { sessionId: str
                         <Button variant="secondary" size="sm" onClick={() => setDialog("settings")} title="Valores usados nas mensagens (preço, links...)"><SlidersHorizontal className="h-4 w-4" /><span className="hidden xl:inline">Configurações</span></Button>
                         <Button variant="secondary" size="sm" onClick={() => setDialog("simulate")} title="Conversar com o rascunho sem enviar nada pelo WhatsApp"><Bot className="h-4 w-4" /><span className="hidden xl:inline">Simular</span></Button>
                         <Button variant="secondary" size="sm" onClick={() => setDialog("test")}><Play className="h-4 w-4" /><span className="hidden xl:inline">Testar</span></Button>
+                        <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => setDialog("diagnostics")}
+                            title="Ver checklist de saúde, resetar contato para teste e diagnóstico de gatilhos"
+                            className="relative"
+                        >
+                            <Activity className="h-4 w-4" />
+                            <span className="hidden xl:inline">Diagnóstico</span>
+                            {hasHealthWarning && (
+                                <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-amber-500 ring-2 ring-card" />
+                            )}
+                        </Button>
                         <Popover open={issuesOpen} onOpenChange={setIssuesOpen}>
                             <PopoverTrigger asChild>
                                 <Button size="sm" onClick={e => { e.preventDefault(); publish(); }} disabled={busy === "publish"}>
@@ -423,6 +438,20 @@ export function FlowEditor({ sessionId, initial, initialMeta }: { sessionId: str
             }} />}
             {dialog === "runs" && <RunsSheet open onOpenChange={o => setDialog(o ? "runs" : null)} sessionId={sessionId} flowId={initial.id} />}
             {dialog === "responses" && <ResponsesSheet open onOpenChange={o => setDialog(o ? "responses" : null)} sessionId={sessionId} flowId={initial.id} />}
+            {dialog === "diagnostics" && (
+                <FlowDiagnosticsDialog
+                    open
+                    onOpenChange={o => setDialog(o ? "diagnostics" : null)}
+                    sessionId={sessionId}
+                    flowStatus={status}
+                    isPublished={published !== null}
+                    hasUnpublishedChanges={unpublished}
+                    triggersCount={triggers.length}
+                    graphErrorsCount={errors.length}
+                    onOpenTriggers={() => setDialog("triggers")}
+                    onPublish={() => publish()}
+                />
+            )}
             {dialog === "dispatch" && <DispatchFlowDialog
                 open
                 onOpenChange={o => setDialog(o ? "dispatch" : null)}

@@ -56,7 +56,69 @@ class StopRun extends Error { }
 export const isSimJid = (jid: string) => jid.endsWith("@sim");
 
 // ---------- per-contact serialization (single process: the custom server runs Next + Baileys together) ----------
-const g = global as unknown as { __flowQueues?: Map<string, Promise<unknown>>; __flowTimer?: NodeJS.Timeout; __flowMultiTimers?: Map<string, NodeJS.Timeout> };
+export interface FlowDiagnosticEvent {
+    id: string;
+    ts: string;
+    jid: string;
+    text: string;
+    outcome: "TRIGGERED" | "BLOCKED";
+    reason: string;
+    flowName?: string;
+}
+
+const MAX_DIAGNOSTICS_PER_SESSION = 50;
+const g = global as unknown as {
+    __flowQueues?: Map<string, Promise<unknown>>;
+    __flowTimer?: NodeJS.Timeout;
+    __flowMultiTimers?: Map<string, NodeJS.Timeout>;
+    __flowDiagnostics?: Map<string, FlowDiagnosticEvent[]>;
+};
+const diagnosticsStore = (g.__flowDiagnostics ??= new Map());
+
+function recordDiagnostic(sessionId: string, ev: Omit<FlowDiagnosticEvent, "id" | "ts">) {
+    const list = diagnosticsStore.get(sessionId) ?? [];
+    list.unshift({
+        id: crypto.randomUUID(),
+        ts: new Date().toISOString(),
+        ...ev,
+    });
+    if (list.length > MAX_DIAGNOSTICS_PER_SESSION) {
+        list.length = MAX_DIAGNOSTICS_PER_SESSION;
+    }
+    diagnosticsStore.set(sessionId, list);
+}
+
+export function getFlowDiagnostics(sessionId: string): FlowDiagnosticEvent[] {
+    return diagnosticsStore.get(sessionId) ?? [];
+}
+
+export async function resetContactForFlowTest(dbSessionId: string, jids: string[]) {
+    const uniqueJids = Array.from(new Set(jids.filter(Boolean)));
+    if (uniqueJids.length === 0) return { cancelledRuns: 0, clearedPauses: 0 };
+
+    const [runsRes, pauseRes] = await Promise.all([
+        prisma.flowRun.updateMany({
+            where: {
+                sessionId: dbSessionId,
+                contactJid: { in: uniqueJids },
+                status: { in: ACTIVE },
+            },
+            data: { status: "CANCELLED", wait: Prisma.DbNull, resumeAt: null },
+        }),
+        prisma.contactFlowData.updateMany({
+            where: {
+                sessionId: dbSessionId,
+                contactJid: { in: uniqueJids },
+            },
+            data: { pausedUntil: null, autoReplyOffUntil: null },
+        }),
+    ]);
+
+    return {
+        cancelledRuns: runsRes.count,
+        clearedPauses: pauseRes.count,
+    };
+}
 const queues = (g.__flowQueues ??= new Map());
 const multiTimers = (g.__flowMultiTimers ??= new Map());
 
@@ -734,29 +796,95 @@ async function timeoutPath(ctx: Ctx, handle: string) {
 export function onIncomingMessage(sessionId: string, dbSessionId: string, msg: IncomingMessage) {
     const jid = msg.remoteJid;
     if (msg.fromMe || !jid || jid.endsWith("@g.us") || jid === "status@broadcast" || jid.endsWith("@newsletter")) return;
+    const textPreview = (msg.content || `[${msg.type}]`).slice(0, 120);
     enqueue(`${dbSessionId}:${jid}`, async () => {
         const active = await prisma.flowRun.findFirst({ where: { sessionId: dbSessionId, contactJid: jid, status: { in: ACTIVE } }, orderBy: { startedAt: "desc" } });
         if (active) {
-            if (active.lastKeyId === msg.keyId || active.status !== "WAITING_INPUT") return;
+            if (active.lastKeyId === msg.keyId) return;
+            if (active.status !== "WAITING_INPUT") {
+                recordDiagnostic(sessionId, {
+                    jid,
+                    text: textPreview,
+                    outcome: "BLOCKED",
+                    reason: `Já existe uma execução anterior em aberto (${active.status}) para este contato. Use "Resetar contato para teste" para liberar.`,
+                });
+                return;
+            }
+            recordDiagnostic(sessionId, {
+                jid,
+                text: textPreview,
+                outcome: "TRIGGERED",
+                reason: "Resposta entregue ao fluxo que já estava aguardando entrada deste contato.",
+            });
             return handleInput(await loadCtx(active, sessionId, msg.content || ""), msg);
         }
 
         const fd = await flowData(dbSessionId, jid);
-        if (fd?.pausedUntil && fd.pausedUntil > new Date()) return;
+        if (fd?.pausedUntil && fd.pausedUntil > new Date()) {
+            const until = fd.pausedUntil.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+            recordDiagnostic(sessionId, {
+                jid,
+                text: textPreview,
+                outcome: "BLOCKED",
+                reason: `Bot pausado por atendimento humano até ${until}. Use "Resetar contato para teste" para retestar agora.`,
+            });
+            return;
+        }
 
         const flows = await prisma.flow.findMany({ where: { sessionId: dbSessionId, status: "ACTIVE", publishedGraph: { not: Prisma.DbNull } }, include: { triggers: true } });
-        if (!flows.length) return;
+        if (!flows.length) {
+            recordDiagnostic(sessionId, {
+                jid,
+                text: textPreview,
+                outcome: "BLOCKED",
+                reason: "Nenhum fluxo está Ativo e Publicado nesta sessão WhatsApp (verifique se clicou em Publicar).",
+            });
+            return;
+        }
         const all = flows.flatMap(f => f.triggers.map(t => ({ t, f })));
+        if (!all.length) {
+            recordDiagnostic(sessionId, {
+                jid,
+                text: textPreview,
+                outcome: "BLOCKED",
+                reason: "Há fluxo(s) ativo(s), mas nenhum gatilho configurado (adicione Palavra-chave, Primeira Mensagem ou Qualquer Mensagem).",
+            });
+            return;
+        }
         const text = msg.content || "";
         let hit = all.filter(x => x.t.type === "KEYWORD" && matchKeyword(text, x.t.keyword || "", x.t.matchType || "EXACT"))
             .sort((a, b) => b.t.priority - a.t.priority)[0];
+        let firstMessageCount: number | null = null;
         if (!hit && all.some(x => x.t.type === "FIRST_MESSAGE")) {
-            const count = await prisma.message.count({ where: { sessionId: dbSessionId, remoteJid: jid } });
-            if (count <= 1) hit = all.filter(x => x.t.type === "FIRST_MESSAGE").sort((a, b) => b.t.priority - a.t.priority)[0];
+            firstMessageCount = await prisma.message.count({ where: { sessionId: dbSessionId, remoteJid: jid } });
+            if (firstMessageCount <= 1) hit = all.filter(x => x.t.type === "FIRST_MESSAGE").sort((a, b) => b.t.priority - a.t.priority)[0];
         }
         if (!hit) hit = all.filter(x => x.t.type === "ANY_MESSAGE").sort((a, b) => b.t.priority - a.t.priority)[0];
-        if (!hit) return;
+        if (!hit) {
+            const reasons: string[] = [];
+            if (firstMessageCount !== null && firstMessageCount > 1) {
+                reasons.push(`gatilho "Primeira Mensagem" ignorado porque este contato já possui ${firstMessageCount} mensagens no histórico`);
+            }
+            const kws = all.filter(x => x.t.type === "KEYWORD" && x.t.keyword).map(x => `"${x.t.keyword}" (${x.t.matchType || "EXACT"})`);
+            if (kws.length > 0) {
+                reasons.push(`texto não casou com as palavras-chave: ${kws.slice(0, 5).join(", ")}`);
+            }
+            recordDiagnostic(sessionId, {
+                jid,
+                text: textPreview,
+                outcome: "BLOCKED",
+                reason: reasons.length ? reasons.join("; ") : "Nenhum gatilho ativo correspondeu à mensagem.",
+            });
+            return;
+        }
 
+        recordDiagnostic(sessionId, {
+            jid,
+            text: textPreview,
+            outcome: "TRIGGERED",
+            flowName: hit.f.name,
+            reason: `Fluxo "${hit.f.name}" iniciado pelo gatilho ${hit.t.type}${hit.t.keyword ? ` ("${hit.t.keyword}")` : ""}.`,
+        });
         logger.info("Flow", `Starting flow "${hit.f.name}" for ${jid}`);
         await startRun({ flowId: hit.f.id, graph: hit.f.publishedGraph as unknown as FlowGraph, dbSessionId, sessionId, jid, keyId: msg.keyId, text });
     }).catch(e => logger.error("Flow", "incoming handler failed", e));
