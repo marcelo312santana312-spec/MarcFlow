@@ -16,6 +16,29 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.10.1",
+        date: "2026-12-16",
+        title: "Novos Templates Prontos por Nicho (Barbearia, Manicure e Seguradora)",
+        summary: "Mais 3 fluxos completos prontos para ativar em 1 clique com menu interativo, coleta de dados e qualificação por IA.",
+        items: [
+            {
+                category: "feature",
+                title: "Template pronto: Barbearia (Agendamento & Tabela de Cortes)",
+                description: "Fluxo completo com menu de serviços (Corte, Barba, Combo), tabela de valores editável, endereço e coleta de dia/horário/barbeiro com resumo por IA.",
+            },
+            {
+                category: "feature",
+                title: "Template pronto: Manicure & Nail Designer",
+                description: "Menu para Alongamento, Manutenção e Tradicional, verificação de remoção, preferência de horário e tabela de serviços.",
+            },
+            {
+                category: "feature",
+                title: "Template pronto: Seguradora & Proteção Veicular",
+                description: "Fluxo de cotação e renovação coletando modelo/ano, placa e CEP/cidade, gerando briefing automático por IA para o consultor + atalho de Assistência 24h.",
+            },
+        ],
+    },
+    {
         version: "v2.10.0",
         date: "2026-12-16",
         title: "Diagnóstico de Fluxos em Tempo Real, Checklist de Saúde e Reset de Teste",

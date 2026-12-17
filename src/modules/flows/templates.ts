@@ -602,4 +602,436 @@ export const FLOW_TEMPLATES: FlowTemplate[] = [
             ],
         },
     },
+    {
+        id: "barbearia-agendamento",
+        name: "Barbearia — Agendamento & Tabela de Cortes",
+        niche: "Barbearia",
+        badge: "Pronto p/ usar",
+        description: "Recepciona o cliente, mostra serviços (Corte, Barba, Combo), coleta barbeiro e horário preferido, qualifica com IA e avisa a equipe.",
+        trigger: { type: "KEYWORD", keyword: "agendar", matchType: "CONTAINS" },
+        graph: {
+            nodes: [
+                { id: "start", type: "start", position: { x: 60, y: 180 }, data: {} },
+                {
+                    id: "barb_menu",
+                    type: "menu",
+                    position: { x: 320, y: 120 },
+                    data: {
+                        name: "Menu Barbearia",
+                        mode: "number",
+                        question: "Fala, {primeiro-nome}! 💈 Bem-vindo à nossa Barbearia!\nComo posso te ajudar hoje?",
+                        invalidText: "Responda apenas com o número da opção (1 a 4).",
+                        maxErrors: 3,
+                        expireValue: 1,
+                        expireUnit: "days",
+                        options: [
+                            { id: "opt_agendar", text: "Agendar Corte / Barba" },
+                            { id: "opt_valores", text: "Ver Tabela de Valores" },
+                            { id: "opt_endereco", text: "Endereço e Horário de Funcionamento" },
+                            { id: "opt_humano", text: "Falar com um Barbeiro" },
+                        ],
+                    },
+                },
+                {
+                    id: "barb_servico",
+                    type: "menu",
+                    position: { x: 700, y: 20 },
+                    data: {
+                        name: "Escolha do Serviço",
+                        mode: "number",
+                        question: "Show! Qual serviço você deseja agendar?",
+                        invalidText: "Escolha uma opção de 1 a 4.",
+                        maxErrors: 3,
+                        expireValue: 1,
+                        expireUnit: "days",
+                        options: [
+                            { id: "srv_corte", text: "Corte Masculino" },
+                            { id: "srv_barba", text: "Barba Completa" },
+                            { id: "srv_combo", text: "Combo Corte + Barba" },
+                            { id: "srv_sobrancelha", text: "Corte + Barba + Sobrancelha" },
+                        ],
+                    },
+                },
+                {
+                    id: "barb_coleta",
+                    type: "content",
+                    position: { x: 1080, y: 20 },
+                    data: {
+                        name: "Dia, Horário e Barbeiro",
+                        items: [
+                            {
+                                id: "in_barb_horario",
+                                kind: "input",
+                                question: "Qual dia e horário você prefere? (Se tiver preferência de barbeiro, já pode colocar aqui também!)",
+                                answerType: "text",
+                                fieldKey: "agendamento-barbearia",
+                                fieldScope: "CONTACT",
+                                expireValue: 1,
+                                expireUnit: "days",
+                                errorMessage: "Informe o dia e horário desejados em texto.",
+                                maxAttempts: 2,
+                            },
+                        ],
+                    },
+                },
+                {
+                    id: "barb_ia",
+                    type: "action",
+                    position: { x: 1440, y: 20 },
+                    data: {
+                        name: "Resumo IA & Pausa",
+                        actions: [
+                            {
+                                id: "a_barb_ia",
+                                type: "ai_qualifier",
+                                provider: "auto",
+                                systemPrompt:
+                                    "Você é o recepcionista de uma barbearia. Resuma em 2 linhas o pedido de agendamento de {nome-completo} ({telefone}) com base na preferência: {agendamento-barbearia}.",
+                                saveFieldKey: "resumo-barbearia-ia",
+                                saveFieldScope: "CONTACT",
+                                replyToContact: false,
+                            },
+                            {
+                                id: "a_barb_pause",
+                                type: "pauseAutomation",
+                                forever: false,
+                                value: 30,
+                                unit: "minutes",
+                            },
+                        ],
+                    },
+                },
+                {
+                    id: "barb_ok",
+                    type: "content",
+                    position: { x: 1780, y: 20 },
+                    data: {
+                        name: "Confirmação",
+                        items: [
+                            {
+                                id: "c_barb_ok",
+                                kind: "text",
+                                text: "Anotado, {primeiro-nome}! 💈✂️\n\n📅 Preferência: {agendamento-barbearia}\n\nJá estamos conferindo a agenda e confirmamos seu horário em instantes!",
+                            },
+                        ],
+                    },
+                },
+                {
+                    id: "barb_valores",
+                    type: "content",
+                    position: { x: 700, y: 260 },
+                    data: {
+                        name: "Tabela de Valores",
+                        items: [
+                            {
+                                id: "c_barb_val",
+                                kind: "text",
+                                text: "💈 *Tabela de Valores*\n\n• Corte Masculino: R$ 45,00\n• Barba Completa: R$ 35,00\n• Combo Corte + Barba: R$ 70,00\n• Sobrancelha: R$ 15,00\n\n_(Edite estes valores no editor de fluxos)_\n\nSe quiser agendar agora, basta responder *AGENDAR*!",
+                            },
+                        ],
+                    },
+                },
+                {
+                    id: "barb_end",
+                    type: "content",
+                    position: { x: 700, y: 420 },
+                    data: {
+                        name: "Endereço e Horários",
+                        items: [
+                            {
+                                id: "c_barb_end",
+                                kind: "text",
+                                text: "📍 *Nosso Endereço:* Rua Exemplo, 123 - Centro\n⏰ *Horários:* Terça a Sábado, das 09h às 20h\n\nSe quiser reservar seu horário, digite *AGENDAR*!",
+                            },
+                        ],
+                    },
+                },
+                {
+                    id: "barb_humano",
+                    type: "content",
+                    position: { x: 700, y: 580 },
+                    data: {
+                        name: "Atendimento Humano",
+                        items: [
+                            {
+                                id: "c_barb_hum",
+                                kind: "text",
+                                text: "Beleza, {primeiro-nome}! Já chamei um barbeiro/atendente para falar com você por aqui. 👍",
+                            },
+                        ],
+                    },
+                },
+            ],
+            edges: [
+                { id: "b_e1", source: "start", sourceHandle: "next", target: "barb_menu" },
+                { id: "b_e2", source: "barb_menu", sourceHandle: "option:opt_agendar", target: "barb_servico" },
+                { id: "b_e3", source: "barb_menu", sourceHandle: "option:opt_valores", target: "barb_valores" },
+                { id: "b_e4", source: "barb_menu", sourceHandle: "option:opt_endereco", target: "barb_end" },
+                { id: "b_e5", source: "barb_menu", sourceHandle: "option:opt_humano", target: "barb_humano" },
+                { id: "b_e6", source: "barb_servico", sourceHandle: "option:srv_corte", target: "barb_coleta" },
+                { id: "b_e7", source: "barb_servico", sourceHandle: "option:srv_barba", target: "barb_coleta" },
+                { id: "b_e8", source: "barb_servico", sourceHandle: "option:srv_combo", target: "barb_coleta" },
+                { id: "b_e9", source: "barb_servico", sourceHandle: "option:srv_sobrancelha", target: "barb_coleta" },
+                { id: "b_e10", source: "barb_coleta", sourceHandle: "input:in_barb_horario:valid", target: "barb_ia" },
+                { id: "b_e11", source: "barb_coleta", sourceHandle: "next", target: "barb_ia" },
+                { id: "b_e12", source: "barb_ia", sourceHandle: "next", target: "barb_ok" },
+            ],
+        },
+    },
+    {
+        id: "manicure-nail-designer",
+        name: "Manicure & Nail Designer — Agendamento de Unhas",
+        niche: "Manicure & Salão",
+        badge: "Pronto p/ usar",
+        description: "Apresenta técnicas (Gel, Fibra, Tradicional, Manutenção), verifica se precisa remoção, coleta dia/horário e confirma com a profissional.",
+        trigger: { type: "KEYWORD", keyword: "unha", matchType: "CONTAINS" },
+        graph: {
+            nodes: [
+                { id: "start", type: "start", position: { x: 60, y: 180 }, data: {} },
+                {
+                    id: "man_menu",
+                    type: "menu",
+                    position: { x: 320, y: 120 },
+                    data: {
+                        name: "Menu Studio de Unhas",
+                        mode: "number",
+                        question: "Olá, {primeiro-nome}! 💅 Seja bem-vinda ao nosso Studio!\nQual serviço você gostaria de agendar ou saber valores?",
+                        invalidText: "Por favor, responda com o número da opção (1 a 4).",
+                        maxErrors: 3,
+                        expireValue: 1,
+                        expireUnit: "days",
+                        options: [
+                            { id: "opt_along", text: "Alongamento (Fibra / Gel / Molde F1)" },
+                            { id: "opt_manut", text: "Manutenção de Alongamento" },
+                            { id: "opt_trad", text: "Manicure & Pedicure Tradicional / Blindagem" },
+                            { id: "opt_val", text: "Tabela de Valores e Endereço" },
+                        ],
+                    },
+                },
+                {
+                    id: "man_coleta",
+                    type: "content",
+                    position: { x: 720, y: 60 },
+                    data: {
+                        name: "Preferência de Horário",
+                        items: [
+                            {
+                                id: "in_man_hora",
+                                kind: "input",
+                                question: "Perfeito! Qual dia da semana e período (manhã, tarde ou noite) você prefere? E precisa de remoção de outro procedimento?",
+                                answerType: "text",
+                                fieldKey: "agendamento-manicure",
+                                fieldScope: "CONTACT",
+                                expireValue: 1,
+                                expireUnit: "days",
+                                errorMessage: "Me conte o dia/período preferido em texto.",
+                                maxAttempts: 2,
+                            },
+                        ],
+                    },
+                },
+                {
+                    id: "man_ia",
+                    type: "action",
+                    position: { x: 1080, y: 60 },
+                    data: {
+                        name: "Qualificação IA & Pausa",
+                        actions: [
+                            {
+                                id: "a_man_ia",
+                                type: "ai_qualifier",
+                                provider: "auto",
+                                systemPrompt:
+                                    "Você é a assistente de um studio de manicure e nail design. Resuma em 2 linhas o pedido de {nome-completo} ({telefone}) com preferência: {agendamento-manicure}.",
+                                saveFieldKey: "resumo-manicure-ia",
+                                saveFieldScope: "CONTACT",
+                                replyToContact: false,
+                            },
+                            {
+                                id: "a_man_pause",
+                                type: "pauseAutomation",
+                                forever: false,
+                                value: 30,
+                                unit: "minutes",
+                            },
+                        ],
+                    },
+                },
+                {
+                    id: "man_ok",
+                    type: "content",
+                    position: { x: 1440, y: 60 },
+                    data: {
+                        name: "Confirmação",
+                        items: [
+                            {
+                                id: "c_man_ok",
+                                kind: "text",
+                                text: "Anotadinho, {primeiro-nome}! 💅✨\n\nRecebemos sua preferência ({agendamento-manicure}) e já vamos te mandar os horários disponíveis para confirmar!",
+                            },
+                        ],
+                    },
+                },
+                {
+                    id: "man_valores",
+                    type: "content",
+                    position: { x: 720, y: 300 },
+                    data: {
+                        name: "Valores e Endereço",
+                        items: [
+                            {
+                                id: "c_man_val",
+                                kind: "text",
+                                text: "💅 *Tabela de Serviços*\n\n• Pé e Mão Tradicional: R$ 65,00\n• Esmaltação em Gel / Blindagem: R$ 90,00\n• Alongamento Fibra / Gel: R$ 180,00\n• Manutenção: R$ 120,00\n\n📍 Endereço: Rua Exemplo, 123\n_(Personalize estes valores no editor)_\n\nPara agendar, basta responder *UNHA*!",
+                            },
+                        ],
+                    },
+                },
+            ],
+            edges: [
+                { id: "m_e1", source: "start", sourceHandle: "next", target: "man_menu" },
+                { id: "m_e2", source: "man_menu", sourceHandle: "option:opt_along", target: "man_coleta" },
+                { id: "m_e3", source: "man_menu", sourceHandle: "option:opt_manut", target: "man_coleta" },
+                { id: "m_e4", source: "man_menu", sourceHandle: "option:opt_trad", target: "man_coleta" },
+                { id: "m_e5", source: "man_menu", sourceHandle: "option:opt_val", target: "man_valores" },
+                { id: "m_e6", source: "man_coleta", sourceHandle: "input:in_man_hora:valid", target: "man_ia" },
+                { id: "m_e7", source: "man_coleta", sourceHandle: "next", target: "man_ia" },
+                { id: "m_e8", source: "man_ia", sourceHandle: "next", target: "man_ok" },
+            ],
+        },
+    },
+    {
+        id: "seguradora-protecao-veicular",
+        name: "Seguradora & Proteção Veicular — Cotação e Renovação",
+        niche: "Seguradora & Proteção",
+        badge: "Alta conversão",
+        description: "Qualifica leads de seguro/proteção veicular coletando modelo, ano, placa e CEP/cidade, gera resumo IA para o consultor e atende renovações e sinistros.",
+        trigger: { type: "KEYWORD", keyword: "cotação", matchType: "CONTAINS" },
+        graph: {
+            nodes: [
+                { id: "start", type: "start", position: { x: 60, y: 180 }, data: {} },
+                {
+                    id: "seg_menu",
+                    type: "menu",
+                    position: { x: 320, y: 120 },
+                    data: {
+                        name: "Menu Seguradora",
+                        mode: "number",
+                        question: "Olá, {primeiro-nome}! 🛡️ Bem-vindo à nossa Central de Proteção & Seguros.\nComo podemos ajudar você hoje?",
+                        invalidText: "Responda apenas com o número da opção desejada (1 a 4).",
+                        maxErrors: 3,
+                        expireValue: 1,
+                        expireUnit: "days",
+                        options: [
+                            { id: "opt_cotacao", text: "Fazer Cotação (Carro / Moto / Caminhão)" },
+                            { id: "opt_renov", text: "Renovar meu Seguro / Proteção" },
+                            { id: "opt_assist", text: "Assistência 24h / Boleto / Suporte" },
+                            { id: "opt_consultor", text: "Falar direto com um Consultor" },
+                        ],
+                    },
+                },
+                {
+                    id: "seg_coleta",
+                    type: "content",
+                    position: { x: 720, y: 20 },
+                    data: {
+                        name: "Dados do Veículo",
+                        items: [
+                            {
+                                id: "in_veiculo",
+                                kind: "input",
+                                question: "Ótimo! Para montarmos sua cotação rapidinho, informe o *Modelo e Ano* do veículo (ex: Onix LT 2022 ou Caminhão FH 540 2021):",
+                                answerType: "text",
+                                fieldKey: "modelo-veiculo",
+                                fieldScope: "CONTACT",
+                                expireValue: 1,
+                                expireUnit: "days",
+                                errorMessage: "Informe o modelo e ano do veículo em texto.",
+                                maxAttempts: 2,
+                            },
+                            {
+                                id: "in_placa_cep",
+                                kind: "input",
+                                question: "Agora informe a *Placa* (ou escreva 0KM) e a *Cidade / CEP* onde o veículo circula:",
+                                answerType: "text",
+                                fieldKey: "placa-cep",
+                                fieldScope: "CONTACT",
+                                expireValue: 1,
+                                expireUnit: "days",
+                                errorMessage: "Informe a placa e a cidade/CEP para continuarmos.",
+                                maxAttempts: 2,
+                            },
+                        ],
+                    },
+                },
+                {
+                    id: "seg_ia",
+                    type: "action",
+                    position: { x: 1120, y: 20 },
+                    data: {
+                        name: "Qualificação IA & Encaminhamento",
+                        actions: [
+                            {
+                                id: "a_seg_ia",
+                                type: "ai_qualifier",
+                                provider: "auto",
+                                systemPrompt:
+                                    "Você é um assistente comercial de proteção veicular e seguros. Monte um briefing curto para o consultor sobre o lead {nome-completo} ({telefone}): Veículo={modelo-veiculo}, Placa/CEP={placa-cep}. Indique categoria (Passeio/Moto/Pesado) e prioridade.",
+                                saveFieldKey: "resumo-cotacao-ia",
+                                saveFieldScope: "CONTACT",
+                                replyToContact: false,
+                            },
+                            {
+                                id: "a_seg_pause",
+                                type: "pauseAutomation",
+                                forever: false,
+                                value: 45,
+                                unit: "minutes",
+                            },
+                        ],
+                    },
+                },
+                {
+                    id: "seg_ok",
+                    type: "content",
+                    position: { x: 1480, y: 20 },
+                    data: {
+                        name: "Confirmação da Cotação",
+                        items: [
+                            {
+                                id: "c_seg_ok",
+                                kind: "text",
+                                text: "Perfeito, {primeiro-nome}! ✅\n\n🚗 Veículo: {modelo-veiculo}\n📍 Placa / Região: {placa-cep}\n\nUm de nossos consultores já está calculando a melhor proposta e te envia aqui no WhatsApp em instantes!",
+                            },
+                        ],
+                    },
+                },
+                {
+                    id: "seg_assist",
+                    type: "content",
+                    position: { x: 720, y: 300 },
+                    data: {
+                        name: "Assistência 24h / Suporte",
+                        items: [
+                            {
+                                id: "c_seg_ass",
+                                kind: "text",
+                                text: "🆘 *Central de Assistência 24h:* 0800-000-0000\n_(Edite para o número real da sua central)_\n\nPara 2ª via de boleto ou suporte administrativo, aguarde um instante que nossa equipe já vai te atender por aqui!",
+                            },
+                        ],
+                    },
+                },
+            ],
+            edges: [
+                { id: "s_e1", source: "start", sourceHandle: "next", target: "seg_menu" },
+                { id: "s_e2", source: "seg_menu", sourceHandle: "option:opt_cotacao", target: "seg_coleta" },
+                { id: "s_e3", source: "seg_menu", sourceHandle: "option:opt_renov", target: "seg_coleta" },
+                { id: "s_e4", source: "seg_menu", sourceHandle: "option:opt_assist", target: "seg_assist" },
+                { id: "s_e5", source: "seg_menu", sourceHandle: "option:opt_consultor", target: "seg_assist" },
+                { id: "s_e6", source: "seg_coleta", sourceHandle: "input:in_placa_cep:valid", target: "seg_ia" },
+                { id: "s_e7", source: "seg_coleta", sourceHandle: "next", target: "seg_ia" },
+                { id: "s_e8", source: "seg_ia", sourceHandle: "next", target: "seg_ok" },
+            ],
+        },
+    },
 ];
