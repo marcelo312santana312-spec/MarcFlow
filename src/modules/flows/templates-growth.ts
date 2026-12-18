@@ -2,6 +2,160 @@ import type { FlowTemplate } from "./templates";
 
 export const GROWTH_FLOW_TEMPLATES: FlowTemplate[] = [
     {
+        id: "condominio-portaria",
+        name: "Condomínio & Portaria — Encomendas, Horários e Administração",
+        niche: "Condomínio & Portaria",
+        segment: "Serviços",
+        goal: "agendamento",
+        badge: "Atendimento 24h",
+        revenueHighlight: "Elimina 80% das perguntas repetitivas na portaria e organiza encomendas, reservas e ocorrências.",
+        description: "Informa horário da recepção para retirada de pedidos/encomendas, regras de obras/mudanças, reserva de áreas comuns, 2ª via de boleto e ocorrências.",
+        trigger: { type: "FIRST_MESSAGE" },
+        graph: {
+            nodes: [
+                { id: "start", type: "start", position: { x: 60, y: 200 }, data: {} },
+                {
+                    id: "cond_menu",
+                    type: "menu",
+                    position: { x: 340, y: 120 },
+                    data: {
+                        name: "Menu Condomínio",
+                        mode: "number",
+                        question: "Olá, {primeiro-nome}! 🏢 Bem-vindo(a) ao atendimento do *Condomínio*.\n\nComo podemos ajudar você hoje?",
+                        invalidText: "Por favor, responda apenas com o número da opção desejada (1 a 5).",
+                        maxErrors: 3,
+                        expireValue: 1,
+                        expireUnit: "days",
+                        options: [
+                            { id: "opt_encomendas", text: "Horário da Recepção & Retirada de Pedidos/Encomendas" },
+                            { id: "opt_regras", text: "Horários de Obras, Mudanças e Regras Gerais" },
+                            { id: "opt_reserva", text: "Reservar Área Comum (Salão / Churrasqueira)" },
+                            { id: "opt_ocorrencia", text: "Registrar Ocorrência ou Manutenção" },
+                            { id: "opt_admin", text: "2ª Via de Boleto / Falar com a Administração" },
+                        ],
+                    },
+                },
+                {
+                    id: "cond_encomendas",
+                    type: "content",
+                    position: { x: 740, y: 20 },
+                    data: {
+                        name: "Horário Recepção & Encomendas",
+                        items: [
+                            {
+                                id: "c_cond_enc",
+                                kind: "text",
+                                text: "📦 *Horário da Recepção para Retirada de Pedidos e Encomendas*\n_(Edite com os horários reais do seu condomínio)_\n\n• *Segunda a Sexta:* 08h00 às 20h00\n• *Sábados:* 08h00 às 14h00\n• *Domingos e Feriados:* Retirada somente emergencial na guarita\n\n🛵 *Delivery (iFood / Mercado / Farmácia):*\nRetirada imediata na portaria principal assim que o entregador chegar.\n\n🪪 Para retirar encomendas/correios, informe *Bloco e Apartamento* e apresente documento ou senha do morador.",
+                            },
+                        ],
+                    },
+                },
+                {
+                    id: "cond_regras",
+                    type: "content",
+                    position: { x: 740, y: 200 },
+                    data: {
+                        name: "Horários de Obras e Mudanças",
+                        items: [
+                            {
+                                id: "c_cond_reg",
+                                kind: "text",
+                                text: "📋 *Horários e Regras do Condomínio*\n_(Edite conforme o regimento interno)_\n\n🔨 *Obras e Reformas:* Seg a Sex das 08h às 17h | Sáb das 09h às 13h (proibido domingos/feriados)\n🚚 *Mudanças:* Agendar com 48h de antecedência na administração\n🤫 *Lei do Silêncio:* das 22h00 às 08h00\n🗑️ *Coleta de Lixo:* Diariamente às 09h e 19h",
+                            },
+                        ],
+                    },
+                },
+                {
+                    id: "cond_coleta",
+                    type: "content",
+                    position: { x: 740, y: 380 },
+                    data: {
+                        name: "Dados do Morador",
+                        items: [
+                            {
+                                id: "in_cond_unid",
+                                kind: "input",
+                                question: "Perfeito! Para agilizar seu atendimento, me informe seu *Bloco e Apartamento* (ou número da Casa):",
+                                answerType: "text",
+                                fieldKey: "unidade-condominio",
+                                fieldScope: "CONTACT",
+                                expireValue: 1,
+                                expireUnit: "days",
+                                errorMessage: "Por favor, informe seu Bloco e Apartamento/Casa.",
+                                maxAttempts: 2,
+                            },
+                            {
+                                id: "in_cond_det",
+                                kind: "input",
+                                question: "Agora me conte os *detalhes da solicitação* (ex.: data/espaço para reserva, descrição da manutenção/ocorrência ou dúvida financeira):",
+                                answerType: "text",
+                                fieldKey: "solicitacao-condominio",
+                                fieldScope: "CONTACT",
+                                expireValue: 1,
+                                expireUnit: "days",
+                                errorMessage: "Descreva brevemente o que você precisa.",
+                                maxAttempts: 2,
+                            },
+                        ],
+                    },
+                },
+                {
+                    id: "cond_ia",
+                    type: "action",
+                    position: { x: 1120, y: 380 },
+                    data: {
+                        name: "Triagem IA & Síndico/Adm",
+                        actions: [
+                            {
+                                id: "a_cond_ia",
+                                type: "ai_qualifier",
+                                provider: "auto",
+                                systemPrompt:
+                                    "Você é assistente da administração de um condomínio. Monte um resumo curto para o síndico/zelador: Morador={nome-completo} ({telefone}), Unidade={unidade-condominio}, Solicitação={solicitacao-condominio}. Classifique o setor (Portaria/Zeladoria/Administração/Financeiro) e urgência (Alta/Média/Baixa).",
+                                saveFieldKey: "resumo-condominio-ia",
+                                saveFieldScope: "CONTACT",
+                                replyToContact: false,
+                            },
+                            {
+                                id: "a_cond_pause",
+                                type: "pauseAutomation",
+                                forever: false,
+                                value: 45,
+                                unit: "minutes",
+                            },
+                        ],
+                    },
+                },
+                {
+                    id: "cond_ok",
+                    type: "content",
+                    position: { x: 1480, y: 380 },
+                    data: {
+                        name: "Confirmação Protocolo",
+                        items: [
+                            {
+                                id: "c_cond_ok",
+                                kind: "text",
+                                text: "Solicitação registrada, {primeiro-nome}! ✅\n\n🏢 Unidade: {unidade-condominio}\n📝 Detalhes: {solicitacao-condominio}\n\nNossa equipe da administração/portaria já recebeu e te responde por aqui em breve!",
+                            },
+                        ],
+                    },
+                },
+            ],
+            edges: [
+                { id: "cond_e1", source: "start", sourceHandle: "next", target: "cond_menu" },
+                { id: "cond_e2", source: "cond_menu", sourceHandle: "option:opt_encomendas", target: "cond_encomendas" },
+                { id: "cond_e3", source: "cond_menu", sourceHandle: "option:opt_regras", target: "cond_regras" },
+                { id: "cond_e4", source: "cond_menu", sourceHandle: "option:opt_reserva", target: "cond_coleta" },
+                { id: "cond_e5", source: "cond_menu", sourceHandle: "option:opt_ocorrencia", target: "cond_coleta" },
+                { id: "cond_e6", source: "cond_menu", sourceHandle: "option:opt_admin", target: "cond_coleta" },
+                { id: "cond_e7", source: "cond_coleta", sourceHandle: "input:in_cond_det:valid", target: "cond_ia" },
+                { id: "cond_e8", source: "cond_coleta", sourceHandle: "next", target: "cond_ia" },
+                { id: "cond_e9", source: "cond_ia", sourceHandle: "next", target: "cond_ok" },
+            ],
+        },
+    },
+    {
         id: "material-construcao",
         name: "Loja de Material de Construção — Orçamento de Obra & Frete",
         niche: "Material de Construção",

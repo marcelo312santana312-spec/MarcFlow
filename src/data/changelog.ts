@@ -31,6 +31,11 @@ export const CHANGELOG_RELEASES: ChangelogRelease[] = [
                 title: "Gráficos interativos e Ranking da Equipe",
                 description: "Evolução temporal (Leads vs. Ganhos), Funil por Etapa para identificar gargalos, distribuição por sessão WhatsApp, Ranking de Consultores e Top Motivos de Perda.",
             },
+            {
+                category: "feature",
+                title: "Novo template pronto: Condomínio & Portaria (20º template da galeria)",
+                description: "Responde automaticamente horários da recepção para retirada de pedidos/encomendas, delivery, regras de obras/mudanças, reserva de áreas comuns, ocorrências e 2ª via de boleto.",
+            },
         ],
     },
     {
