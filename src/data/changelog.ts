@@ -16,6 +16,24 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.12.0",
+        date: "2026-12-18",
+        title: "Novo Dashboard Gerencial do CRM (Gráficos, Ranking e Motivos de Perda)",
+        summary: "Nova aba Dashboard dentro do CRM com KPIs executivos, gráficos interativos de evolução, gargalos por etapa, desempenho por número de WhatsApp e ranking de vendedores.",
+        items: [
+            {
+                category: "feature",
+                title: "6 KPIs executivos com filtro de período e consultor",
+                description: "Acompanhe Em Aberto, Vendas Fechadas, Ticket Médio, Taxa de Conversão, Dinheiro Parado (+48h) e Leads Sem Responsável filtrando por Hoje, 7d, 30d, 90d ou Todo o período.",
+            },
+            {
+                category: "feature",
+                title: "Gráficos interativos e Ranking da Equipe",
+                description: "Evolução temporal (Leads vs. Ganhos), Funil por Etapa para identificar gargalos, distribuição por sessão WhatsApp, Ranking de Consultores e Top Motivos de Perda.",
+            },
+        ],
+    },
+    {
         version: "v2.11.1",
         date: "2026-12-18",
         title: "Monitor de Saúde do Sincronismo WhatsApp & Envio Completo de Arquivos (25 MB)",

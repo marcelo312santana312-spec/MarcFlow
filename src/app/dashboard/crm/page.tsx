@@ -5,6 +5,7 @@ import { useSession as useAuthSession } from "next-auth/react";
 import { useSession as useWaSession } from "@/components/dashboard/session-provider";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { CrmAnalyticsDashboard } from "@/components/crm/crm-analytics-dashboard";
 import {
     Card,
     CardContent,
@@ -41,6 +42,7 @@ import {
 } from "@/components/ui/popover";
 import {
     Kanban,
+    BarChart3,
     Headphones,
     QrCode,
     Plus,
@@ -1501,10 +1503,14 @@ export default function CrmPage() {
             </div>
 
             <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-                <TabsList className="grid w-full max-w-2xl grid-cols-3">
+                <TabsList className="grid w-full max-w-3xl grid-cols-2 sm:grid-cols-4">
                     <TabsTrigger value="kanban" className="gap-2">
                         <Kanban className="h-4 w-4" />
                         Funil Kanban
+                    </TabsTrigger>
+                    <TabsTrigger value="analytics" className="gap-2">
+                        <BarChart3 className="h-4 w-4" />
+                        Dashboard
                     </TabsTrigger>
                     <TabsTrigger value="tickets" className="gap-2">
                         <Headphones className="h-4 w-4" />
@@ -2214,6 +2220,18 @@ export default function CrmPage() {
                             ))}
                         </div>
                     )}
+                </TabsContent>
+
+                {/* TAB 4: DASHBOARD GERENCIAL DO CRM */}
+                <TabsContent value="analytics" className="space-y-4">
+                    <CrmAnalyticsDashboard
+                        deals={deals}
+                        currentPipeline={currentPipeline}
+                        agents={agents}
+                        sessionFilter={sessionFilter}
+                        stalledHours={stalledHours}
+                        isStaff={isStaff}
+                    />
                 </TabsContent>
             </Tabs>
 
