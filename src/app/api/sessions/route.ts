@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getAuthenticatedUser, getAccessibleSessions } from "@/lib/api-auth";
 import { checkPlanLimit } from "@/lib/subscription";
 import { maskSecretValue, redactBotConfigSecrets, redactSessionConfigSecrets } from "@/lib/crypto-secrets";
+import { computeSessionsSyncHealth } from "@/lib/session-sync-health";
 
 export const dynamic = 'force-dynamic';
 
@@ -17,8 +18,13 @@ export async function GET(request: NextRequest) {
 
         // Get sessions based on user role (redacting stored secrets)
         const sessions = await getAccessibleSessions(user.id, user.role);
+        const healthMap = await computeSessionsSyncHealth(
+            sessions.map((s: any) => ({ id: s.id, sessionId: s.sessionId, status: s.status }))
+        ).catch(() => new Map());
+
         const safeSessions = sessions.map((s: any) => ({
             ...s,
+            syncHealth: healthMap.get(s.id) || null,
             config: redactSessionConfigSecrets(s.config),
             botConfig: redactBotConfigSecrets(s.botConfig),
             webhooks: Array.isArray(s.webhooks)

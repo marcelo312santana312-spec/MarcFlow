@@ -6,6 +6,7 @@ import { SidebarShell } from "@/components/dashboard/sidebar-shell";
 import { UpdateChecker } from "@/components/dashboard/update-checker";
 import { RegistrationWarning } from "@/components/dashboard/registration-warning";
 import { FeedbackWidget } from "@/components/dashboard/feedback-widget";
+import { SessionSyncBanner } from "@/components/dashboard/session-sync-banner";
 import { BrandThemeSync } from "@/components/dashboard/brand-theme-sync";
 import { getWorkspaceBranding } from "@/lib/branding";
 import { prisma } from "@/lib/prisma";
@@ -53,6 +54,7 @@ export default async function DashboardLayout({
                     {/* Main Content */}
                     <div className="flex-1 flex flex-col overflow-hidden min-w-0 relative z-10" suppressHydrationWarning={true}>
                         <Navbar appName={appName} logoUrl={branding.brandLogoUrl} />
+                        <SessionSyncBanner />
                         <main className="flex-1 overflow-auto p-3 sm:p-4 lg:p-6 styled-scrollbar">
                             {children}
                         </main>

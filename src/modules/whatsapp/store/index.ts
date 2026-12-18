@@ -11,6 +11,7 @@ import { archiveMediaPolicy } from "@/modules/archive/import";
 
 import { Server } from "socket.io";
 import { logger } from "@/lib/logger";
+import { recordSessionStubEvent } from "@/lib/session-sync-health";
 
 export const bindSessionStore = (sock: WASocket, sessionId: string, io: Server | null) => {
     // Set start time for uptime command
@@ -334,6 +335,9 @@ async function processAndSaveMessage(
     if (!msg.message) {
         if (msg.messageStubType) {
             logger.warn("Store", `[${sessionId}] Mensagem sem payload (stub=${msg.messageStubType}, jid=${remoteJid}, id=${keyId}, fromMe=${fromMe})`);
+        if (!fromMe && !remoteJid?.endsWith("@g.us")) {
+            recordSessionStubEvent(sessionId);
+        }
         }
         return false;
     }

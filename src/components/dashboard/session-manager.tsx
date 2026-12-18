@@ -9,8 +9,9 @@ import { Card, CardContent, CardHeader, CardTitle, CardFooter, CardDescription }
 import { useRouter } from 'next/navigation';
 import { toast } from "sonner";
 import { Label } from '@/components/ui/label';
-import { Smartphone, Plus, Trash2, Settings, RefreshCw, Power, UserPlus } from 'lucide-react';
+import { Smartphone, Plus, Trash2, Settings, RefreshCw, Power, UserPlus, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import type { SessionSyncHealth } from '@/lib/session-sync-health';
 import {
     Table,
     TableBody,
@@ -26,6 +27,7 @@ type Session = {
     sessionId: string;
     status: string;
     qr?: string | null;
+    syncHealth?: SessionSyncHealth | null;
     user?: {
         name: string | null;
         email: string;
@@ -202,19 +204,44 @@ export function SessionManager({ user }: { user: any }) {
                                                 <div className="text-[11px] text-muted-foreground font-mono mt-0.5">{session.sessionId}</div>
                                             </TableCell>
                                             <TableCell className="py-3">
-                                                <Badge 
-                                                    variant={session.status === 'CONNECTED' ? 'default' : 'secondary'}
-                                                    className={`text-[10px] font-semibold transition-all px-2 py-0.5 shrink-0 inline-flex items-center ${
-                                                        session.status === 'CONNECTED' 
-                                                            ? 'bg-emerald-500/10 text-emerald-600 border border-emerald-500/20 hover:bg-emerald-500/20' 
-                                                            : 'bg-slate-100 text-slate-600 border border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700 hover:bg-slate-100'
-                                                    }`}
-                                                >
-                                                    <span className={`h-1.5 w-1.5 rounded-full mr-1.5 ${
-                                                        session.status === 'CONNECTED' ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'
-                                                    }`} />
-                                                    {session.status}
-                                                </Badge>
+                                                <div className="flex flex-col items-start gap-1">
+                                                    <div className="flex flex-wrap items-center gap-1.5">
+                                                        <Badge 
+                                                            variant={session.status === 'CONNECTED' ? 'default' : 'secondary'}
+                                                            className={`text-[10px] font-semibold transition-all px-2 py-0.5 shrink-0 inline-flex items-center ${
+                                                                session.status === 'CONNECTED' 
+                                                                    ? 'bg-emerald-500/10 text-emerald-600 border border-emerald-500/20 hover:bg-emerald-500/20' 
+                                                                    : 'bg-slate-100 text-slate-600 border border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700 hover:bg-slate-100'
+                                                            }`}
+                                                        >
+                                                            <span className={`h-1.5 w-1.5 rounded-full mr-1.5 ${
+                                                                session.status === 'CONNECTED' ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'
+                                                            }`} />
+                                                            {session.status}
+                                                        </Badge>
+                                                        {session.status === 'CONNECTED' && session.syncHealth?.state === 'STALE_INBOUND' && (
+                                                            <Badge
+                                                                variant="outline"
+                                                                className="text-[10px] font-semibold px-2 py-0.5 bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/40 inline-flex items-center gap-1"
+                                                                title={session.syncHealth.reason || undefined}
+                                                            >
+                                                                <AlertTriangle className="h-3 w-3" />
+                                                                Trocar QR Code
+                                                            </Badge>
+                                                        )}
+                                                        {session.status === 'CONNECTED' && session.syncHealth?.state === 'HEALTHY' && (
+                                                            <span className="inline-flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400">
+                                                                <CheckCircle2 className="h-3 w-3" />
+                                                                Sincronismo OK
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    {session.status === 'CONNECTED' && session.syncHealth?.state === 'STALE_INBOUND' && session.syncHealth.reason && (
+                                                        <p className="text-[11px] leading-snug text-amber-700 dark:text-amber-300 max-w-sm">
+                                                            {session.syncHealth.reason}
+                                                        </p>
+                                                    )}
+                                                </div>
                                             </TableCell>
                                             <TableCell className="py-3">
                                                 {session.user ? (

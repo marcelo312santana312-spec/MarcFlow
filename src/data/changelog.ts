@@ -18,9 +18,14 @@ export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
         version: "v2.11.1",
         date: "2026-12-18",
-        title: "Envio Completo de Arquivos e Documentos (Word, Excel, PowerPoint, ZIP, XML e mais)",
-        summary: "Liberado o envio confiável de todos os principais formatos de documentos até 25 MB no Chat e nos Agendamentos, com identificação visual por extensão.",
+        title: "Monitor de Saúde do Sincronismo WhatsApp & Envio Completo de Arquivos (25 MB)",
+        summary: "Alerta automático na tela quando uma sessão trava o recebimento e precisa renovar o QR Code, além de envio completo de Word, Excel, PowerPoint, ZIP, XML e outros até 25 MB.",
         items: [
+            {
+                category: "feature",
+                title: "Monitor de Saúde do Sincronismo (Banner + Tela de Sessões)",
+                description: "Detecta automaticamente quando uma sessão conectada está enviando mensagens mas parou de receber respostas (chave desalinhada) e exibe alerta com atalho direto para 'Trocar QR Code' sem perder nenhum card do CRM.",
+            },
             {
                 category: "improvement",
                 title: "Suporte a múltiplos formatos no Chat e nos Disparos Agendados",

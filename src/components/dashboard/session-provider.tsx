@@ -5,11 +5,14 @@ import { getCookie, setCookie } from "@/lib/client-cookie";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
+import type { SessionSyncHealth } from "@/lib/session-sync-health";
+
 interface Session {
     id: string;
     sessionId: string;
     name: string;
     status: string;
+    syncHealth?: SessionSyncHealth | null;
 }
 
 interface SessionContextType {
@@ -62,6 +65,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
     useEffect(() => {
         fetchSessions();
+        const timer = setInterval(() => {
+            fetchSessions();
+        }, 120_000);
+        return () => clearInterval(timer);
     }, []);
 
     const setSessionId = (id: string) => {
