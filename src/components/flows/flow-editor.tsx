@@ -73,6 +73,20 @@ const toGraph = (nodes: Node[], edges: Edge[]): FlowGraph => ({
     edges: edges.map(e => ({ id: e.id, source: e.source, sourceHandle: e.sourceHandle || "next", target: e.target } as FlowEdge)),
 });
 
+function stableStringify(value: unknown): string {
+    if (value === null || typeof value !== "object") return JSON.stringify(value);
+    if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
+    const obj = value as Record<string, unknown>;
+    const keys = Object.keys(obj)
+        .filter((k) => obj[k] !== undefined)
+        .sort();
+    return `{${keys.map((k) => `${JSON.stringify(k)}:${stableStringify(obj[k])}`).join(",")}}`;
+}
+
+function canonicalGraph(g: FlowGraph): string {
+    return stableStringify(toGraph(toRfNodes(g), toRfEdges(g)));
+}
+
 export function FlowEditor({ sessionId, initial, initialMeta }: { sessionId: string; initial: LoadedFlow; initialMeta: FlowMeta }) {
     const rf = useReactFlow();
     const wrapper = useRef<HTMLDivElement>(null);
@@ -81,7 +95,7 @@ export function FlowEditor({ sessionId, initial, initialMeta }: { sessionId: str
     const [meta, setMeta] = useState(initialMeta);
     const [name, setName] = useState(initial.name);
     const [status, setStatus] = useState(initial.status);
-    const [published, setPublished] = useState<string | null>(initial.publishedGraph ? JSON.stringify(initial.publishedGraph) : null);
+    const [published, setPublished] = useState<string | null>(initial.publishedGraph ? canonicalGraph(initial.publishedGraph) : null);
     const [triggers, setTriggers] = useState<Trigger[]>(initial.triggers);
     const [panelId, setPanelId] = useState<string | null>(null);
     const [saveState, setSaveState] = useState<SaveState>("saved");
@@ -92,13 +106,13 @@ export function FlowEditor({ sessionId, initial, initialMeta }: { sessionId: str
     const [busy, setBusy] = useState<"publish" | null>(null);
 
     const revision = useRef(initial.draftRevision);
-    const lastSaved = useRef(JSON.stringify(initial.draftGraph));
+    const lastSaved = useRef(canonicalGraph(initial.draftGraph));
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const undo = useRef<string[]>([lastSaved.current]);
     const redo = useRef<string[]>([]);
 
     const graph = useMemo(() => toGraph(nodes, edges), [nodes, edges]);
-    const serialized = useMemo(() => JSON.stringify(graph), [graph]);
+    const serialized = useMemo(() => stableStringify(graph), [graph]);
     const issues = useMemo(() => validateGraph(graph), [graph]);
     const errors = issues.filter(i => i.level === "error");
     const issuesByNode = useMemo(() => {

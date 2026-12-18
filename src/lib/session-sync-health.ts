@@ -43,7 +43,7 @@ export function clearSessionStubEvents(sessionId: string): void {
 }
 
 export async function computeSessionsSyncHealth(
-    sessions: Array<{ id: string; sessionId: string; status: string }>
+    sessions: Array<{ id: string; sessionId: string; status: string; updatedAt?: Date | string | null }>
 ): Promise<Map<string, SessionSyncHealth>> {
     const result = new Map<string, SessionSyncHealth>();
     const connected = sessions.filter((s) => s.status === "CONNECTED");
@@ -101,16 +101,23 @@ export async function computeSessionsSyncHealth(
             const lastOutbound = outboundMap.get(s.id) || null;
             const recentStubCount = getRecentStubCount(s.sessionId);
 
-            // Conta quantos envios ocorreram APÓS a última mensagem recebida (nas últimas 48h)
+            // Considera apenas o período APÓS a última conexão/troca de QR Code da sessão
+            const connectedSinceMs = s.updatedAt ? new Date(s.updatedAt).getTime() : 0;
+            const hoursConnected = connectedSinceMs > 0 ? (nowMs - connectedSinceMs) / 3600_000 : 999;
+
+            // Conta apenas envios ocorridos APÓS a última reconexão E após a última mensagem recebida
             let outboundSinceLastInbound = 0;
-            if (lastOutbound && (!lastInbound || lastOutbound.getTime() > lastInbound.getTime())) {
-                const afterDate =
-                    lastInbound && lastInbound.getTime() > last48h.getTime() ? lastInbound : last48h;
+            const baselineMs = Math.max(
+                last48h.getTime(),
+                connectedSinceMs,
+                lastInbound ? lastInbound.getTime() : 0
+            );
+            if (lastOutbound && lastOutbound.getTime() > baselineMs) {
                 outboundSinceLastInbound = await prisma.message.count({
                     where: {
                         sessionId: s.id,
                         fromMe: true,
-                        timestamp: { gt: afterDate },
+                        timestamp: { gt: new Date(baselineMs) },
                     },
                 });
             }
@@ -119,14 +126,15 @@ export async function computeSessionsSyncHealth(
                 ? Math.round(((nowMs - lastInbound.getTime()) / 3600_000) * 10) / 10
                 : null;
 
-            // Critério de "Recebimento travado" (chave Signal/Multi-Device desalinhada):
-            // 1) Enviou >= 3 msgs após a última recebida E ficou >= 2h sem receber nenhuma msg privada
-            // 2) OU acumulou >= 3 eventos stub=1 (sem payload) nas últimas 2h sem receber msg válida recente (últimos 30 min)
+            // Critério rigoroso anti-falso-positivo para "Recebimento travado":
+            // 1) Sessão conectada há >= 4h, enviou >= 8 msgs APÓS reconectar/última recebida e está há >= 4h sem receber msg privada
+            // 2) OU acumulou >= 4 eventos stub=1 (sem payload) nas últimas 2h sem receber msg válida nos últimos 30 min
             const noRecentValidInbound = !lastInbound || nowMs - lastInbound.getTime() >= 30 * 60_000;
             const stalledByOutbound =
-                outboundSinceLastInbound >= 3 &&
-                (hoursWithoutInbound === null || hoursWithoutInbound >= 2);
-            const stalledByStubs = recentStubCount >= 3 && noRecentValidInbound;
+                hoursConnected >= 4 &&
+                outboundSinceLastInbound >= 8 &&
+                (hoursWithoutInbound === null || hoursWithoutInbound >= 4);
+            const stalledByStubs = recentStubCount >= 4 && noRecentValidInbound;
 
             if (stalledByOutbound || stalledByStubs) {
                 const reasonParts: string[] = [];

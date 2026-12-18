@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
         // Get sessions based on user role (redacting stored secrets)
         const sessions = await getAccessibleSessions(user.id, user.role);
         const healthMap = await computeSessionsSyncHealth(
-            sessions.map((s: any) => ({ id: s.id, sessionId: s.sessionId, status: s.status }))
+            sessions.map((s: any) => ({ id: s.id, sessionId: s.sessionId, status: s.status, updatedAt: s.updatedAt }))
         ).catch(() => new Map());
 
         const safeSessions = sessions.map((s: any) => ({
