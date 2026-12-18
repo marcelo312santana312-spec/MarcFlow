@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { readFile } from "fs/promises";
 import path from "path";
 import { existsSync } from "fs";
+import { DOCUMENT_MIME_BY_EXT } from "@/lib/document-mime";
 import { getAuthenticatedUser, canAccessSession } from "@/lib/api-auth";
 
 // Media directory — private, NOT in public/
@@ -81,16 +82,7 @@ export async function GET(
             '.ogg': 'audio/ogg',
             '.opus': 'audio/opus',
             '.m4a': 'audio/mp4',
-            '.pdf': 'application/pdf',
-            '.txt': 'text/plain; charset=utf-8',
-            '.csv': 'text/csv; charset=utf-8',
-            '.doc': 'application/msword',
-            '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-            '.xls': 'application/vnd.ms-excel',
-            '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            '.ppt': 'application/vnd.ms-powerpoint',
-            '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-            '.zip': 'application/zip',
+            ...DOCUMENT_MIME_BY_EXT,
             '.bin': 'application/octet-stream',
         };
 

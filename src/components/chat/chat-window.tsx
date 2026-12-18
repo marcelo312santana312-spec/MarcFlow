@@ -895,21 +895,33 @@ export function ChatWindow({ sessionId, jid, name, onBack, returnTo }: ChatWindo
                                                 </div>
                                             )}
                                             {msg.type !== 'TEXT' && msg.type !== 'IMAGE' && msg.type !== 'STICKER' && msg.type !== 'VIDEO' && msg.type !== 'AUDIO' && (() => {
-                                                const isPdf = msg.type === "DOCUMENT" && !!msg.mediaUrl && (
-                                                    msg.mediaUrl.toLowerCase().endsWith(".pdf") ||
-                                                    (msg.content || "").toLowerCase().endsWith(".pdf")
-                                                );
+                                                const extFromName = msg.content?.trim().match(/\.([a-zA-Z0-9]{1,8})$/)?.[1]?.toLowerCase();
+                                                const extFromUrl = msg.mediaUrl?.match(/\.([a-zA-Z0-9]{1,8})(?:\?|$)/)?.[1]?.toLowerCase();
+                                                const docExt = (extFromName || (extFromUrl && extFromUrl !== "bin" ? extFromUrl : "")) || "";
+                                                const isPdf = msg.type === "DOCUMENT" && !!msg.mediaUrl && docExt === "pdf";
                                                 const docLabel = msg.type === "DOCUMENT"
-                                                    ? (msg.content?.trim() || (isPdf ? "Documento.pdf" : "Documento"))
+                                                    ? (msg.content?.trim() || (isPdf ? "Documento.pdf" : docExt ? `Arquivo.${docExt}` : "Documento"))
                                                     : msg.type === "LOCATION"
                                                         ? "Localização"
                                                         : msg.type === "CONTACT"
                                                             ? "Contato"
                                                             : "Mensagem";
-                                                const extFromUrl = msg.mediaUrl?.match(/\.([a-zA-Z0-9]{1,8})(?:\?|$)/)?.[1];
                                                 const dlFileName = msg.type === "DOCUMENT" && msg.content?.trim()
-                                                    ? (msg.content.includes(".") ? msg.content.trim() : `${msg.content.trim()}.${extFromUrl || (isPdf ? "pdf" : "bin")}`)
-                                                    : `${msg.type}-${msg.keyId}${extFromUrl ? `.${extFromUrl}` : ""}`;
+                                                    ? (msg.content.includes(".") ? msg.content.trim() : `${msg.content.trim()}.${docExt || (isPdf ? "pdf" : "bin")}`)
+                                                    : `${msg.type}-${msg.keyId}${docExt ? `.${docExt}` : ""}`;
+
+                                                const extTone =
+                                                    docExt === "pdf"
+                                                        ? "bg-red-500/15 text-red-600 dark:text-red-400"
+                                                        : ["xls", "xlsx", "csv", "ods"].includes(docExt)
+                                                        ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                                                        : ["doc", "docx", "odt", "rtf"].includes(docExt)
+                                                        ? "bg-blue-500/15 text-blue-600 dark:text-blue-400"
+                                                        : ["ppt", "pptx", "odp"].includes(docExt)
+                                                        ? "bg-orange-500/15 text-orange-600 dark:text-orange-400"
+                                                        : ["zip", "rar", "7z", "tar", "gz"].includes(docExt)
+                                                        ? "bg-purple-500/15 text-purple-600 dark:text-purple-400"
+                                                        : "bg-primary/10 text-primary";
 
                                                 return (
                                                     <div
@@ -922,15 +934,21 @@ export function ChatWindow({ sessionId, jid, name, onBack, returnTo }: ChatWindo
                                                         <div className="flex min-w-0 items-center gap-2.5">
                                                             <div className={cn(
                                                                 "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
-                                                                isPdf ? "bg-red-500/15 text-red-600 dark:text-red-400" : "bg-primary/10 text-primary"
+                                                                extTone
                                                             )}>
-                                                                <FileText className="h-4 w-4" />
+                                                                {docExt && msg.type === "DOCUMENT" ? (
+                                                                    <span className="text-[10px] font-bold uppercase tracking-tight">{docExt.slice(0, 4)}</span>
+                                                                ) : (
+                                                                    <FileText className="h-4 w-4" />
+                                                                )}
                                                             </div>
                                                             <div className="min-w-0">
                                                                 <p className="truncate text-xs font-semibold">{docLabel}</p>
-                                                                {isPdf && (
+                                                                {isPdf ? (
                                                                     <p className="text-[10px] text-muted-foreground">PDF • Clique para abrir na conversa</p>
-                                                                )}
+                                                                ) : msg.type === "DOCUMENT" && docExt ? (
+                                                                    <p className="text-[10px] text-muted-foreground uppercase">{docExt} • Clique em baixar para abrir</p>
+                                                                ) : null}
                                                             </div>
                                                         </div>
                                                         {msg.mediaUrl && (
@@ -1053,7 +1071,7 @@ export function ChatWindow({ sessionId, jid, name, onBack, returnTo }: ChatWindo
                                     <Button variant="ghost" size="sm" className="justify-start gap-2 h-9 text-sm" onClick={() => triggerUpload('image')}><ImageIcon className="h-4 w-4 text-blue-500" /> Imagem</Button>
                                     <Button variant="ghost" size="sm" className="justify-start gap-2 h-9 text-sm" onClick={() => triggerUpload('video')}><Video className="h-4 w-4 text-purple-500" /> Vídeo</Button>
                                     <Button variant="ghost" size="sm" className="justify-start gap-2 h-9 text-sm" onClick={() => triggerUpload('audio')}><Music className="h-4 w-4 text-orange-500" /> Áudio</Button>
-                                    <Button variant="ghost" size="sm" className="justify-start gap-2 h-9 text-sm" onClick={() => triggerUpload('document')}><FileText className="h-4 w-4 text-emerald-500" /> Documento</Button>
+                                    <Button variant="ghost" size="sm" className="justify-start gap-2 h-9 text-sm" title="PDF, Word, Excel, PowerPoint, ZIP, RAR, XML, CSV, TXT e outros" onClick={() => triggerUpload('document')}><FileText className="h-4 w-4 text-emerald-500" /> Arquivo / Doc</Button>
                                 </div>
                             </PopoverContent>
                         </Popover>

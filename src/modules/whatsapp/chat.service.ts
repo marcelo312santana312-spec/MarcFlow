@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { normalizeJid } from "@/lib/jid-utils";
+import { resolveDocumentMimeType } from "@/lib/document-mime";
 import { waManager } from "@/modules/whatsapp/manager";
 import { onMessageSent } from "@/lib/webhook";
 import Sticker from "wa-sticker-formatter";
@@ -449,7 +450,8 @@ export class ChatService {
             // Voice notes must be Ogg/Opus; anything else is transcoded.
             content = { audio: mimetype?.includes('ogg') ? repackOpusForWhatsApp(buffer) : await toOggOpus(buffer), mimetype: 'audio/ogg; codecs=opus', ptt: true };
         } else if (type === 'document') {
-            content = { document: buffer, mimetype, fileName, ...messageOptions };
+            const safeMime = resolveDocumentMimeType(fileName, mimetype);
+            content = { document: buffer, ...messageOptions, mimetype: safeMime, fileName };
         } else if (type === 'sticker') {
             const sticker = new Sticker(buffer, {
                 pack: "MarcFlow Bot",
@@ -459,7 +461,8 @@ export class ChatService {
             });
             content = { sticker: await sticker.toBuffer() };
         } else {
-            content = { document: buffer, mimetype, fileName, ...messageOptions };
+            const safeMime = resolveDocumentMimeType(fileName, mimetype);
+            content = { document: buffer, ...messageOptions, mimetype: safeMime, fileName };
         }
 
         const targetJid = normalizeJid(jid) || jid;

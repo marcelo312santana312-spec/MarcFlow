@@ -12,7 +12,7 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["sharp", "bcryptjs", "@whiskeysockets/baileys", "audio-decode"],
   // Media and voice notes go through server actions; default limit is 1 MB
   experimental: {
-    serverActions: { bodySizeLimit: "16mb" },
+    serverActions: { bodySizeLimit: "25mb" },
   },
   turbopack: {
     root: path.resolve(__dirname),

@@ -16,6 +16,24 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.11.1",
+        date: "2026-12-18",
+        title: "Envio Completo de Arquivos e Documentos (Word, Excel, PowerPoint, ZIP, XML e mais)",
+        summary: "Liberado o envio confiável de todos os principais formatos de documentos até 25 MB no Chat e nos Agendamentos, com identificação visual por extensão.",
+        items: [
+            {
+                category: "improvement",
+                title: "Suporte a múltiplos formatos no Chat e nos Disparos Agendados",
+                description: "Além de PDF, agora suporta Word (.doc/.docx), Excel (.xls/.xlsx/.csv), PowerPoint (.ppt/.pptx), LibreOffice (.odt/.ods/.odp), compactados (.zip/.rar/.7z), XML, JSON, OFX, TXT, RTF e arquivos técnicos (.dwg/.dxf/.psd/.ai) até 25 MB.",
+            },
+            {
+                category: "fix",
+                title: "Resolução automática de MIME no WhatsApp e cards coloridos por extensão",
+                description: "Corrige arquivos enviados pelo Windows/Chrome sem tipo MIME (evitando corrupção no WhatsApp) e exibe selos coloridos por extensão (PDF, XLSX, DOCX, PPTX, ZIP) direto na conversa.",
+            },
+        ],
+    },
+    {
         version: "v2.11.0",
         date: "2026-12-17",
         title: "Radar de Dinheiro Parado, Relatório Semanal no WhatsApp & 19 Templates de Receita",

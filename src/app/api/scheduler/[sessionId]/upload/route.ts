@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser, canAccessSession } from "@/lib/api-auth";
+import { SAFE_DOCUMENT_EXTENSIONS } from "@/lib/document-mime";
 import fs from "fs/promises";
 import path from "path";
 
@@ -35,7 +36,7 @@ export async function POST(
             ".jpg", ".jpeg", ".png", ".webp", ".gif",
             ".mp4", ".mov", ".webm",
             ".mp3", ".wav", ".ogg", ".opus", ".m4a",
-            ".pdf", ".txt", ".csv", ".docx", ".xlsx",
+            ...SAFE_DOCUMENT_EXTENSIONS,
         ]);
         const ext = path.extname(file.name).toLowerCase();
         if (!ALLOWED_EXTS.has(ext)) {
