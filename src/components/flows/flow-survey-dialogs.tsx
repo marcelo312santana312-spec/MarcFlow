@@ -148,7 +148,7 @@ export function DispatchFlowDialog({
 
     const handleSend = async () => {
         if (totalSelectedCount === 0) {
-            return toast.error("Selecione ao menos um contato ou informe um nÃºmero.");
+            return toast.error("Selecione ao menos um contato ou informe um número.");
         }
         setBusy(true);
         const ready = await beforeDispatch(isDraftOrUnpublished && publishBefore);
@@ -179,7 +179,7 @@ export function DispatchFlowDialog({
             const data = json.data || {};
             toast.success(
                 `Fluxo iniciado para ${data.queued ?? totalSelectedCount} contato(s)!` +
-                    (data.skippedCompleted ? ` (${data.skippedCompleted} jÃ¡ concluÃ­dos ignorados)` : "")
+                    (data.skippedCompleted ? ` (${data.skippedCompleted} já concluídos ignorados)` : "")
             );
             setBusy(false);
             onOpenChange(false);
@@ -204,7 +204,7 @@ export function DispatchFlowDialog({
 
                 {isDraftOrUnpublished && (
                     <div className="flex items-center justify-between gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs">
-                        <span>Este fluxo tem alteraÃ§Ãµes em rascunho ainda nÃ£o publicadas.</span>
+                        <span>Este fluxo tem alterações em rascunho ainda não publicadas.</span>
                         <label className="flex shrink-0 items-center gap-2 font-medium">
                             <Switch checked={publishBefore} onCheckedChange={setPublishBefore} />
                             Publicar antes de enviar
@@ -220,7 +220,7 @@ export function DispatchFlowDialog({
                             <Input
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
-                                placeholder="Buscar contato por nome ou nÃºmero..."
+                                placeholder="Buscar contato por nome ou número..."
                                 className="h-9 pl-8"
                             />
                         </div>
@@ -261,7 +261,7 @@ export function DispatchFlowDialog({
 
                         <div className="flex items-center justify-between text-xs text-muted-foreground">
                             <span>
-                                {filteredContacts.length} contato(s) Â· <b>{selectedJids.size}</b> selecionado(s)
+                                {filteredContacts.length} contato(s) · <b>{selectedJids.size}</b> selecionado(s)
                             </span>
                             <div className="flex gap-2">
                                 <button
@@ -269,7 +269,7 @@ export function DispatchFlowDialog({
                                     onClick={selectAllFiltered}
                                     className="font-medium text-primary hover:underline"
                                 >
-                                    Selecionar elegÃ­veis ({eligibleFiltered.length})
+                                    Selecionar elegíveis ({eligibleFiltered.length})
                                 </button>
                                 {selectedJids.size > 0 && (
                                     <button
@@ -335,7 +335,7 @@ export function DispatchFlowDialog({
                                                 <Badge variant="secondary" className="text-[10px]">Em andamento</Badge>
                                             ) : c.alreadyCompleted ? (
                                                 <Badge variant="secondary" className="bg-emerald-500/15 text-[10px] text-emerald-700 dark:text-emerald-400">
-                                                    JÃ¡ respondeu
+                                                    Já respondeu
                                                 </Badge>
                                             ) : null}
                                         </label>
@@ -345,10 +345,10 @@ export function DispatchFlowDialog({
                         </div>
                     </div>
 
-                    {/* ConfiguraÃ§Ãµes + nÃºmeros manuais */}
+                    {/* Configurações + números manuais */}
                     <div className="flex flex-col gap-3 rounded-lg border p-3">
                         <div className="space-y-1.5">
-                            <Label className="text-xs font-medium">NÃºmeros adicionais (opcional)</Label>
+                            <Label className="text-xs font-medium">Números adicionais (opcional)</Label>
                             <Textarea
                                 rows={4}
                                 value={manualPhones}
@@ -357,7 +357,7 @@ export function DispatchFlowDialog({
                                 className="font-mono text-xs"
                             />
                             <p className="text-[11px] text-muted-foreground">
-                                Separe por linha ou vÃ­rgula (com DDI + DDD). {parsedManualPhones.length > 0 && `Detectado(s): ${parsedManualPhones.length}.`}
+                                Separe por linha ou vírgula (com DDI + DDD). {parsedManualPhones.length > 0 && `Detectado(s): ${parsedManualPhones.length}.`}
                             </p>
                         </div>
 
@@ -372,13 +372,13 @@ export function DispatchFlowDialog({
                                 className="h-9"
                             />
                             <p className="text-[11px] text-muted-foreground">
-                                Pausa de seguranÃ§a entre um contato e outro para reduzir risco de bloqueio no WhatsApp.
+                                Pausa de segurança entre um contato e outro para reduzir risco de bloqueio no WhatsApp.
                             </p>
                         </div>
 
                         <div className="space-y-2.5 border-t pt-2.5 text-xs">
                             <label className="flex cursor-pointer items-center justify-between gap-2">
-                                <span>Pular quem jÃ¡ concluiu este fluxo</span>
+                                <span>Pular quem já concluiu este fluxo</span>
                                 <Switch checked={skipCompleted} onCheckedChange={setSkipCompleted} />
                             </label>
                             <label className="flex cursor-pointer items-center justify-between gap-2">
@@ -388,7 +388,7 @@ export function DispatchFlowDialog({
                         </div>
 
                         <div className="mt-auto rounded-md bg-muted/50 p-2.5 text-[11px] text-muted-foreground">
-                            Todas as respostas coletadas ficarÃ£o disponÃ­veis em tempo real no botÃ£o <b>Respostas</b> do editor.
+                            Todas as respostas coletadas ficarão disponíveis em tempo real no botão <b>Respostas</b> do editor.
                         </div>
                     </div>
                 </div>
