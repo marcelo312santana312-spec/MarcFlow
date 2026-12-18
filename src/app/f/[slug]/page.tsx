@@ -1,159 +1,115 @@
 "use client";
 
-import { useEffect, useState, use } from "react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useEffect, useState } from "react";
+import { useParams } from "next/navigation";
+import { CheckCircle2, Loader2, MapPin, Send, AlertCircle, MessageSquare } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Cake, CheckCircle2, Gift, Loader2, Sparkles, Phone } from "lucide-react";
-
-interface CelebrationQuestion {
-    id: string;
-    label: string;
-    type: "text" | "select" | "multiselect";
-    options?: string[];
-    required?: boolean;
-    placeholder?: string;
-}
 
 interface PublicFormData {
     id: string;
     slug: string;
     title: string;
-    description: string | null;
-    daysBefore: number;
-    themeColor: string;
-    questions: CelebrationQuestion[];
+    subtitle: string | null;
+    locationLabel: string | null;
+    extraFieldLabel: string | null;
+    extraFieldRequired: boolean;
+    categories: string[];
+    brand: {
+        name: string | null;
+        logoUrl: string | null;
+        primaryColor: string;
+    };
 }
 
-const MONTHS = [
-    { value: "1", label: "Janeiro" },
-    { value: "2", label: "Fevereiro" },
-    { value: "3", label: "Março" },
-    { value: "4", label: "Abril" },
-    { value: "5", label: "Maio" },
-    { value: "6", label: "Junho" },
-    { value: "7", label: "Julho" },
-    { value: "8", label: "Agosto" },
-    { value: "9", label: "Setembro" },
-    { value: "10", label: "Outubro" },
-    { value: "11", label: "Novembro" },
-    { value: "12", label: "Dezembro" },
-];
+export default function PublicCrmFormPage() {
+    const params = useParams<{ slug: string }>();
+    const slug = params?.slug;
 
-const OCCASIONS = [
-    "Aniversário",
-    "Aniversário de Casamento / Namoro",
-    "Presente / Data Especial",
-    "Formatura / Conquista",
-];
-
-export default function PublicCelebrationFormPage({
-    params,
-}: {
-    params: Promise<{ slug: string }>;
-}) {
-    const { slug } = use(params);
     const [loading, setLoading] = useState(true);
     const [form, setForm] = useState<PublicFormData | null>(null);
-    const [notFoundError, setNotFoundError] = useState<string | null>(null);
+    const [notFoundMsg, setNotFoundMsg] = useState<string | null>(null);
 
-    const [customerName, setCustomerName] = useState("");
-    const [whatsapp, setWhatsapp] = useState("");
-    const [occasionLabel, setOccasionLabel] = useState("Aniversário");
-    const [eventDay, setEventDay] = useState("15");
-    const [eventMonth, setEventMonth] = useState("1");
-    const [eventYear, setEventYear] = useState("");
-    const [answers, setAnswers] = useState<Record<string, string | string[]>>({});
-
+    const [name, setName] = useState("");
+    const [phone, setPhone] = useState("");
+    const [category, setCategory] = useState("");
+    const [extraValue, setExtraValue] = useState("");
+    const [urgency, setUrgency] = useState<"NORMAL" | "HIGH" | "URGENT">("NORMAL");
+    const [description, setDescription] = useState("");
     const [submitting, setSubmitting] = useState(false);
-    const [submitError, setSubmitError] = useState<string | null>(null);
-    const [submittedMessage, setSubmittedMessage] = useState<string | null>(null);
+    const [errorMsg, setErrorMsg] = useState<string | null>(null);
+    const [submitted, setSubmitted] = useState<{ protocol: string; whatsappSent: boolean } | null>(null);
 
     useEffect(() => {
-        let active = true;
-        fetch(`/api/forms/public/${encodeURIComponent(slug)}`)
-            .then((r) => r.json().then((j) => ({ ok: r.ok, j })))
-            .then(({ ok, j }) => {
-                if (!active) return;
-                if (!ok || !j?.status) {
-                    setNotFoundError(j?.message || "Formulário não encontrado.");
-                } else {
-                    setForm(j.data);
+        if (!slug) return;
+        let cancelled = false;
+        (async () => {
+            setLoading(true);
+            try {
+                const res = await fetch(`/api/public/forms/${encodeURIComponent(slug)}`);
+                const json = await res.json();
+                if (!cancelled) {
+                    if (res.ok && json.data) {
+                        setForm(json.data);
+                        if (json.data.categories?.length > 0) {
+                            setCategory(json.data.categories[0]);
+                        }
+                    } else {
+                        setNotFoundMsg(json.message || "Formulário não encontrado.");
+                    }
                 }
-            })
-            .catch(() => {
-                if (active) setNotFoundError("Não foi possível carregar o formulário.");
-            })
-            .finally(() => {
-                if (active) setLoading(false);
-            });
+            } catch {
+                if (!cancelled) setNotFoundMsg("Não foi possível carregar este formulário.");
+            } finally {
+                if (!cancelled) setLoading(false);
+            }
+        })();
         return () => {
-            active = false;
+            cancelled = true;
         };
     }, [slug]);
 
-    const toggleMultiOption = (qId: string, option: string) => {
-        setAnswers((prev) => {
-            const current = Array.isArray(prev[qId]) ? (prev[qId] as string[]) : [];
-            const exists = current.includes(option);
-            return {
-                ...prev,
-                [qId]: exists ? current.filter((item) => item !== option) : [...current, option],
-            };
-        });
-    };
-
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        setSubmitError(null);
-        if (!form) return;
-
-        for (const q of form.questions || []) {
-            if (q.required) {
-                const val = answers[q.id];
-                const empty = Array.isArray(val) ? val.length === 0 : !String(val || "").trim();
-                if (empty) {
-                    setSubmitError(`Por favor, responda: "${q.label}"`);
-                    return;
-                }
-            }
-        }
-
+        if (!slug || !form) return;
+        setErrorMsg(null);
         setSubmitting(true);
         try {
-            const res = await fetch(`/api/forms/public/${encodeURIComponent(slug)}`, {
+            const res = await fetch(`/api/public/forms/${encodeURIComponent(slug)}`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
-                    customerName: customerName.trim(),
-                    whatsapp: whatsapp.trim(),
-                    occasionLabel,
-                    eventDay: Number(eventDay),
-                    eventMonth: Number(eventMonth),
-                    eventYear: eventYear.trim() ? Number(eventYear.trim()) : null,
-                    answers,
+                    name,
+                    phone,
+                    category: category || "Solicitação",
+                    extraValue,
+                    description,
+                    urgency,
                 }),
             });
             const json = await res.json();
             if (!res.ok || !json.status) {
-                throw new Error(json.message || "Erro ao enviar cadastro.");
+                throw new Error(json.message || "Não foi possível enviar sua solicitação.");
             }
-            setSubmittedMessage(json.message);
+            setSubmitted({
+                protocol: json.data.protocol,
+                whatsappSent: Boolean(json.data.whatsappSent),
+            });
         } catch (err: any) {
-            setSubmitError(err.message || "Erro ao enviar cadastro.");
+            setErrorMsg(err?.message || "Erro ao enviar solicitação.");
         } finally {
             setSubmitting(false);
         }
     };
 
+    const primaryColor = form?.brand?.primaryColor || "#0E8A4F";
+
     if (loading) {
         return (
-            <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-50 via-emerald-50/40 to-slate-100 p-4">
-                <div className="flex items-center gap-2 text-muted-foreground">
+            <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4 dark:bg-slate-950">
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
                     <Loader2 className="h-5 w-5 animate-spin" />
                     Carregando formulário...
                 </div>
@@ -161,260 +117,215 @@ export default function PublicCelebrationFormPage({
         );
     }
 
-    if (notFoundError || !form) {
+    if (notFoundMsg || !form) {
         return (
-            <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-50 via-emerald-50/40 to-slate-100 p-4">
-                <Card className="w-full max-w-md text-center">
-                    <CardHeader>
-                        <CardTitle>Formulário Indisponível</CardTitle>
-                        <CardDescription>{notFoundError || "Link inválido ou expirado."}</CardDescription>
-                    </CardHeader>
-                </Card>
-            </div>
-        );
-    }
-
-    const accent = form.themeColor || "#10b981";
-
-    if (submittedMessage) {
-        return (
-            <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-50 via-emerald-50/50 to-slate-100 p-4">
-                <Card className="w-full max-w-lg border-t-4 shadow-lg" style={{ borderTopColor: accent }}>
-                    <CardContent className="pt-10 pb-10 text-center space-y-4">
-                        <div
-                            className="mx-auto flex h-16 w-16 items-center justify-center rounded-full"
-                            style={{ backgroundColor: `${accent}20`, color: accent }}
-                        >
-                            <CheckCircle2 className="h-9 w-9" />
-                        </div>
-                        <h1 className="text-2xl font-bold tracking-tight">Tudo pronto, {customerName.split(" ")[0]}!</h1>
-                        <p className="text-muted-foreground max-w-md mx-auto leading-relaxed">
-                            {submittedMessage}
-                        </p>
-                        <div className="pt-2">
-                            <Badge variant="secondary" className="gap-1.5 px-3 py-1">
-                                <Sparkles className="h-3.5 w-3.5" />
-                                Selecionaremos os melhores itens em estoque para você
-                            </Badge>
-                        </div>
-                    </CardContent>
-                </Card>
+            <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4 dark:bg-slate-950">
+                <div className="w-full max-w-md rounded-2xl border bg-white p-8 text-center shadow-sm dark:bg-slate-900">
+                    <AlertCircle className="mx-auto h-10 w-10 text-amber-500" />
+                    <h1 className="mt-3 text-lg font-semibold">Formulário indisponível</h1>
+                    <p className="mt-1.5 text-sm text-muted-foreground">{notFoundMsg}</p>
+                </div>
             </div>
         );
     }
 
     return (
-        <div className="min-h-screen bg-gradient-to-br from-slate-50 via-emerald-50/40 to-slate-100 py-10 px-4">
-            <div className="mx-auto max-w-xl">
-                <Card className="border-t-4 shadow-xl" style={{ borderTopColor: accent }}>
-                    <CardHeader className="space-y-2 pb-4">
-                        <div className="flex items-center gap-2">
-                            <span
-                                className="inline-flex h-10 w-10 items-center justify-center rounded-xl"
-                                style={{ backgroundColor: `${accent}20`, color: accent }}
-                            >
-                                <Cake className="h-5 w-5" />
-                            </span>
-                            <div>
-                                <Badge variant="outline" className="mb-1 text-xs">
-                                    <Gift className="h-3 w-3 mr-1" />
-                                    Clube de Datas Especiais
-                                </Badge>
-                                <CardTitle className="text-xl sm:text-2xl">{form.title}</CardTitle>
-                            </div>
+        <div className="min-h-screen bg-slate-50 px-4 py-6 sm:py-10 dark:bg-slate-950">
+            <div className="mx-auto w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+                {/* Cabeçalho com White-Label */}
+                <div
+                    className="px-6 py-6 text-white"
+                    style={{ backgroundColor: primaryColor }}
+                >
+                    {form.brand.logoUrl && (
+                        <img
+                            src={form.brand.logoUrl}
+                            alt={form.brand.name || form.title}
+                            className="mb-3 h-10 max-w-[180px] rounded bg-white/95 object-contain px-2 py-1"
+                        />
+                    )}
+                    {form.brand.name && !form.brand.logoUrl && (
+                        <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-white/85">
+                            {form.brand.name}
+                        </p>
+                    )}
+                    <h1 className="text-xl font-bold leading-tight">{form.title}</h1>
+                    {form.subtitle && (
+                        <p className="mt-1.5 text-sm text-white/90">{form.subtitle}</p>
+                    )}
+                    {form.locationLabel && (
+                        <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-xs font-medium backdrop-blur-sm">
+                            <MapPin className="h-3.5 w-3.5" />
+                            {form.locationLabel}
                         </div>
-                        {form.description && (
-                            <CardDescription className="text-sm leading-relaxed">
-                                {form.description}
-                            </CardDescription>
-                        )}
-                    </CardHeader>
+                    )}
+                </div>
 
-                    <CardContent>
-                        <form onSubmit={handleSubmit} className="space-y-5">
+                {submitted ? (
+                    <div className="space-y-4 p-6 text-center sm:p-8">
+                        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400">
+                            <CheckCircle2 className="h-8 w-8" />
+                        </div>
+                        <div>
+                            <h2 className="text-xl font-bold text-foreground">Solicitação enviada!</h2>
+                            <p className="mt-1 text-sm text-muted-foreground">
+                                Seu registro já foi encaminhado para a equipe responsável.
+                            </p>
+                        </div>
+                        <div className="rounded-xl border border-dashed border-emerald-500/40 bg-emerald-50/70 px-4 py-3 dark:bg-emerald-950/30">
+                            <p className="text-xs text-muted-foreground">Número de Protocolo</p>
+                            <p className="mt-0.5 font-mono text-lg font-bold tracking-wider text-emerald-700 dark:text-emerald-300">
+                                {submitted.protocol}
+                            </p>
+                        </div>
+                        {submitted.whatsappSent && (
+                            <p className="flex items-center justify-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-400">
+                                <MessageSquare className="h-3.5 w-3.5" />
+                                Enviamos uma confirmação para o seu WhatsApp.
+                            </p>
+                        )}
+                        <Button
+                            type="button"
+                            variant="outline"
+                            className="w-full"
+                            onClick={() => {
+                                setSubmitted(null);
+                                setDescription("");
+                                setExtraValue("");
+                            }}
+                        >
+                            Enviar nova solicitação
+                        </Button>
+                    </div>
+                ) : (
+                    <form onSubmit={handleSubmit} className="space-y-4 p-6">
+                        {errorMsg && (
+                            <div className="flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">
+                                <AlertCircle className="h-4 w-4 shrink-0" />
+                                <span>{errorMsg}</span>
+                            </div>
+                        )}
+
+                        {form.categories.length > 0 && (
+                            <div className="space-y-2">
+                                <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                                    Tipo / Categoria
+                                </Label>
+                                <div className="flex flex-wrap gap-1.5">
+                                    {form.categories.map((cat) => {
+                                        const active = category === cat;
+                                        return (
+                                            <button
+                                                key={cat}
+                                                type="button"
+                                                onClick={() => setCategory(cat)}
+                                                style={active ? { backgroundColor: primaryColor, borderColor: primaryColor } : undefined}
+                                                className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+                                                    active
+                                                        ? "text-white"
+                                                        : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                                                }`}
+                                            >
+                                                {cat}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        )}
+
+                        <div className="grid gap-3 sm:grid-cols-2">
                             <div className="space-y-1.5">
-                                <Label htmlFor="cust-name">Seu Nome Completo *</Label>
+                                <Label htmlFor="pub-name">Seu Nome *</Label>
                                 <Input
-                                    id="cust-name"
+                                    id="pub-name"
                                     required
-                                    placeholder="Ex: Maria Clara Oliveira"
-                                    value={customerName}
-                                    onChange={(e) => setCustomerName(e.target.value)}
+                                    value={name}
+                                    onChange={(e) => setName(e.target.value)}
+                                    placeholder="Ex.: Maria Silva"
                                 />
                             </div>
-
                             <div className="space-y-1.5">
-                                <Label htmlFor="cust-wa" className="flex items-center gap-1.5">
-                                    <Phone className="h-3.5 w-3.5" />
-                                    WhatsApp (com DDD) *
-                                </Label>
+                                <Label htmlFor="pub-phone">WhatsApp (com DDD) *</Label>
                                 <Input
-                                    id="cust-wa"
+                                    id="pub-phone"
                                     required
                                     type="tel"
-                                    placeholder="Ex: (11) 99999-9999"
-                                    value={whatsapp}
-                                    onChange={(e) => setWhatsapp(e.target.value)}
+                                    value={phone}
+                                    onChange={(e) => setPhone(e.target.value)}
+                                    placeholder="Ex.: 11 99999-8888"
                                 />
-                                <p className="text-xs text-muted-foreground">
-                                    Enviaremos sua surpresa e sugestões personalizadas {form.daysBefore} dias antes da data.
-                                </p>
                             </div>
+                        </div>
 
+                        {form.extraFieldLabel && (
                             <div className="space-y-1.5">
-                                <Label>Qual data estamos comemorando? *</Label>
-                                <Select value={occasionLabel} onValueChange={setOccasionLabel}>
-                                    <SelectTrigger>
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {OCCASIONS.map((occ) => (
-                                            <SelectItem key={occ} value={occ}>
-                                                {occ}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
+                                <Label htmlFor="pub-extra">
+                                    {form.extraFieldLabel} {form.extraFieldRequired ? "*" : "(opcional)"}
+                                </Label>
+                                <Input
+                                    id="pub-extra"
+                                    required={form.extraFieldRequired}
+                                    value={extraValue}
+                                    onChange={(e) => setExtraValue(e.target.value)}
+                                    placeholder={`Informe ${form.extraFieldLabel.toLowerCase()}`}
+                                />
                             </div>
+                        )}
 
-                            <div className="grid grid-cols-3 gap-3">
-                                <div className="space-y-1.5">
-                                    <Label>Dia *</Label>
-                                    <Select value={eventDay} onValueChange={setEventDay}>
-                                        <SelectTrigger>
-                                            <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            {Array.from({ length: 31 }, (_, i) => String(i + 1)).map((d) => (
-                                                <SelectItem key={d} value={d}>
-                                                    {d.padStart(2, "0")}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
-                                </div>
-                                <div className="space-y-1.5">
-                                    <Label>Mês *</Label>
-                                    <Select value={eventMonth} onValueChange={setEventMonth}>
-                                        <SelectTrigger>
-                                            <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            {MONTHS.map((m) => (
-                                                <SelectItem key={m.value} value={m.value}>
-                                                    {m.label}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
-                                </div>
-                                <div className="space-y-1.5">
-                                    <Label>Ano (opcional)</Label>
-                                    <Input
-                                        type="number"
-                                        min={1920}
-                                        max={2100}
-                                        placeholder="Ex: 1995"
-                                        value={eventYear}
-                                        onChange={(e) => setEventYear(e.target.value)}
-                                    />
-                                </div>
+                        <div className="space-y-1.5">
+                            <Label>Urgência</Label>
+                            <div className="grid grid-cols-3 gap-2">
+                                {(
+                                    [
+                                        { value: "NORMAL", label: "Normal" },
+                                        { value: "HIGH", label: "Alta" },
+                                        { value: "URGENT", label: "Urgente" },
+                                    ] as const
+                                ).map((opt) => (
+                                    <button
+                                        key={opt.value}
+                                        type="button"
+                                        onClick={() => setUrgency(opt.value)}
+                                        className={`rounded-lg border py-1.5 text-xs font-medium transition-colors ${
+                                            urgency === opt.value
+                                                ? opt.value === "URGENT"
+                                                    ? "border-rose-500 bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300"
+                                                    : opt.value === "HIGH"
+                                                    ? "border-amber-500 bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300"
+                                                    : "border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-slate-900"
+                                                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                                        }`}
+                                    >
+                                        {opt.label}
+                                    </button>
+                                ))}
                             </div>
+                        </div>
 
-                            {(form.questions || []).length > 0 && (
-                                <div className="space-y-4 pt-2 border-t">
-                                    <div className="flex items-center gap-1.5 text-sm font-medium">
-                                        <Sparkles className="h-4 w-4" style={{ color: accent }} />
-                                        Suas preferências (para acertarmos na recomendação!)
-                                    </div>
-                                    {form.questions.map((q) => (
-                                        <div key={q.id} className="space-y-1.5">
-                                            <Label>
-                                                {q.label} {q.required ? "*" : ""}
-                                            </Label>
-                                            {q.type === "text" && (
-                                                <Textarea
-                                                    rows={2}
-                                                    required={q.required}
-                                                    placeholder={q.placeholder || "Digite sua resposta..."}
-                                                    value={typeof answers[q.id] === "string" ? (answers[q.id] as string) : ""}
-                                                    onChange={(e) =>
-                                                        setAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
-                                                    }
-                                                />
-                                            )}
-                                            {q.type === "select" && (
-                                                <Select
-                                                    value={typeof answers[q.id] === "string" ? (answers[q.id] as string) : ""}
-                                                    onValueChange={(val) =>
-                                                        setAnswers((prev) => ({ ...prev, [q.id]: val }))
-                                                    }
-                                                >
-                                                    <SelectTrigger>
-                                                        <SelectValue placeholder="Selecione uma opção..." />
-                                                    </SelectTrigger>
-                                                    <SelectContent>
-                                                        {(q.options || []).map((opt) => (
-                                                            <SelectItem key={opt} value={opt}>
-                                                                {opt}
-                                                            </SelectItem>
-                                                        ))}
-                                                    </SelectContent>
-                                                </Select>
-                                            )}
-                                            {q.type === "multiselect" && (
-                                                <div className="flex flex-wrap gap-2 pt-1">
-                                                    {(q.options || []).map((opt) => {
-                                                        const selected = Array.isArray(answers[q.id])
-                                                            ? (answers[q.id] as string[]).includes(opt)
-                                                            : false;
-                                                        return (
-                                                            <button
-                                                                key={opt}
-                                                                type="button"
-                                                                onClick={() => toggleMultiOption(q.id, opt)}
-                                                                className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                                                                    selected
-                                                                        ? "text-white border-transparent"
-                                                                        : "bg-background hover:bg-muted"
-                                                                }`}
-                                                                style={selected ? { backgroundColor: accent } : undefined}
-                                                            >
-                                                                {opt}
-                                                            </button>
-                                                        );
-                                                    })}
-                                                </div>
-                                            )}
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
+                        <div className="space-y-1.5">
+                            <Label htmlFor="pub-desc">Descrição da solicitação *</Label>
+                            <Textarea
+                                id="pub-desc"
+                                required
+                                rows={4}
+                                value={description}
+                                onChange={(e) => setDescription(e.target.value)}
+                                placeholder="Conte com detalhes o que precisa ou o que aconteceu..."
+                            />
+                        </div>
 
-                            {submitError && (
-                                <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-                                    {submitError}
-                                </div>
-                            )}
-
-                            <Button
-                                type="submit"
-                                className="w-full h-11 text-base font-semibold text-white"
-                                style={{ backgroundColor: accent }}
-                                disabled={submitting}
-                            >
-                                {submitting ? (
-                                    <>
-                                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                                        Salvando cadastro...
-                                    </>
-                                ) : (
-                                    "Confirmar Data Especial"
-                                )}
-                            </Button>
-                        </form>
-                    </CardContent>
-                </Card>
+                        <Button
+                            type="submit"
+                            disabled={submitting}
+                            style={{ backgroundColor: primaryColor }}
+                            className="h-11 w-full gap-2 text-sm font-semibold text-white hover:opacity-95"
+                        >
+                            {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                            {submitting ? "Enviando..." : "Enviar solicitação"}
+                        </Button>
+                    </form>
+                )}
             </div>
         </div>
     );

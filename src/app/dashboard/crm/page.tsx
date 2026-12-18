@@ -6,6 +6,7 @@ import { useSession as useWaSession } from "@/components/dashboard/session-provi
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { CrmAnalyticsDashboard } from "@/components/crm/crm-analytics-dashboard";
+import { CrmPublicFormsTab } from "@/components/crm/crm-public-forms-tab";
 import {
     Card,
     CardContent,
@@ -1503,7 +1504,7 @@ export default function CrmPage() {
             </div>
 
             <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-                <TabsList className="grid w-full max-w-3xl grid-cols-2 sm:grid-cols-4">
+                <TabsList className="grid w-full max-w-4xl grid-cols-2 sm:grid-cols-5">
                     <TabsTrigger value="kanban" className="gap-2">
                         <Kanban className="h-4 w-4" />
                         Funil Kanban
@@ -1511,6 +1512,10 @@ export default function CrmPage() {
                     <TabsTrigger value="analytics" className="gap-2">
                         <BarChart3 className="h-4 w-4" />
                         Dashboard
+                    </TabsTrigger>
+                    <TabsTrigger value="forms" className="gap-2">
+                        <QrCode className="h-4 w-4" />
+                        QR Code & Forms
                     </TabsTrigger>
                     <TabsTrigger value="tickets" className="gap-2">
                         <Headphones className="h-4 w-4" />
@@ -2230,6 +2235,15 @@ export default function CrmPage() {
                         agents={agents}
                         sessionFilter={sessionFilter}
                         stalledHours={stalledHours}
+                        isStaff={isStaff}
+                    />
+                </TabsContent>
+
+                {/* TAB 5: FORMULÁRIOS PÚBLICOS & QR CODE */}
+                <TabsContent value="forms" className="space-y-4">
+                    <CrmPublicFormsTab
+                        pipelines={pipelines}
+                        sessions={sessions}
                         isStaff={isStaff}
                     />
                 </TabsContent>

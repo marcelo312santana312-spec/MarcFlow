@@ -72,6 +72,7 @@ model User {
   affiliatePortals        AffiliatePortal[]
   userFeedbacks           UserFeedback[]
   feedbackMessages        FeedbackMessage[]
+  crmPublicForms          CrmPublicForm[]
 }
 
 model Session {
@@ -100,6 +101,7 @@ model Session {
   deals       Deal[]
   tickets     ConversationTicket[]
   appointments Appointment[]
+  crmPublicForms CrmPublicForm[]
 }
 
 model Contact {
@@ -825,6 +827,7 @@ model Pipeline {
   user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   stages    PipelineStage[]
   deals     Deal[]
+  publicForms CrmPublicForm[]
 
   @@index([userId])
 }
@@ -842,6 +845,7 @@ model PipelineStage {
 
   pipeline   Pipeline @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
   deals      Deal[]
+  publicForms CrmPublicForm[]
 
   @@index([pipelineId, order])
 }
@@ -1340,4 +1344,36 @@ model FeedbackMessage {
   sender   User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
 
   @@index([feedbackId, createdAt])
+}
+
+// --- Public QR Code / Web Forms Integrated with CRM ---
+
+model CrmPublicForm {
+  id                  String   @id @default(cuid())
+  slug                String   @unique
+  userId              String
+  pipelineId          String
+  stageId             String
+  sessionId           String
+  title               String   @db.VarChar(180)
+  subtitle            String?  @db.Text
+  locationLabel       String?  @db.VarChar(120)
+  extraFieldLabel     String?  @default("Bloco / Apartamento") @db.VarChar(120)
+  extraFieldRequired  Boolean  @default(true)
+  categoriesJson      Json?
+  defaultPriority     String   @default("NORMAL")
+  sendWhatsappConfirm Boolean  @default(true)
+  confirmMessage      String?  @db.Text
+  isActive            Boolean  @default(true)
+  submissionCount     Int      @default(0)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pipeline Pipeline      @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
+  stage    PipelineStage @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  session  Session       @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isActive])
+  @@index([pipelineId])
 }

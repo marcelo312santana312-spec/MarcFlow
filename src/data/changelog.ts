@@ -18,9 +18,14 @@ export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
         version: "v2.12.0",
         date: "2026-12-18",
-        title: "Novo Dashboard Gerencial do CRM (Gráficos, Ranking e Motivos de Perda)",
-        summary: "Nova aba Dashboard dentro do CRM com KPIs executivos, gráficos interativos de evolução, gargalos por etapa, desempenho por número de WhatsApp e ranking de vendedores.",
+        title: "Dashboard Gerencial do CRM, Formulários Públicos com QR Code & Template Condomínio",
+        summary: "Nova aba Dashboard com gráficos interativos no CRM, Formulários Públicos com QR Code imprimível (ideal para áreas comuns de condomínio e captação de orçamentos) e template pronto de Condomínio & Portaria.",
         items: [
+            {
+                category: "feature",
+                title: "Formulários Públicos com QR Code para Imprimir integrados ao CRM",
+                description: "Crie formulários públicos (/f/slug) com White-Label, baixe o cartaz QR Code pronto para colar em elevadores, portarias ou balcões e receba cada solicitação direto como um card no Kanban + confirmação automática no WhatsApp.",
+            },
             {
                 category: "feature",
                 title: "6 KPIs executivos com filtro de período e consultor",
