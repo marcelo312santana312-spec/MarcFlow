@@ -4,6 +4,15 @@ import { prisma } from "@/lib/prisma";
 import { canAccessSession, getAuthenticatedUser } from "@/lib/api-auth";
 import { getTeamOwnerId } from "@/lib/crm-pipeline";
 
+const customFieldSchema = z.object({
+    id: z.string().min(1).max(60),
+    label: z.string().trim().min(1).max(120),
+    type: z.enum(["text", "textarea", "number", "date", "select"]).default("text"),
+    required: z.boolean().default(false),
+    placeholder: z.string().trim().max(150).optional().default(""),
+    options: z.array(z.string().trim().min(1).max(80)).max(25).optional(),
+});
+
 const updateFormSchema = z.object({
     title: z.string().trim().min(2).max(180).optional(),
     subtitle: z.string().trim().max(500).nullable().optional(),
@@ -13,6 +22,7 @@ const updateFormSchema = z.object({
     sessionId: z.string().min(1).optional(),
     extraFieldLabel: z.string().trim().max(120).nullable().optional(),
     extraFieldRequired: z.boolean().optional(),
+    customFields: z.array(customFieldSchema).max(20).optional(),
     categories: z.array(z.string().trim().min(1).max(60)).max(15).optional(),
     defaultPriority: z.enum(["LOW", "NORMAL", "HIGH", "URGENT"]).optional(),
     sendWhatsappConfirm: z.boolean().optional(),
@@ -76,6 +86,11 @@ export async function PATCH(
                 ...(resolvedSessionDbId !== undefined && { sessionId: resolvedSessionDbId }),
                 ...(input.extraFieldLabel !== undefined && { extraFieldLabel: input.extraFieldLabel }),
                 ...(input.extraFieldRequired !== undefined && { extraFieldRequired: input.extraFieldRequired }),
+                ...(input.customFields !== undefined && {
+                    customFieldsJson: input.customFields,
+                    extraFieldLabel: input.customFields[0]?.label ?? null,
+                    extraFieldRequired: input.customFields[0]?.required ?? false,
+                }),
                 ...(input.categories !== undefined && { categoriesJson: input.categories }),
                 ...(input.defaultPriority !== undefined && { defaultPriority: input.defaultPriority }),
                 ...(input.sendWhatsappConfirm !== undefined && { sendWhatsappConfirm: input.sendWhatsappConfirm }),

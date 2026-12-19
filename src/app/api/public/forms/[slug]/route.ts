@@ -32,6 +32,7 @@ const submissionSchema = z.object({
     phone: z.string().trim().min(8, "Informe seu WhatsApp com DDD").max(30),
     category: z.string().trim().max(80).optional().default("Solicitação"),
     extraValue: z.string().trim().max(150).optional().default(""),
+    customValues: z.record(z.string(), z.string().max(1000)).optional().default({}),
     description: z.string().trim().min(5, "Descreva sua solicitação com mais detalhes").max(2000),
     urgency: z.enum(["LOW", "NORMAL", "HIGH", "URGENT"]).optional(),
 });
@@ -52,6 +53,7 @@ export async function GET(
                 locationLabel: true,
                 extraFieldLabel: true,
                 extraFieldRequired: true,
+                customFieldsJson: true,
                 categoriesJson: true,
                 isActive: true,
                 user: {
@@ -75,6 +77,14 @@ export async function GET(
             ? form.categoriesJson.filter((c): c is string => typeof c === "string" && c.trim().length > 0)
             : [];
 
+        const rawCustomFields = Array.isArray(form.customFieldsJson) ? (form.customFieldsJson as any[]) : null;
+        const customFields =
+            rawCustomFields !== null
+                ? rawCustomFields
+                : form.extraFieldLabel
+                ? [{ id: "extra", label: form.extraFieldLabel, type: "text", required: form.extraFieldRequired, placeholder: "" }]
+                : [];
+
         return NextResponse.json({
             status: true,
             data: {
@@ -85,6 +95,7 @@ export async function GET(
                 locationLabel: form.locationLabel,
                 extraFieldLabel: form.extraFieldLabel,
                 extraFieldRequired: form.extraFieldRequired,
+                customFields,
                 categories,
                 brand: {
                     name: form.user?.brandName || null,
@@ -142,11 +153,22 @@ export async function POST(
         }
 
         const input = parsed.data;
-        if (form.extraFieldLabel && form.extraFieldRequired && !input.extraValue.trim()) {
-            return NextResponse.json(
-                { status: false, message: `O campo "${form.extraFieldLabel}" é obrigatório.` },
-                { status: 400 }
-            );
+        const definedFields: Array<{ id: string; label: string; required?: boolean }> = Array.isArray(form.customFieldsJson)
+            ? (form.customFieldsJson as any[])
+            : form.extraFieldLabel
+            ? [{ id: "extra", label: form.extraFieldLabel, required: form.extraFieldRequired }]
+            : [];
+
+        const resolvedCustomEntries: Array<{ label: string; value: string }> = [];
+        for (const f of definedFields) {
+            const val = (input.customValues?.[f.id] ?? (f.id === "extra" ? input.extraValue : "") ?? "").trim();
+            if (f.required && !val) {
+                return NextResponse.json(
+                    { status: false, message: `O campo "${f.label}" é obrigatório.` },
+                    { status: 400 }
+                );
+            }
+            if (val) resolvedCustomEntries.push({ label: f.label, value: val });
         }
 
         const digits = normalizeBrPhoneDigits(input.phone);
@@ -160,7 +182,7 @@ export async function POST(
         const contactJid = normalizeJid(`${digits}@s.whatsapp.net`);
         const protocol = `REQ-${Date.now().toString(36).slice(-5).toUpperCase()}`;
         const category = input.category?.trim() || "Solicitação";
-        const extraStr = input.extraValue?.trim() || "";
+        const extraStr = resolvedCustomEntries[0]?.value || input.extraValue?.trim() || "";
 
         const titleParts = [`[${category}]`];
         if (extraStr) titleParts.push(extraStr);
@@ -175,7 +197,7 @@ export async function POST(
             `• Formulário: ${form.title}`,
             ...(form.locationLabel ? [`• Local / Origem: ${form.locationLabel}`] : []),
             `• Categoria: ${category}`,
-            ...(form.extraFieldLabel && extraStr ? [`• ${form.extraFieldLabel}: ${extraStr}`] : []),
+            ...resolvedCustomEntries.map((e) => `• ${e.label}: ${e.value}`),
             `• Solicitante: ${input.name} (${digits})`,
             "",
             `📝 Descrição:`,

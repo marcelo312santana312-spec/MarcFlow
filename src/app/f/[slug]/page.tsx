@@ -8,6 +8,15 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
+interface PublicCustomField {
+    id: string;
+    label: string;
+    type: "text" | "textarea" | "number" | "date" | "select";
+    required: boolean;
+    placeholder?: string;
+    options?: string[];
+}
+
 interface PublicFormData {
     id: string;
     slug: string;
@@ -16,6 +25,7 @@ interface PublicFormData {
     locationLabel: string | null;
     extraFieldLabel: string | null;
     extraFieldRequired: boolean;
+    customFields: PublicCustomField[];
     categories: string[];
     brand: {
         name: string | null;
@@ -35,7 +45,7 @@ export default function PublicCrmFormPage() {
     const [name, setName] = useState("");
     const [phone, setPhone] = useState("");
     const [category, setCategory] = useState("");
-    const [extraValue, setExtraValue] = useState("");
+    const [customValues, setCustomValues] = useState<Record<string, string>>({});
     const [urgency, setUrgency] = useState<"NORMAL" | "HIGH" | "URGENT">("NORMAL");
     const [description, setDescription] = useState("");
     const [submitting, setSubmitting] = useState(false);
@@ -84,7 +94,8 @@ export default function PublicCrmFormPage() {
                     name,
                     phone,
                     category: category || "Solicitação",
-                    extraValue,
+                    extraValue: Object.values(customValues)[0] || "",
+                    customValues,
                     description,
                     urgency,
                 }),
@@ -191,7 +202,7 @@ export default function PublicCrmFormPage() {
                             onClick={() => {
                                 setSubmitted(null);
                                 setDescription("");
-                                setExtraValue("");
+                                setCustomValues({});
                             }}
                         >
                             Enviar nova solicitação
@@ -258,20 +269,47 @@ export default function PublicCrmFormPage() {
                             </div>
                         </div>
 
-                        {form.extraFieldLabel && (
-                            <div className="space-y-1.5">
-                                <Label htmlFor="pub-extra">
-                                    {form.extraFieldLabel} {form.extraFieldRequired ? "*" : "(opcional)"}
+                        {(form.customFields || []).map((field) => (
+                            <div key={field.id} className="space-y-1.5">
+                                <Label htmlFor={`pub-cf-${field.id}`}>
+                                    {field.label} {field.required ? "*" : "(opcional)"}
                                 </Label>
-                                <Input
-                                    id="pub-extra"
-                                    required={form.extraFieldRequired}
-                                    value={extraValue}
-                                    onChange={(e) => setExtraValue(e.target.value)}
-                                    placeholder={`Informe ${form.extraFieldLabel.toLowerCase()}`}
-                                />
+                                {field.type === "textarea" ? (
+                                    <Textarea
+                                        id={`pub-cf-${field.id}`}
+                                        required={field.required}
+                                        rows={2}
+                                        value={customValues[field.id] || ""}
+                                        onChange={(e) => setCustomValues((prev) => ({ ...prev, [field.id]: e.target.value }))}
+                                        placeholder={field.placeholder || `Informe ${field.label.toLowerCase()}`}
+                                    />
+                                ) : field.type === "select" ? (
+                                    <select
+                                        id={`pub-cf-${field.id}`}
+                                        required={field.required}
+                                        value={customValues[field.id] || ""}
+                                        onChange={(e) => setCustomValues((prev) => ({ ...prev, [field.id]: e.target.value }))}
+                                        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                    >
+                                        <option value="">Selecione...</option>
+                                        {(field.options || []).map((opt) => (
+                                            <option key={opt} value={opt}>
+                                                {opt}
+                                            </option>
+                                        ))}
+                                    </select>
+                                ) : (
+                                    <Input
+                                        id={`pub-cf-${field.id}`}
+                                        type={field.type === "number" ? "number" : field.type === "date" ? "date" : "text"}
+                                        required={field.required}
+                                        value={customValues[field.id] || ""}
+                                        onChange={(e) => setCustomValues((prev) => ({ ...prev, [field.id]: e.target.value }))}
+                                        placeholder={field.placeholder || `Informe ${field.label.toLowerCase()}`}
+                                    />
+                                )}
                             </div>
-                        )}
+                        ))}
 
                         <div className="space-y-1.5">
                             <Label>Urgência</Label>

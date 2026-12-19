@@ -1362,6 +1362,7 @@ model CrmPublicForm {
   locationLabel       String?  @db.VarChar(120)
   extraFieldLabel     String?  @default("Bloco / Apartamento") @db.VarChar(120)
   extraFieldRequired  Boolean  @default(true)
+  customFieldsJson    Json?
   categoriesJson      Json?
   defaultPriority     String   @default("NORMAL")
   sendWhatsappConfirm Boolean  @default(true)
