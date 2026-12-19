@@ -1074,7 +1074,58 @@ const CORE_FLOW_TEMPLATES: FlowTemplate[] = [
     },
 ];
 
-export const FLOW_TEMPLATES: FlowTemplate[] = [
+function enrichTemplatesWithBackHint(templates: FlowTemplate[]): FlowTemplate[] {
+    const BACK_HINT = "\n\n_(Escolheu a opção errada? Digite *0* ou *MENU* para voltar ao menu principal.)_";
+    const SUBMENU_HINT = "\n\n_(Digite *0* para voltar ao menu principal.)_";
+
+    return templates.map((tpl) => {
+        const menuNodes = tpl.graph.nodes.filter((n) => n.type === "menu");
+        if (menuNodes.length === 0) return tpl;
+        const primaryMenuId = menuNodes[0].id;
+
+        const nodes = tpl.graph.nodes.map((node) => {
+            if (node.type === "content") {
+                const data = node.data as any;
+                if (!Array.isArray(data.items)) return node;
+                let changed = false;
+                const items = data.items.map((item: any) => {
+                    if (item.kind === "input" && typeof item.question === "string" && !/menu principal/i.test(item.question)) {
+                        changed = true;
+                        return { ...item, question: `${item.question}${BACK_HINT}` };
+                    }
+                    return item;
+                });
+                return changed ? { ...node, data: { ...data, items } } : node;
+            }
+
+            if (node.type === "menu") {
+                const data = node.data as any;
+                const isSubmenu = node.id !== primaryMenuId;
+                const nextQuestion =
+                    isSubmenu && typeof data.question === "string" && !/menu principal/i.test(data.question)
+                        ? `${data.question}${SUBMENU_HINT}`
+                        : data.question;
+                const nextInvalid =
+                    typeof data.invalidText === "string" && !/0|menu/i.test(data.invalidText)
+                        ? `${data.invalidText} Ou digite *0* para ver o menu principal novamente.`
+                        : data.invalidText;
+                return { ...node, data: { ...data, question: nextQuestion, invalidText: nextInvalid } };
+            }
+
+            return node;
+        });
+
+        return {
+            ...tpl,
+            graph: {
+                ...tpl.graph,
+                nodes,
+            },
+        };
+    });
+}
+
+export const FLOW_TEMPLATES: FlowTemplate[] = enrichTemplatesWithBackHint([
     ...CORE_FLOW_TEMPLATES,
     ...GROWTH_FLOW_TEMPLATES,
-];
+]);

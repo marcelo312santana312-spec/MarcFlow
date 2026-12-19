@@ -731,6 +731,22 @@ export async function applyExternalEvent(opts: { dbSessionId: string; sessionId:
     }).catch(e => logger.error("Flow", "external start failed", e));
 }
 
+const BACK_TO_MENU_COMMANDS = new Set(["0", "voltar", "menu", "inicio", "menu principal"]);
+
+function findMainMenuNodeId(ctx: Ctx): string | null {
+    const visited = new Set<string>();
+    const startNode = ctx.run.graph.nodes.find(n => n.type === "start");
+    let curId: string | null = startNode ? follow(ctx, startNode.id, "next") : null;
+    while (curId && !visited.has(curId)) {
+        visited.add(curId);
+        const cur = nodeById(ctx, curId);
+        if (!cur) break;
+        if (cur.type === "menu") return cur.id;
+        curId = follow(ctx, cur.id, "next");
+    }
+    return ctx.run.graph.nodes.find(n => n.type === "menu")?.id ?? null;
+}
+
 async function handleInput(ctx: Ctx, msg: IncomingMessage) {
     const wait = ctx.run.wait;
     if (!wait || wait.kind === "delay") return;
@@ -742,6 +758,14 @@ async function handleInput(ctx: Ctx, msg: IncomingMessage) {
     if (wait.kind === "input") {
         const item = (node.data as NodeDataMap["content"]).items[wait.itemIndex];
         if (!item || item.kind !== "input") return finish(ctx, "FAILED", "Captura não existe mais");
+        if (BACK_TO_MENU_COMMANDS.has(fold(answer.text))) {
+            const mainMenuId = findMainMenuNodeId(ctx);
+            if (mainMenuId) {
+                await log(ctx.run.id, node.id, "BRANCH", { path: "voltar ao menu principal", trigger: answer.text.trim() });
+                await save(ctx, { lastKeyId: msg.keyId });
+                return execute(ctx, mainMenuId);
+            }
+        }
         const value = validateAnswer(item.answerType, answer);
         if (value === null) {
             const attempts = wait.attempts + 1;
@@ -774,6 +798,14 @@ async function handleInput(ctx: Ctx, msg: IncomingMessage) {
         await log(ctx.run.id, node.id, "INPUT", { option: d.options.indexOf(opt) + 1, text: opt.text });
         await save(ctx, { lastKeyId: msg.keyId });
         return execute(ctx, follow(ctx, node.id, `option:${opt.id}`));
+    }
+    if (BACK_TO_MENU_COMMANDS.has(fold(answer.text))) {
+        const mainMenuId = findMainMenuNodeId(ctx);
+        if (mainMenuId) {
+            await log(ctx.run.id, node.id, "BRANCH", { path: "voltar ao menu principal", trigger: answer.text.trim() });
+            await save(ctx, { lastKeyId: msg.keyId });
+            return execute(ctx, mainMenuId);
+        }
     }
     const errors = wait.errors + 1;
     await log(ctx.run.id, node.id, "INVALID", { answer: answer.text.slice(0, 80), errors });
