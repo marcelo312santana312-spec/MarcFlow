@@ -16,6 +16,24 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.13.1",
+        date: "2026-12-19",
+        title: "Central de Ajuda (Base de Conhecimento) & Novo Construtor Visual de Formulários QR",
+        summary: "Nova tela de Central de Ajuda com tutoriais práticos, exemplos por segmento e soluções rápidas, além do construtor amplo de formulários QR Code com preview ao vivo no celular.",
+        items: [
+            {
+                category: "feature",
+                title: "Central de Ajuda / Base de Conhecimento (/dashboard/help)",
+                description: "Guias passo a passo pesquisáveis cobrindo WhatsApp, Chat, CRM, Radar, Fluxos, Agenda/Férias, Formulários QR Code e solução de problemas, com exemplos práticos e atalhos diretos.",
+            },
+            {
+                category: "improvement",
+                title: "Novo Construtor Visual de Formulários QR Code (2 colunas + Preview no Celular)",
+                description: "Janela ampla com chips de categorias, campos dinâmicos (Texto, Número, Data, Lista de opções), reordenação, edição preservando o mesmo QR Code e pré-visualização em tempo real.",
+            },
+        ],
+    },
+    {
         version: "v2.13.0",
         date: "2026-12-18",
         title: "Agendamento Automático no WhatsApp + Bloqueio de Férias/Recesso & Voltar ao Menu",
