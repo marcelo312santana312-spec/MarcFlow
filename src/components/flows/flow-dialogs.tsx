@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ArrowLeft, Bot, Loader2, Plus, RefreshCw, RotateCcw, Send, Trash2, X } from "lucide-react";
+import { ArrowLeft, Bot, Check, Loader2, MessageSquare, Plus, RefreshCw, RotateCcw, Send, Sparkles, Trash2, UserPlus, X, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -14,12 +14,41 @@ import { BLOCKS, type GraphIssue, type NodeType } from "@/modules/flows/types";
 // ---------- triggers ----------
 export interface Trigger { type: string; keyword?: string | null; matchType?: string | null; priority?: number }
 
+const SUGGESTED_KEYWORDS = ["oi", "olá", "menu", "orçamento", "preço", "horário", "cotação", "boleto"];
+
 export function TriggersDialog({ open, onOpenChange, sessionId, flowId, initial, onSaved }: {
     open: boolean; onOpenChange: (o: boolean) => void; sessionId: string; flowId: string; initial: Trigger[]; onSaved: (t: Trigger[]) => void;
 }) {
     // mounted only while open, so the initial state is always fresh
-    const [list, setList] = useState<Trigger[]>(() => initial.length ? initial : [{ type: "KEYWORD", keyword: "", matchType: "EXACT", priority: 0 }]);
+    const [list, setList] = useState<Trigger[]>(() => initial.length ? initial : [{ type: "FIRST_MESSAGE", priority: 0 }]);
+    const [showAdvanced, setShowAdvanced] = useState(false);
     const [busy, setBusy] = useState(false);
+
+    const hasFirstMessage = list.some(t => t.type === "FIRST_MESSAGE");
+    const hasAnyMessage = list.some(t => t.type === "ANY_MESSAGE");
+    const hasKeyword = list.some(t => t.type === "KEYWORD");
+
+    const selectQuickMode = (mode: "FIRST_MESSAGE" | "ANY_MESSAGE" | "KEYWORD") => {
+        if (mode === "FIRST_MESSAGE") {
+            setList([{ type: "FIRST_MESSAGE", priority: 0 }]);
+        } else if (mode === "ANY_MESSAGE") {
+            setList([{ type: "ANY_MESSAGE", priority: 0 }]);
+        } else {
+            const existingKeywords = list.filter(t => t.type === "KEYWORD");
+            setList(existingKeywords.length ? existingKeywords : [{ type: "KEYWORD", keyword: "", matchType: "CONTAINS", priority: 0 }]);
+        }
+    };
+
+    const addSuggestedKeyword = (word: string) => {
+        const lower = word.toLowerCase();
+        if (list.some(t => t.type === "KEYWORD" && (t.keyword || "").trim().toLowerCase() === lower)) return;
+        const emptyIdx = list.findIndex(t => t.type === "KEYWORD" && !(t.keyword || "").trim());
+        if (emptyIdx >= 0) {
+            setList(list.map((x, k) => k === emptyIdx ? { ...x, keyword: word, matchType: x.matchType || "CONTAINS" } : x));
+        } else {
+            setList([...list, { type: "KEYWORD", keyword: word, matchType: "CONTAINS", priority: 0 }]);
+        }
+    };
 
     const save = async () => {
         setBusy(true);
@@ -34,46 +63,170 @@ export function TriggersDialog({ open, onOpenChange, sessionId, flowId, initial,
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-lg">
+            <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
                 <DialogHeader>
-                    <DialogTitle>Quando este fluxo começa</DialogTitle>
-                    <DialogDescription>O fluxo só dispara depois de publicado e ativo. Se vários fluxos baterem, vence a palavra-chave de maior prioridade; depois &quot;primeira mensagem&quot;; por último &quot;qualquer mensagem&quot;.</DialogDescription>
+                    <DialogTitle className="flex items-center gap-2">
+                        <Zap className="h-4 w-4 text-emerald-600" />
+                        Quando este fluxo começa?
+                    </DialogTitle>
+                    <DialogDescription>
+                        Escolha em 1 clique como o fluxo deve disparar no WhatsApp. Depois de salvar, clique em <b>Publicar</b> no topo.
+                    </DialogDescription>
                 </DialogHeader>
-                <div className="space-y-3">
+
+                {/* 3 cartões visuais de escolha rápida */}
+                <div className="grid gap-2.5 sm:grid-cols-3">
+                    <button
+                        type="button"
+                        onClick={() => selectQuickMode("FIRST_MESSAGE")}
+                        className={`relative flex flex-col items-start rounded-xl border p-3 text-left transition-all ${
+                            hasFirstMessage && !hasAnyMessage && !hasKeyword
+                                ? "border-emerald-500 bg-emerald-500/10 ring-1 ring-emerald-500/40"
+                                : "border-border hover:border-emerald-500/40 hover:bg-muted/40"
+                        }`}
+                    >
+                        <div className="flex w-full items-center justify-between gap-1">
+                            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-600">
+                                <UserPlus className="h-4 w-4" />
+                            </span>
+                            <Badge variant="secondary" className="h-4 bg-emerald-500/15 px-1.5 text-[10px] text-emerald-700 dark:text-emerald-300">
+                                Recomendado
+                            </Badge>
+                        </div>
+                        <p className="mt-2 text-xs font-semibold text-foreground">Atender todo cliente novo</p>
+                        <p className="mt-1 text-[11px] leading-snug text-muted-foreground">
+                            Dispara na 1ª mensagem do contato sem repetir para quem já está em conversa.
+                        </p>
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={() => selectQuickMode("ANY_MESSAGE")}
+                        className={`relative flex flex-col items-start rounded-xl border p-3 text-left transition-all ${
+                            hasAnyMessage && !hasFirstMessage && !hasKeyword
+                                ? "border-blue-500 bg-blue-500/10 ring-1 ring-blue-500/40"
+                                : "border-border hover:border-blue-500/40 hover:bg-muted/40"
+                        }`}
+                    >
+                        <div className="flex w-full items-center justify-between gap-1">
+                            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-500/15 text-blue-600">
+                                <MessageSquare className="h-4 w-4" />
+                            </span>
+                            {hasAnyMessage && !hasFirstMessage && !hasKeyword && (
+                                <Check className="h-4 w-4 text-blue-600" />
+                            )}
+                        </div>
+                        <p className="mt-2 text-xs font-semibold text-foreground">Responder qualquer msg</p>
+                        <p className="mt-1 text-[11px] leading-snug text-muted-foreground">
+                            Menu 24h padrão: dispara para qualquer mensagem (exceto quando pausado).
+                        </p>
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={() => selectQuickMode("KEYWORD")}
+                        className={`relative flex flex-col items-start rounded-xl border p-3 text-left transition-all ${
+                            hasKeyword
+                                ? "border-purple-500 bg-purple-500/10 ring-1 ring-purple-500/40"
+                                : "border-border hover:border-purple-500/40 hover:bg-muted/40"
+                        }`}
+                    >
+                        <div className="flex w-full items-center justify-between gap-1">
+                            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-purple-500/15 text-purple-600">
+                                <Sparkles className="h-4 w-4" />
+                            </span>
+                            {hasKeyword && <Check className="h-4 w-4 text-purple-600" />}
+                        </div>
+                        <p className="mt-2 text-xs font-semibold text-foreground">Por palavra-chave</p>
+                        <p className="mt-1 text-[11px] leading-snug text-muted-foreground">
+                            Dispara só quando o cliente enviar palavras como &quot;oi&quot;, &quot;menu&quot; ou &quot;preço&quot;.
+                        </p>
+                    </button>
+                </div>
+
+                {/* Sugestões rápidas de palavras-chave quando o modo palavra-chave está ativo */}
+                {hasKeyword && (
+                    <div className="space-y-1.5 rounded-lg border border-purple-500/20 bg-purple-500/5 p-2.5">
+                        <p className="text-[11px] font-medium text-muted-foreground">
+                            Sugestões rápidas (clique para adicionar):
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                            {SUGGESTED_KEYWORDS.map((w) => {
+                                const already = list.some(t => t.type === "KEYWORD" && (t.keyword || "").trim().toLowerCase() === w);
+                                return (
+                                    <button
+                                        key={w}
+                                        type="button"
+                                        onClick={() => addSuggestedKeyword(w)}
+                                        className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
+                                            already
+                                                ? "border-purple-500 bg-purple-500 text-white"
+                                                : "border-border bg-background text-foreground hover:border-purple-400"
+                                        }`}
+                                    >
+                                        {already ? `✓ ${w}` : `+ ${w}`}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
+                )}
+
+                <div className="space-y-2.5">
                     {list.map((t, i) => (
                         <div key={i} className="space-y-2 rounded-lg border p-3">
                             <div className="flex gap-2">
-                                <Select value={t.type} onValueChange={type => setList(list.map((x, k) => k === i ? { ...x, type } : x))}>
+                                <Select value={t.type} onValueChange={type => setList(list.map((x, k) => k === i ? { ...x, type, ...(type === "KEYWORD" && !x.matchType ? { matchType: "CONTAINS" } : {}) } : x))}>
                                     <SelectTrigger className="h-9 flex-1"><SelectValue /></SelectTrigger>
                                     <SelectContent>
-                                        <SelectItem value="KEYWORD">Palavra-chave</SelectItem>
                                         <SelectItem value="FIRST_MESSAGE">Primeira mensagem do contato</SelectItem>
                                         <SelectItem value="ANY_MESSAGE">Qualquer mensagem (fluxo padrão)</SelectItem>
+                                        <SelectItem value="KEYWORD">Palavra-chave</SelectItem>
                                     </SelectContent>
                                 </Select>
                                 <Button size="icon" variant="ghost" className="h-9 w-9 text-destructive" onClick={() => setList(list.filter((_, k) => k !== i))}><Trash2 className="h-4 w-4" /></Button>
                             </div>
                             {t.type === "KEYWORD" && (
                                 <div className="flex gap-2">
-                                    <Select value={t.matchType || "EXACT"} onValueChange={matchType => setList(list.map((x, k) => k === i ? { ...x, matchType } : x))}>
+                                    <Select value={t.matchType || "CONTAINS"} onValueChange={matchType => setList(list.map((x, k) => k === i ? { ...x, matchType } : x))}>
                                         <SelectTrigger className="h-9 w-36"><SelectValue /></SelectTrigger>
                                         <SelectContent>
-                                            <SelectItem value="EXACT">É igual a</SelectItem>
-                                            <SelectItem value="WORD">Palavra isolada</SelectItem>
                                             <SelectItem value="CONTAINS">Contém</SelectItem>
-                                            <SelectItem value="REGEX">Regex</SelectItem>
+                                            <SelectItem value="WORD">Palavra isolada</SelectItem>
+                                            <SelectItem value="EXACT">É igual a</SelectItem>
+                                            {showAdvanced && <SelectItem value="REGEX">Regex</SelectItem>}
                                         </SelectContent>
                                     </Select>
-                                    <Input className="h-9 flex-1" placeholder="Ex.: oi, menu, preço" value={t.keyword || ""} onChange={e => setList(list.map((x, k) => k === i ? { ...x, keyword: e.target.value } : x))} />
-                                    <Input className="h-9 w-20" type="number" title="Prioridade" value={t.priority ?? 0} onChange={e => setList(list.map((x, k) => k === i ? { ...x, priority: Number(e.target.value) || 0 } : x))} />
+                                    <Input className="h-9 flex-1" placeholder="Ex.: oi, menu, orçamento" value={t.keyword || ""} onChange={e => setList(list.map((x, k) => k === i ? { ...x, keyword: e.target.value } : x))} />
+                                    {showAdvanced && (
+                                        <Input className="h-9 w-20" type="number" title="Prioridade" value={t.priority ?? 0} onChange={e => setList(list.map((x, k) => k === i ? { ...x, priority: Number(e.target.value) || 0 } : x))} />
+                                    )}
                                 </div>
                             )}
                         </div>
                     ))}
-                    <Button variant="outline" className="w-full border-dashed" onClick={() => setList([...list, { type: "KEYWORD", keyword: "", matchType: "EXACT", priority: 0 }])}><Plus className="h-4 w-4" /> Adicionar gatilho</Button>
-                    <p className="text-[11px] text-muted-foreground">Palavra-chave ignora maiúsculas e acentos. &quot;Palavra isolada&quot; aceita pontuação e emojis em volta (&quot;Oi!&quot;, &quot;Oi, tudo bem?&quot;) e não confunde com &quot;Foi&quot;. Grupos e mensagens enviadas por você nunca disparam fluxos.</p>
+                    <div className="flex items-center justify-between gap-2">
+                        <Button variant="outline" size="sm" className="border-dashed text-xs" onClick={() => setList([...list, { type: "KEYWORD", keyword: "", matchType: "CONTAINS", priority: 0 }])}>
+                            <Plus className="h-3.5 w-3.5" /> Adicionar outro gatilho
+                        </Button>
+                        <button
+                            type="button"
+                            onClick={() => setShowAdvanced(v => !v)}
+                            className="text-[11px] text-muted-foreground underline-offset-2 hover:underline"
+                        >
+                            {showAdvanced ? "Ocultar avançado" : "Opções avançadas"}
+                        </button>
+                    </div>
+                    <p className="text-[11px] text-muted-foreground">
+                        Ignora maiúsculas e acentos. Grupos e mensagens enviadas por você nunca disparam fluxos.
+                    </p>
                 </div>
-                <DialogFooter><Button onClick={save} disabled={busy}>{busy && <Loader2 className="h-4 w-4 animate-spin" />}Salvar gatilhos</Button></DialogFooter>
+                <DialogFooter>
+                    <Button onClick={save} disabled={busy} className="bg-[#0E8A4F] text-white hover:bg-[#0B7442]">
+                        {busy && <Loader2 className="h-4 w-4 animate-spin" />}
+                        Salvar gatilhos
+                    </Button>
+                </DialogFooter>
             </DialogContent>
         </Dialog>
     );
