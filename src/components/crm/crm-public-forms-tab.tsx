@@ -9,6 +9,7 @@ import {
     ExternalLink,
     Loader2,
     MapPin,
+    Pencil,
     Plus,
     QrCode,
     Trash2,
@@ -74,6 +75,7 @@ export function CrmPublicFormsTab({ pipelines, sessions, isStaff }: Props) {
     const [loading, setLoading] = useState(true);
     const [qrImages, setQrImages] = useState<Record<string, string>>({});
     const [modalOpen, setModalOpen] = useState(false);
+    const [editingFormId, setEditingFormId] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
 
     const [formState, setFormState] = useState({
@@ -132,13 +134,42 @@ export function CrmPublicFormsTab({ pipelines, sessions, isStaff }: Props) {
     }, [loadForms]);
 
     const openCreateModal = () => {
+        setEditingFormId(null);
         const defaultPipeline = pipelines[0];
-        setFormState((prev) => ({
-            ...prev,
-            pipelineId: prev.pipelineId || defaultPipeline?.id || "",
-            stageId: prev.stageId || defaultPipeline?.stages?.[0]?.id || "",
-            sessionId: prev.sessionId || sessions[0]?.sessionId || "",
-        }));
+        setFormState({
+            title: "Solicitações & Reclamações do Condomínio",
+            subtitle: "Escaneie o QR Code, registre sua solicitação e acompanhe pelo WhatsApp.",
+            locationLabel: "Elevador / Áreas Comuns",
+            pipelineId: defaultPipeline?.id || "",
+            stageId: defaultPipeline?.stages?.[0]?.id || "",
+            sessionId: sessions[0]?.sessionId || "",
+            extraFieldLabel: "Bloco / Apartamento",
+            extraFieldRequired: true,
+            categoriesText: "Manutenção, Reclamação, Sugestão, Encomenda / Portaria, Reserva de Área Comum",
+            defaultPriority: "NORMAL",
+            sendWhatsappConfirm: true,
+            confirmMessage:
+                "Olá {nome}! ✅ Recebemos sua solicitação ({categoria}) referente a *{extra}* — Protocolo *{protocolo}*. Nossa administração já está cuidando disso!",
+        });
+        setModalOpen(true);
+    };
+
+    const openEditModal = (row: CrmPublicFormRow) => {
+        setEditingFormId(row.id);
+        setFormState({
+            title: row.title,
+            subtitle: row.subtitle || "",
+            locationLabel: row.locationLabel || "",
+            pipelineId: row.pipeline?.id || pipelines[0]?.id || "",
+            stageId: row.stage?.id || "",
+            sessionId: row.session?.sessionId || sessions[0]?.sessionId || "",
+            extraFieldLabel: row.extraFieldLabel || "",
+            extraFieldRequired: Boolean(row.extraFieldRequired),
+            categoriesText: Array.isArray(row.categoriesJson) ? row.categoriesJson.join(", ") : "",
+            defaultPriority: (row.defaultPriority as "LOW" | "NORMAL" | "HIGH" | "URGENT") || "NORMAL",
+            sendWhatsappConfirm: Boolean(row.sendWhatsappConfirm),
+            confirmMessage: row.confirmMessage || "",
+        });
         setModalOpen(true);
     };
 
@@ -182,8 +213,10 @@ export function CrmPublicFormsTab({ pipelines, sessions, isStaff }: Props) {
                 .split(",")
                 .map((s) => s.trim())
                 .filter(Boolean);
-            const res = await fetch("/api/crm/forms", {
-                method: "POST",
+            const endpoint = editingFormId ? `/api/crm/forms/${editingFormId}` : "/api/crm/forms";
+            const method = editingFormId ? "PATCH" : "POST";
+            const res = await fetch(endpoint, {
+                method,
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                     title: formState.title,
@@ -201,12 +234,13 @@ export function CrmPublicFormsTab({ pipelines, sessions, isStaff }: Props) {
                 }),
             });
             const json = await res.json();
-            if (!res.ok) throw new Error(json.message || "Erro ao criar formulário");
-            toast.success("Formulário e QR Code criados!");
+            if (!res.ok) throw new Error(json.message || "Erro ao salvar formulário");
+            toast.success(editingFormId ? "Formulário atualizado! O mesmo QR Code continua funcionando." : "Formulário e QR Code criados!");
             setModalOpen(false);
+            setEditingFormId(null);
             loadForms();
         } catch (err: any) {
-            toast.error(err.message || "Erro ao criar formulário");
+            toast.error(err.message || "Erro ao salvar formulário");
         } finally {
             setSaving(false);
         }
@@ -441,6 +475,18 @@ export function CrmPublicFormsTab({ pipelines, sessions, isStaff }: Props) {
                                             <Button
                                                 type="button"
                                                 size="icon"
+                                                variant="outline"
+                                                className="h-8 w-8"
+                                                title="Editar formulário"
+                                                onClick={() => openEditModal(row)}
+                                            >
+                                                <Pencil className="h-3.5 w-3.5" />
+                                            </Button>
+                                        )}
+                                        {!isStaff && (
+                                            <Button
+                                                type="button"
+                                                size="icon"
                                                 variant="ghost"
                                                 className="h-8 w-8 text-rose-500 hover:text-rose-600"
                                                 title="Excluir formulário"
@@ -462,10 +508,12 @@ export function CrmPublicFormsTab({ pipelines, sessions, isStaff }: Props) {
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
                             <QrCode className="h-5 w-5 text-[#0E8A4F]" />
-                            Novo Formulário Público + QR Code
+                            {editingFormId ? "Editar Formulário Público" : "Novo Formulário Público + QR Code"}
                         </DialogTitle>
                         <DialogDescription>
-                            Cada envio feito pelo celular cai automaticamente como um card no seu CRM.
+                            {editingFormId
+                                ? "Alterações são aplicadas na hora mantendo o mesmo link e o mesmo QR Code já impresso."
+                                : "Cada envio feito pelo celular cai automaticamente como um card no seu CRM."}
                         </DialogDescription>
                     </DialogHeader>
 
@@ -620,7 +668,7 @@ export function CrmPublicFormsTab({ pipelines, sessions, isStaff }: Props) {
                             </Button>
                             <Button type="submit" disabled={saving} className="bg-[#0E8A4F] text-white hover:bg-[#0B7442]">
                                 {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                                Criar Formulário & QR Code
+                                {editingFormId ? "Salvar Alterações" : "Criar Formulário & QR Code"}
                             </Button>
                         </DialogFooter>
                     </form>
