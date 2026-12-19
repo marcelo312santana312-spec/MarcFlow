@@ -16,6 +16,29 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.13.0",
+        date: "2026-12-18",
+        title: "Agendamento Automático no WhatsApp + Bloqueio de Férias/Recesso & Voltar ao Menu",
+        summary: "O fluxo agora consulta a agenda real, oferece só horários livres, trava automaticamente o horário escolhido e respeita bloqueios de férias ou recesso de fim de ano.",
+        items: [
+            {
+                category: "feature",
+                title: "Expediente, Capacidade Simultânea e Bloqueios (Férias / Recesso / Folgas)",
+                description: "Em /dashboard/agenda, configure dias de atendimento, horário de abertura/fechamento, almoço, duração dos slots, atendimentos simultâneos e bloqueie férias ou recessos de fim de ano por dia inteiro ou faixa horária.",
+            },
+            {
+                category: "feature",
+                title: "Ação 'Agendamento Automático na Agenda' nos Fluxos (já ativo no template Barbearia)",
+                description: "Pergunta o dia (entende hoje, amanhã, sexta, 22/12), avisa automaticamente se a data estiver bloqueada/lotada, mostra só horários livres, trava na agenda como Confirmado (anti-conflito) e ativa lembretes de 24h e 2h antes.",
+            },
+            {
+                category: "improvement",
+                title: "Voltar ao Menu Principal (0 / MENU / VOLTAR) + Nova Tela de Gatilhos em 1 Clique",
+                description: "Clientes podem digitar 0, MENU ou VOLTAR em qualquer etapa do fluxo para retornar ao menu principal; e o modal de Gatilhos agora traz 3 cartões de escolha rápida.",
+            },
+        ],
+    },
+    {
         version: "v2.12.0",
         date: "2026-12-18",
         title: "Dashboard Gerencial do CRM, Formulários Públicos com QR Code & Template Condomínio",

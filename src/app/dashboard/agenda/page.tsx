@@ -39,6 +39,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
+import { AgendaAvailabilityDialog } from "@/components/agenda/agenda-availability-dialog";
 
 type AppointmentStatus =
   | "SCHEDULED"
@@ -136,6 +137,7 @@ export default function AgendaPage() {
 
   // Modal de criação rápida
   const [createOpen, setCreateOpen] = useState(false);
+  const [availabilityOpen, setAvailabilityOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formSessionId, setFormSessionId] = useState<string>("");
   const [formContactName, setFormContactName] = useState<string>("");
@@ -351,7 +353,15 @@ export default function AgendaPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setAvailabilityOpen(true)}
+          >
+            <Clock className="h-4 w-4 mr-2 text-emerald-600" />
+            Expediente & Férias
+          </Button>
           <Button
             variant="outline"
             size="sm"
@@ -830,6 +840,8 @@ export default function AgendaPage() {
           </form>
         </DialogContent>
       </Dialog>
+
+      <AgendaAvailabilityDialog open={availabilityOpen} onOpenChange={setAvailabilityOpen} />
     </div>
   );
 }

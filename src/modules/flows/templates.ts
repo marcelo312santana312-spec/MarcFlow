@@ -686,64 +686,27 @@ const CORE_FLOW_TEMPLATES: FlowTemplate[] = [
                 },
                 {
                     id: "barb_coleta",
-                    type: "content",
+                    type: "action",
                     position: { x: 1080, y: 20 },
                     data: {
-                        name: "Dia, Horário e Barbeiro",
-                        items: [
-                            {
-                                id: "in_barb_horario",
-                                kind: "input",
-                                question: "Qual dia e horário você prefere? (Se tiver preferência de barbeiro, já pode colocar aqui também!)",
-                                answerType: "text",
-                                fieldKey: "agendamento-barbearia",
-                                fieldScope: "CONTACT",
-                                expireValue: 1,
-                                expireUnit: "days",
-                                errorMessage: "Informe o dia e horário desejados em texto.",
-                                maxAttempts: 2,
-                            },
-                        ],
-                    },
-                },
-                {
-                    id: "barb_ia",
-                    type: "action",
-                    position: { x: 1440, y: 20 },
-                    data: {
-                        name: "Resumo IA & Pausa",
+                        name: "Agendamento Automático na Agenda",
                         actions: [
                             {
-                                id: "a_barb_ia",
-                                type: "ai_qualifier",
-                                provider: "auto",
-                                systemPrompt:
-                                    "Você é o recepcionista de uma barbearia. Resuma em 2 linhas o pedido de agendamento de {nome-completo} ({telefone}) com base na preferência: {agendamento-barbearia}.",
-                                saveFieldKey: "resumo-barbearia-ia",
-                                saveFieldScope: "CONTACT",
-                                replyToContact: false,
+                                id: "a_barb_booking",
+                                type: "agenda_booking",
+                                serviceTitle: "Barbearia — Corte / Barba",
+                                durationMin: 45,
+                                askDateText:
+                                    "💈 Perfeito, {primeiro-nome}! Para qual *dia* você gostaria de agendar?\n_(Ex.: *hoje*, *amanhã*, *sexta* ou *22/12* — digite *0* para voltar ao menu principal)_",
+                                confirmText:
+                                    "✅ *Horário confirmado na Barbearia!* 💈✂️\n\n📅 Data: *{agendamento-data}*\n⏰ Horário: *{agendamento-hora}*\n\nSeu horário já está travado na nossa agenda e vamos te mandar um lembrete automático antes do atendimento!",
                             },
                             {
                                 id: "a_barb_pause",
                                 type: "pauseAutomation",
                                 forever: false,
-                                value: 30,
+                                value: 15,
                                 unit: "minutes",
-                            },
-                        ],
-                    },
-                },
-                {
-                    id: "barb_ok",
-                    type: "content",
-                    position: { x: 1780, y: 20 },
-                    data: {
-                        name: "Confirmação",
-                        items: [
-                            {
-                                id: "c_barb_ok",
-                                kind: "text",
-                                text: "Anotado, {primeiro-nome}! 💈✂️\n\n📅 Preferência: {agendamento-barbearia}\n\nJá estamos conferindo a agenda e confirmamos seu horário em instantes!",
                             },
                         ],
                     },
@@ -804,9 +767,6 @@ const CORE_FLOW_TEMPLATES: FlowTemplate[] = [
                 { id: "b_e7", source: "barb_servico", sourceHandle: "option:srv_barba", target: "barb_coleta" },
                 { id: "b_e8", source: "barb_servico", sourceHandle: "option:srv_combo", target: "barb_coleta" },
                 { id: "b_e9", source: "barb_servico", sourceHandle: "option:srv_sobrancelha", target: "barb_coleta" },
-                { id: "b_e10", source: "barb_coleta", sourceHandle: "input:in_barb_horario:valid", target: "barb_ia" },
-                { id: "b_e11", source: "barb_coleta", sourceHandle: "next", target: "barb_ia" },
-                { id: "b_e12", source: "barb_ia", sourceHandle: "next", target: "barb_ok" },
             ],
         },
     },

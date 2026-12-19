@@ -357,6 +357,7 @@ const ACTIONS: { type: FlowAction["type"]; label: string }[] = [
     { type: "optOut", label: "Bloquear transmissões para o contato" },
     { type: "ai_qualifier", label: "Qualificador IA (Gemini / OpenAI)" },
     { type: "http_request", label: "Requisição HTTP / Webhook ERP" },
+    { type: "agenda_booking", label: "Agendamento Automático na Agenda" },
 ];
 
 function newAction(type: FlowAction["type"]): FlowAction {
@@ -367,6 +368,7 @@ function newAction(type: FlowAction["type"]): FlowAction {
         case "pauseAutomation": return { id, type, forever: false, value: 30, unit: "minutes" };
         case "ai_qualifier": return { id, type, provider: "auto", systemPrompt: "Resuma o interesse de {nome-completo} e classifique o lead (Quente/Morno/Frio).", replyToContact: false };
         case "http_request": return { id, type, method: "POST", url: "https://", headersJson: '{"Content-Type": "application/json"}', bodyJson: '{"telefone": "{telefone}", "nome": "{nome-completo}"}' };
+        case "agenda_booking": return { id, type, serviceTitle: "Atendimento Agendado", durationMin: 60, askDateText: "📅 Para qual *dia* você gostaria de agendar?\n_(Ex.: *hoje*, *amanhã*, *sexta* ou *22/12* — digite *0* para voltar ao menu)_", confirmText: "✅ *Horário confirmado!*\n\n📅 Data: *{agendamento-data}*\n⏰ Horário: *{agendamento-hora}*\n\nSeu horário já está travado na nossa agenda e enviaremos um lembrete antes!" };
         default: return { id, type } as FlowAction;
     }
 }
@@ -444,6 +446,50 @@ function ActionEditor({ node, set, color }: { node: FlowNode<"action">; set: (d:
                                 <Checkbox checked={!!a.replyToContact} onCheckedChange={v => upd(i, { ...a, replyToContact: !!v })} />
                                 Enviar resposta da IA diretamente ao contato
                             </label>
+                        </div>
+                    )}
+                    {a.type === "agenda_booking" && (
+                        <div className="space-y-2.5">
+                            <p className="rounded-lg bg-emerald-500/10 px-2.5 py-2 text-[11px] text-emerald-700 dark:text-emerald-300">
+                                Consulta seu expediente e bloqueios de férias/recesso em <b>/dashboard/agenda</b>, envia só os horários livres e trava automaticamente na agenda!
+                            </p>
+                            <div className="grid grid-cols-2 gap-2">
+                                <Input
+                                    className="h-9 text-xs"
+                                    placeholder="Nome do serviço (ex.: Corte + Barba)"
+                                    value={a.serviceTitle || ""}
+                                    onChange={e => upd(i, { ...a, serviceTitle: e.target.value })}
+                                />
+                                <Pick
+                                    value={String(a.durationMin || 60)}
+                                    onChange={v => upd(i, { ...a, durationMin: Number(v) || 60 })}
+                                    options={[
+                                        { value: "30", label: "Duração: 30 min" },
+                                        { value: "45", label: "Duração: 45 min" },
+                                        { value: "60", label: "Duração: 1 hora" },
+                                        { value: "90", label: "Duração: 1h30" },
+                                        { value: "120", label: "Duração: 2 horas" },
+                                    ]}
+                                />
+                            </div>
+                            <TextField
+                                value={a.askDateText || ""}
+                                onChange={askDateText => upd(i, { ...a, askDateText })}
+                                placeholder="Pergunta da data (ex.: Para qual dia deseja agendar?)"
+                                rows={2}
+                                formatting={false}
+                                accent={color}
+                                maxLength={500}
+                            />
+                            <TextField
+                                value={a.confirmText || ""}
+                                onChange={confirmText => upd(i, { ...a, confirmText })}
+                                placeholder="Mensagem de confirmação (use {agendamento-data} e {agendamento-hora})"
+                                rows={3}
+                                formatting={false}
+                                accent={color}
+                                maxLength={800}
+                            />
                         </div>
                     )}
                     {a.type === "http_request" && (

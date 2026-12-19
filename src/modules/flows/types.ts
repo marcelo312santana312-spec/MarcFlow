@@ -79,6 +79,14 @@ export type FlowAction =
         bodyJson?: string;
         saveFieldKey?: string;
         saveFieldScope?: FieldScope;
+    }
+    | {
+        id: string;
+        type: "agenda_booking";
+        serviceTitle?: string;
+        durationMin?: number;
+        askDateText?: string;
+        confirmText?: string;
     };
 
 export type ConditionSource = "tag" | "weekday" | "time" | "field";

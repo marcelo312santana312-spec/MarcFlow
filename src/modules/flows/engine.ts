@@ -4,6 +4,8 @@ import moment from "moment-timezone";
 import { decryptPollVote, generateWAMessageFromContent, jidNormalizedUser, normalizeMessageContent, proto, type WAMessage, type WASocket } from "@whiskeysockets/baileys";
 import { Prisma, type FlowRun } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { getTeamOwnerId } from "@/lib/crm-pipeline";
+import { bookAppointmentSlot, getAvailableSlotsForDate, parseBrazilianDateInput } from "@/lib/agenda-availability";
 import { logger } from "@/lib/logger";
 import { isLidJid, resolveToPhoneJid } from "@/lib/jid-utils";
 import { decryptNullableSecret } from "@/lib/crypto-secrets";
@@ -24,7 +26,9 @@ const ACTIVE: FlowRun["status"][] = ["RUNNING", "WAITING_INPUT", "WAITING_DELAY"
 type Wait =
     | { kind: "input"; nodeId: string; itemIndex: number; attempts: number }
     | { kind: "menu"; nodeId: string; errors: number; poll?: PollRef; multiSelected?: number[] }
-    | { kind: "delay"; nodeId: string };
+    | { kind: "delay"; nodeId: string }
+    | { kind: "booking_date"; nodeId: string; actionIndex: number; attempts: number }
+    | { kind: "booking_slot"; nodeId: string; actionIndex: number; dateYmd: string; dateLabel: string; durationMin: number; slots: Array<{ label: string; iso: string }>; attempts: number };
 
 /** A poll sent by a Menu block: what's needed to decrypt and read a vote on it. */
 interface PollRef { id: string; secret: string; creators: string[]; values: string[] }
@@ -613,7 +617,17 @@ async function execute(ctx: Ctx, startNodeId: string | null, startItem = 0): Pro
                 }
 
                 case "action": {
-                    for (const a of (node.data as NodeDataMap["action"]).actions) {
+                    const actionsList = (node.data as NodeDataMap["action"]).actions;
+                    for (let i = itemIndex; i < actionsList.length; i++) {
+                        const a = actionsList[i];
+                        if (a.type === "agenda_booking") {
+                            const ask = a.askDateText?.trim() || "📅 Para qual *dia* você gostaria de agendar?\n_(Ex.: *hoje*, *amanhã*, *sexta* ou *22/12* — digite *0* para voltar ao menu)_";
+                            await send(ctx, node.id, { text: renderTemplate(ask, vars) }, "solicitar data do agendamento");
+                            const resumeAt = new Date(Date.now() + 24 * 3600_000);
+                            await save(ctx, { status: "WAITING_INPUT", wait: { kind: "booking_date", nodeId: node.id, actionIndex: i, attempts: 0 }, resumeAt });
+                            await log(ctx.run.id, node.id, "WAIT", { booking: "date", until: resumeAt.toISOString() });
+                            return;
+                        }
                         try { await runAction(ctx, node.id, a, vars); }
                         catch (e) { await log(ctx.run.id, node.id, "ERROR", { action: a.type, error: (e as Error).message }); }
                     }
@@ -754,6 +768,138 @@ async function handleInput(ctx: Ctx, msg: IncomingMessage) {
     if (!node) return finish(ctx, "FAILED", "Bloco de espera não existe mais");
     const answer = { text: msg.content || "", type: msg.type, mediaUrl: msg.mediaUrl };
     const vars = await variables(ctx);
+
+    if (wait.kind === "booking_date" || wait.kind === "booking_slot") {
+        const actions = (node.data as NodeDataMap["action"]).actions;
+        const action = actions[wait.actionIndex];
+        if (!action || action.type !== "agenda_booking") return finish(ctx, "FAILED", "Ação de agendamento não existe mais");
+
+        if (BACK_TO_MENU_COMMANDS.has(fold(answer.text))) {
+            const mainMenuId = findMainMenuNodeId(ctx);
+            if (mainMenuId) {
+                await log(ctx.run.id, node.id, "BRANCH", { path: "voltar ao menu principal", trigger: answer.text.trim() });
+                await save(ctx, { lastKeyId: msg.keyId });
+                return execute(ctx, mainMenuId);
+            }
+        }
+
+        const sess = await prisma.session.findUnique({ where: { id: ctx.dbSessionId }, select: { userId: true } });
+        if (!sess) return finish(ctx, "FAILED", "Sessão não encontrada para agendamento");
+        const ownerId = await getTeamOwnerId(sess.userId);
+
+        if (wait.kind === "booking_date") {
+            const dateYmd = parseBrazilianDateInput(answer.text, ctx.tz);
+            if (!dateYmd) {
+                const attempts = wait.attempts + 1;
+                if (attempts >= 4) return finish(ctx, "EXPIRED");
+                await send(ctx, node.id, { text: "Não consegui entender a data 😊 Por favor, informe como *hoje*, *amanhã*, *sexta* ou *22/12* (ou digite *0* para voltar ao menu)." }, "data inválida");
+                return save(ctx, { wait: { ...wait, attempts }, lastKeyId: msg.keyId });
+            }
+
+            const avail = await getAvailableSlotsForDate({
+                ownerId,
+                dateYmd,
+                tz: ctx.tz,
+                durationOverrideMin: action.durationMin,
+            });
+            if (!avail.available) {
+                await send(ctx, node.id, { text: `${avail.reason}\n\n_(Informe outra data ou digite *0* para voltar ao menu.)_` }, "data indisponível");
+                return save(ctx, { wait: { ...wait, attempts: 0 }, lastKeyId: msg.keyId });
+            }
+
+            const listText = avail.slots.map((s, idx) => `*${idx + 1}.* ${s.label}`).join("\n");
+            await send(
+                ctx,
+                node.id,
+                {
+                    text: `🗓️ Horários disponíveis em *${avail.dateLabel}*:\n\n${listText}\n\nResponda com o *número* do horário desejado.\n_(Digite *outra data* para escolher outro dia ou *0* para voltar ao menu.)_`,
+                },
+                "horários disponíveis"
+            );
+            const resumeAt = new Date(Date.now() + 24 * 3600_000);
+            return save(ctx, {
+                status: "WAITING_INPUT",
+                wait: {
+                    kind: "booking_slot",
+                    nodeId: node.id,
+                    actionIndex: wait.actionIndex,
+                    dateYmd: avail.dateYmd,
+                    dateLabel: avail.dateLabel,
+                    durationMin: avail.durationMin,
+                    slots: avail.slots,
+                    attempts: 0,
+                },
+                resumeAt,
+                lastKeyId: msg.keyId,
+            });
+        }
+
+        const foldedSlot = fold(answer.text);
+        if (foldedSlot.includes("outra") || foldedSlot.includes("trocar") || foldedSlot.includes("outro dia")) {
+            await send(ctx, node.id, { text: "Claro! Qual *outra data* você prefere? (Ex.: *amanhã*, *sábado* ou *23/12*)" }, "trocar data");
+            return save(ctx, { wait: { kind: "booking_date", nodeId: node.id, actionIndex: wait.actionIndex, attempts: 0 }, lastKeyId: msg.keyId });
+        }
+
+        let chosen = null as { label: string; iso: string } | null;
+        const numMatch = answer.text.trim().match(/^(\d{1,2})$/);
+        if (numMatch) {
+            const idx = Number(numMatch[1]) - 1;
+            if (idx >= 0 && idx < wait.slots.length) chosen = wait.slots[idx];
+        }
+        if (!chosen) {
+            const hmMatch = answer.text.trim().match(/(\d{1,2}:\d{2})/);
+            if (hmMatch) {
+                const targetHm = hmMatch[1].padStart(5, "0");
+                chosen = wait.slots.find(s => s.label === targetHm) || null;
+            }
+        }
+
+        if (!chosen) {
+            const attempts = wait.attempts + 1;
+            if (attempts >= 4) return finish(ctx, "EXPIRED");
+            await send(ctx, node.id, { text: `Opção inválida. Responda apenas com o número de *1* a *${wait.slots.length}* (ou digite *outra data* / *0* para menu).` }, "horário inválido");
+            return save(ctx, { wait: { ...wait, attempts }, lastKeyId: msg.keyId });
+        }
+
+        const serviceTitle = renderTemplate(action.serviceTitle?.trim() || "Atendimento Agendado (WhatsApp)", vars);
+        const booked = await bookAppointmentSlot({
+            ownerId,
+            dbSessionId: ctx.dbSessionId,
+            contactJid: ctx.jid,
+            contactName: vars["nome-completo"] || vars["primeiro-nome"] || null,
+            title: serviceTitle,
+            notes: `Agendado automaticamente pelo fluxo no WhatsApp (${wait.dateLabel} às ${chosen.label}).`,
+            slotIso: chosen.iso,
+            durationMin: wait.durationMin,
+            tz: ctx.tz,
+        });
+
+        if (!booked.ok) {
+            await send(ctx, node.id, { text: `${booked.error}\n\nQual outro *dia* ou *horário* você prefere?` }, "conflito de horário");
+            return save(ctx, { wait: { kind: "booking_date", nodeId: node.id, actionIndex: wait.actionIndex, attempts: 0 }, lastKeyId: msg.keyId });
+        }
+
+        await setField(ctx, "agendamento-data", "CONTACT", wait.dateLabel);
+        await setField(ctx, "agendamento-hora", "CONTACT", chosen.label);
+        await setField(ctx, "agendamento-resumo", "CONTACT", `${serviceTitle} — ${wait.dateLabel} às ${chosen.label}`);
+        await log(ctx.run.id, node.id, "ACTION", { action: "agenda_booking", appointmentId: booked.appointmentId, date: wait.dateLabel, time: chosen.label });
+
+        const updatedVars = {
+            ...vars,
+            "agendamento-data": wait.dateLabel,
+            "agendamento-hora": chosen.label,
+            "agendamento-resumo": `${serviceTitle} — ${wait.dateLabel} às ${chosen.label}`,
+        };
+        const confirmTpl =
+            action.confirmText?.trim() ||
+            "✅ *Horário confirmado!*\n\n📅 Data: *{agendamento-data}*\n⏰ Horário: *{agendamento-hora}*\n\nSeu horário já está travado na nossa agenda e enviaremos um lembrete antes do atendimento!";
+        await send(ctx, node.id, { text: renderTemplate(confirmTpl, updatedVars) }, "confirmação de agendamento");
+        await save(ctx, { lastKeyId: msg.keyId });
+
+        return wait.actionIndex + 1 < actions.length
+            ? execute(ctx, node.id, wait.actionIndex + 1)
+            : execute(ctx, follow(ctx, node.id, "next"));
+    }
 
     if (wait.kind === "input") {
         const item = (node.data as NodeDataMap["content"]).items[wait.itemIndex];
@@ -1105,6 +1251,7 @@ export async function tick() {
                 }
                 return timeoutPath(ctx, "timeout");
             }
+            if (wait.kind === "booking_date" || wait.kind === "booking_slot") return finish(ctx, "EXPIRED");
             const item = (nodeById(ctx, wait.nodeId)?.data as NodeDataMap["content"] | undefined)?.items[wait.itemIndex];
             return timeoutPath(ctx, `input:${item?.id}:timeout`);
         }).catch(e => logger.error("Flow", "tick failed", e));
