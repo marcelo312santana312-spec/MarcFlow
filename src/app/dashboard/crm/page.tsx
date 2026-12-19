@@ -1504,21 +1504,21 @@ export default function CrmPage() {
             </div>
 
             <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-                <TabsList className="grid w-full max-w-4xl grid-cols-2 sm:grid-cols-5">
-                    <TabsTrigger value="kanban" className="gap-2">
-                        <Kanban className="h-4 w-4" />
+                <TabsList className="inline-flex h-auto w-fit max-w-full flex-wrap items-center justify-start gap-1.5 p-1.5">
+                    <TabsTrigger value="kanban" className="gap-2 whitespace-nowrap px-4 py-2">
+                        <Kanban className="h-4 w-4 shrink-0" />
                         Funil Kanban
                     </TabsTrigger>
-                    <TabsTrigger value="analytics" className="gap-2">
-                        <BarChart3 className="h-4 w-4" />
+                    <TabsTrigger value="analytics" className="gap-2 whitespace-nowrap px-4 py-2">
+                        <BarChart3 className="h-4 w-4 shrink-0" />
                         Dashboard
                     </TabsTrigger>
-                    <TabsTrigger value="forms" className="gap-2">
-                        <QrCode className="h-4 w-4" />
+                    <TabsTrigger value="forms" className="gap-2 whitespace-nowrap px-4 py-2">
+                        <QrCode className="h-4 w-4 shrink-0" />
                         QR Code & Forms
                     </TabsTrigger>
-                    <TabsTrigger value="tickets" className="gap-2">
-                        <Headphones className="h-4 w-4" />
+                    <TabsTrigger value="tickets" className="gap-2 whitespace-nowrap px-4 py-2">
+                        <Headphones className="h-4 w-4 shrink-0" />
                         Fila de Atendimento (Tickets)
                         {tickets.filter((t) => t.status !== "RESOLVED").length > 0 && (
                             <Badge variant="secondary" className="ml-1 px-1.5 py-0 text-xs">
@@ -1526,8 +1526,8 @@ export default function CrmPage() {
                             </Badge>
                         )}
                     </TabsTrigger>
-                    <TabsTrigger value="catalog" className="gap-2">
-                        <QrCode className="h-4 w-4" />
+                    <TabsTrigger value="catalog" className="gap-2 whitespace-nowrap px-4 py-2">
+                        <QrCode className="h-4 w-4 shrink-0" />
                         Catálogo & PIX
                     </TabsTrigger>
                 </TabsList>
