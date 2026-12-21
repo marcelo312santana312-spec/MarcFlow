@@ -72,7 +72,7 @@ export class WhatsAppInstance {
             },
             browser: ["Ubuntu", "Chrome", "20.0.04"],
             markOnlineOnConnect: botConfig?.alwaysOnline ?? true,
-            syncFullHistory: false,
+            syncFullHistory: true,
             shouldIgnoreJid: (jid) =>
                 !jid ||
                 jid === "status@broadcast" ||

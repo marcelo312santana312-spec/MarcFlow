@@ -113,15 +113,25 @@ export const bindSessionStore = (sock: WASocket, sessionId: string, io: Server |
 
         // Save all historical messages
         if (messages && messages.length > 0) {
-            logger.info("Store", `Syncing ${messages.length} historical messages...`);
-            for (const msg of messages) {
+            const cutoffSec = Math.floor((Date.now() - 14 * 24 * 3600_000) / 1000);
+            const privateRecent = messages.filter((m) => {
+                const jid = m?.key?.remoteJid || "";
+                if (!jid || jid.endsWith("@g.us") || jid.endsWith("@broadcast") || jid.endsWith("@newsletter")) {
+                    return false;
+                }
+                const ts = Number(m.messageTimestamp || 0);
+                if (ts > 0 && ts < cutoffSec) return false;
+                return true;
+            });
+            logger.info("Store", `[${sessionId}] History sync filtered: ${privateRecent.length}/${messages.length} private messages (last 14d, groups skipped)`);
+            for (const msg of privateRecent) {
                 try {
                     await processAndSaveMessage(msg, dbSessionId, sessionId, false, sock, undefined, io, true);
                 } catch (error) {
                     logger.error("Store", "Error saving historical message", error);
                 }
             }
-            logger.success("Store", `Finished syncing ${messages.length} historical messages`);
+            logger.success("Store", `[${sessionId}] Finished syncing ${privateRecent.length} private historical messages`);
         }
 
 
