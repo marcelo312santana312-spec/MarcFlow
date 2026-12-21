@@ -271,6 +271,7 @@ export default function CrmPage() {
         autoLeadEnabled: false,
         autoLeadPipelineId: "",
         autoSlaMinutes: 30,
+        autoSendFollowUpMessage: true,
         followUp1: "",
         followUp2: "",
         followUp3: "",
@@ -923,6 +924,7 @@ export default function CrmPage() {
                     autoLeadEnabled: Boolean(d.autoLeadEnabled),
                     autoLeadPipelineId: d.autoLeadPipelineId || currentPipeline?.id || "",
                     autoSlaMinutes: Number(d.autoSlaMinutes) || 30,
+                    autoSendFollowUpMessage: d.autoSendFollowUpMessage !== false,
                     followUp1: d.followUpTemplates?.[0] || "",
                     followUp2: d.followUpTemplates?.[1] || "",
                     followUp3: d.followUpTemplates?.[2] || "",
@@ -956,11 +958,16 @@ export default function CrmPage() {
                     autoLeadEnabled: crmAutoForm.autoLeadEnabled,
                     autoLeadPipelineId: crmAutoForm.autoLeadPipelineId || null,
                     autoSlaMinutes: Number(crmAutoForm.autoSlaMinutes) || 30,
-                    followUpTemplates: [
-                        crmAutoForm.followUp1.trim(),
-                        crmAutoForm.followUp2.trim(),
-                        crmAutoForm.followUp3.trim(),
-                    ],
+                    autoSendFollowUpMessage: crmAutoForm.autoSendFollowUpMessage,
+                    ...(crmAutoForm.followUp1.trim() && crmAutoForm.followUp2.trim() && crmAutoForm.followUp3.trim()
+                        ? {
+                              followUpTemplates: [
+                                  crmAutoForm.followUp1.trim(),
+                                  crmAutoForm.followUp2.trim(),
+                                  crmAutoForm.followUp3.trim(),
+                              ],
+                          }
+                        : {}),
                     stalledHours: Number(crmAutoForm.stalledHours) || 48,
                     weeklyReportEnabled: crmAutoForm.weeklyReportEnabled,
                     weeklyReportPhone: crmAutoForm.weeklyReportPhone.trim(),
@@ -3111,29 +3118,53 @@ export default function CrmPage() {
                                 />
                             </div>
                         </div>
-                        <div className="space-y-2">
-                            <Label>Mensagens de Follow-up Automático (use {"{nome}"}, {"{titulo}"}, {"{valor}"})</Label>
-                            <Textarea
-                                rows={2}
-                                value={crmAutoForm.followUp1}
-                                onChange={(e) => setCrmAutoForm({ ...crmAutoForm, followUp1: e.target.value })}
-                                placeholder="Follow-up #1"
-                                className="text-xs"
-                            />
-                            <Textarea
-                                rows={2}
-                                value={crmAutoForm.followUp2}
-                                onChange={(e) => setCrmAutoForm({ ...crmAutoForm, followUp2: e.target.value })}
-                                placeholder="Follow-up #2 (48h depois)"
-                                className="text-xs"
-                            />
-                            <Textarea
-                                rows={2}
-                                value={crmAutoForm.followUp3}
-                                onChange={(e) => setCrmAutoForm({ ...crmAutoForm, followUp3: e.target.value })}
-                                placeholder="Follow-up #3 (72h depois)"
-                                className="text-xs"
-                            />
+                        <div className="space-y-2.5 rounded-lg border p-3">
+                            <div className="flex items-center justify-between gap-3">
+                                <div>
+                                    <p className="text-sm font-medium">Enviar mensagem automática no WhatsApp no horário do Follow-up</p>
+                                    <p className="text-xs text-muted-foreground">
+                                        {crmAutoForm.autoSendFollowUpMessage
+                                            ? "Ligado: o sistema envia a mensagem automática abaixo no WhatsApp do cliente e avisa na tela."
+                                            : "Desligado (Somente Alerta na Tela): nenhuma mensagem automática é enviada ao cliente — apenas um alerta/pop-up aparece para o consultor mandar uma mensagem manual personalizada."}
+                                    </p>
+                                </div>
+                                <Switch
+                                    checked={crmAutoForm.autoSendFollowUpMessage}
+                                    onCheckedChange={(checked) =>
+                                        setCrmAutoForm({ ...crmAutoForm, autoSendFollowUpMessage: checked })
+                                    }
+                                />
+                            </div>
+                            {crmAutoForm.autoSendFollowUpMessage ? (
+                                <div className="space-y-2 pt-1">
+                                    <Label>Mensagens de Follow-up Automático (use {"{nome}"}, {"{titulo}"}, {"{valor}"})</Label>
+                                    <Textarea
+                                        rows={2}
+                                        value={crmAutoForm.followUp1}
+                                        onChange={(e) => setCrmAutoForm({ ...crmAutoForm, followUp1: e.target.value })}
+                                        placeholder="Follow-up #1"
+                                        className="text-xs"
+                                    />
+                                    <Textarea
+                                        rows={2}
+                                        value={crmAutoForm.followUp2}
+                                        onChange={(e) => setCrmAutoForm({ ...crmAutoForm, followUp2: e.target.value })}
+                                        placeholder="Follow-up #2 (48h depois)"
+                                        className="text-xs"
+                                    />
+                                    <Textarea
+                                        rows={2}
+                                        value={crmAutoForm.followUp3}
+                                        onChange={(e) => setCrmAutoForm({ ...crmAutoForm, followUp3: e.target.value })}
+                                        placeholder="Follow-up #3 (72h depois)"
+                                        className="text-xs"
+                                    />
+                                </div>
+                            ) : (
+                                <div className="rounded-md bg-amber-500/10 border border-amber-500/30 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+                                    🔔 <strong>Modo Somente Alerta na Tela ativo:</strong> quando chegar a data/hora agendada no card, o consultor receberá o aviso na tela do sistema para enviar a mensagem manualmente, sem disparar nada automático para o cliente.
+                                </div>
+                            )}
                         </div>
 
                         <div className="space-y-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3.5">

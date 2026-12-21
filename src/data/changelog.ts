@@ -16,6 +16,24 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.13.3",
+        date: "2026-12-21",
+        title: "Follow-up Somente Alerta na Tela (Envio Manual) & Histórico Privado Seletivo",
+        summary: "Nova opção para usar o Follow-up do CRM apenas como lembrete/pop-up na tela do consultor sem disparar mensagem automática ao cliente, além do sincronismo de histórico focado apenas em conversas privadas recentes.",
+        items: [
+            {
+                category: "feature",
+                title: "Modo 'Somente Alerta na Tela' para Follow-up no CRM",
+                description: "Em CRM → Automações WhatsApp ↔ CRM, agora é possível desligar o envio automático no WhatsApp para que os agendamentos de follow-up exibam apenas o alerta/pop-up na tela do consultor responsável, permitindo abordagem 100% manual e personalizada.",
+            },
+            {
+                category: "improvement",
+                title: "Sincronismo seletivo de histórico privado (últimos 14 dias, sem grupos)",
+                description: "Ao reconectar uma sessão, o sistema recupera mensagens de conversas individuais dos últimos 14 dias ignorando completamente grupos e Status, mantendo o servidor leve e estável.",
+            },
+        ],
+    },
+    {
         version: "v2.13.2",
         date: "2026-12-21",
         title: "Estabilidade do Sincronismo WhatsApp para Sessões com Muitos Grupos",

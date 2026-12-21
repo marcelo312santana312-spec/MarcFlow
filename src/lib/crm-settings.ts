@@ -2,6 +2,7 @@ export interface CrmAutomationSettings {
     autoLeadEnabled: boolean;
     autoLeadPipelineId: string | null;
     autoSlaMinutes: number;
+    autoSendFollowUpMessage: boolean;
     followUpTemplates: [string, string, string];
     stalledHours: number;
     weeklyReportEnabled: boolean;
@@ -40,6 +41,7 @@ export function redactCrmSettings(raw?: Record<string, unknown> | null): CrmAuto
         autoLeadEnabled: Boolean(src.autoLeadEnabled),
         autoLeadPipelineId: typeof src.autoLeadPipelineId === "string" && src.autoLeadPipelineId ? src.autoLeadPipelineId : null,
         autoSlaMinutes: typeof src.autoSlaMinutes === "number" && src.autoSlaMinutes >= 5 ? src.autoSlaMinutes : 30,
+        autoSendFollowUpMessage: src.autoSendFollowUpMessage !== false,
         followUpTemplates: templates,
         stalledHours,
         weeklyReportEnabled: Boolean(src.weeklyReportEnabled),

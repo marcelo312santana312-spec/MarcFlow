@@ -67,6 +67,45 @@ async function processDealFollowUps(now: Date) {
     });
 
     for (const deal of dueDeals) {
+        const crmCfg = redactCrmSettings((deal.session.config as any)?.crm);
+        const valor = (deal.valueCents / 100).toLocaleString("pt-BR", {
+            style: "currency",
+            currency: "BRL",
+        });
+
+        // Modo "Somente Alerta na Tela" (sem envio automático de mensagem no WhatsApp)
+        if (!crmCfg.autoSendFollowUpMessage) {
+            try {
+                const contactLabel = deal.contactName || deal.contactPhone || deal.contactJid.split("@")[0];
+                await Promise.all([
+                    prisma.deal.update({
+                        where: { id: deal.id },
+                        data: { followUpAt: null },
+                    }),
+                    prisma.dealAuditLog.create({
+                        data: {
+                            dealId: deal.id,
+                            actorName: "MarcFlow Follow-up",
+                            action: "FOLLOWUP_REMINDER_SHOWN",
+                            summary: `Lembrete de follow-up exibido na tela para envio manual (${contactLabel}).`,
+                        },
+                    }),
+                ]);
+                const notifyTargetId = deal.assignedUserId || deal.session.userId;
+                await notifyUserInApp({
+                    userId: notifyTargetId,
+                    title: `⏰ Lembrete de Follow-up (Envio Manual): ${deal.title}`,
+                    message: `Hora de mandar mensagem personalizada para ${contactLabel} (${valor}).`,
+                    type: "CRM_FOLLOWUP",
+                    href: "/dashboard/crm",
+                });
+                logger.info("CrmAutomation", `Lembrete manual de follow-up exibido na tela para deal ${deal.id}`);
+            } catch (err) {
+                logger.error("CrmAutomation", `Falha ao exibir lembrete manual de follow-up do deal ${deal.id}`, err);
+            }
+            continue;
+        }
+
         const inst = waManager.getInstance(deal.session.sessionId);
         if (!inst?.socket || inst.status !== "CONNECTED") continue;
 
@@ -78,12 +117,7 @@ async function processDealFollowUps(now: Date) {
             continue;
         }
 
-        const crmCfg = redactCrmSettings((deal.session.config as any)?.crm);
         const nome = firstNameOf(deal.contactName);
-        const valor = (deal.valueCents / 100).toLocaleString("pt-BR", {
-            style: "currency",
-            currency: "BRL",
-        });
         const tplIndex = Math.min(deal.followUpCount, 2);
         const rawTpl = crmCfg.followUpTemplates[tplIndex];
         const text = rawTpl
