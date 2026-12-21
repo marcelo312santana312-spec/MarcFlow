@@ -285,7 +285,7 @@ export function Navbar({ appName, logoUrl }: NavbarProps) {
                                     router.push(target);
                                 }}
                             >
-                                Abrir agora
+                                {popupAlert.href.startsWith("/dashboard/chat") ? "Abrir conversa" : "Abrir agora"}
                             </Button>
                         )}
                     </DialogFooter>

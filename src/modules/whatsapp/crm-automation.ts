@@ -76,7 +76,11 @@ async function processDealFollowUps(now: Date) {
         // Modo "Somente Alerta na Tela" (sem envio automático de mensagem no WhatsApp)
         if (!crmCfg.autoSendFollowUpMessage) {
             try {
-                const contactLabel = deal.contactName || deal.contactPhone || deal.contactJid.split("@")[0];
+                const targetJid = isLidJid(deal.contactJid)
+                    ? await resolveToPhoneJid(deal.contactJid, deal.session.id, null)
+                    : deal.contactJid;
+                const contactLabel = deal.contactName || deal.contactPhone || targetJid.split("@")[0];
+                const chatHref = `/dashboard/chat?sessionId=${encodeURIComponent(deal.session.sessionId)}&jid=${encodeURIComponent(targetJid)}`;
                 await Promise.all([
                     prisma.deal.update({
                         where: { id: deal.id },
@@ -95,9 +99,9 @@ async function processDealFollowUps(now: Date) {
                 await notifyUserInApp({
                     userId: notifyTargetId,
                     title: `⏰ Lembrete de Follow-up (Envio Manual): ${deal.title}`,
-                    message: `Hora de mandar mensagem personalizada para ${contactLabel} (${valor}).`,
+                    message: `Hora de mandar mensagem personalizada para ${contactLabel} (${valor}). Clique em "Abrir conversa" para ir direto ao chat.`,
                     type: "CRM_FOLLOWUP",
-                    href: "/dashboard/crm",
+                    href: chatHref,
                 });
                 logger.info("CrmAutomation", `Lembrete manual de follow-up exibido na tela para deal ${deal.id}`);
             } catch (err) {
@@ -166,12 +170,13 @@ async function processDealFollowUps(now: Date) {
             ]);
             logger.info("CrmAutomation", `Follow-up #${nextCount} enviado para deal ${deal.id} (${targetJid})`);
             const notifyTargetId = deal.assignedUserId || deal.session.userId;
+            const chatHref = `/dashboard/chat?sessionId=${encodeURIComponent(deal.session.sessionId)}&jid=${encodeURIComponent(targetJid)}`;
             await notifyUserInApp({
                 userId: notifyTargetId,
                 title: `⏰ Follow-up / Agendamento: ${deal.title}`,
                 message: `Chegou o horário agendado para ${deal.contactName || targetJid.split("@")[0]} (${valor}).`,
                 type: "CRM_FOLLOWUP",
-                href: "/dashboard/crm",
+                href: chatHref,
             });
         } catch (err) {
             logger.error("CrmAutomation", `Falha ao enviar follow-up do deal ${deal.id}`, err);
