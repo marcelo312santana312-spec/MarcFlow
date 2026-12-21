@@ -19,6 +19,8 @@ import { antispam } from "./antispam";
 import { logger } from "@/lib/logger";
 
 const MAX_RECONNECT_ATTEMPTS = 3;
+const GROUP_SYNC_COOLDOWN_MS = 6 * 3600_000; // 6 horas entre syncs completos de grupos
+const lastGroupSyncBySession = new Map<string, number>();
 
 export class WhatsAppInstance {
     socket: WASocket | null = null;
@@ -58,6 +60,8 @@ export class WhatsAppInstance {
         const { state, saveCreds } = await usePrismaAuthState(this.sessionId);
         const { version } = await fetchLatestBaileysVersion();
 
+        const dbSessionId = sessionData.id;
+
         this.socket = makeWASocket({
             version,
             logger: pino({ level: process.env.BAILEYS_LOG_LEVEL || "error" }) as any,
@@ -68,7 +72,27 @@ export class WhatsAppInstance {
             },
             browser: ["Ubuntu", "Chrome", "20.0.04"],
             markOnlineOnConnect: botConfig?.alwaysOnline ?? true,
-            syncFullHistory: true,
+            syncFullHistory: false,
+            shouldIgnoreJid: (jid) =>
+                !jid ||
+                jid === "status@broadcast" ||
+                jid.endsWith("@broadcast") ||
+                jid.endsWith("@newsletter"),
+            getMessage: async (key) => {
+                if (!key?.id) return undefined;
+                try {
+                    const row = await prisma.message.findUnique({
+                        where: { sessionId_keyId: { sessionId: dbSessionId, keyId: key.id } },
+                        select: { content: true },
+                    });
+                    if (row?.content) {
+                        return { conversation: row.content };
+                    }
+                } catch {
+                    // non-blocking
+                }
+                return undefined;
+            },
             keepAliveIntervalMs: 20_000,
             defaultQueryTimeoutMs: 60_000,
             retryRequestDelayMs: 500,
@@ -225,10 +249,16 @@ export class WhatsAppInstance {
                 bindAutoReply(this.socket as WASocket, this.sessionId);
                 bindPpGuard(this.socket as WASocket, this.sessionId);
 
-                try {
-                    await syncGroups(this.socket as WASocket, this.sessionId);
-                } catch (e) {
-                    logger.error("Instance", "Group sync failed:", e);
+                const lastSync = lastGroupSyncBySession.get(this.sessionId) || 0;
+                if (Date.now() - lastSync >= GROUP_SYNC_COOLDOWN_MS) {
+                    try {
+                        await syncGroups(this.socket as WASocket, this.sessionId);
+                        lastGroupSyncBySession.set(this.sessionId, Date.now());
+                    } catch (e) {
+                        logger.error("Instance", "Group sync failed:", e);
+                    }
+                } else {
+                    logger.info("Instance", `Skipping group sync for ${this.sessionId} (cooldown 6h ativo)`);
                 }
 
                 await prisma.session.update({

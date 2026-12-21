@@ -16,6 +16,24 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.13.2",
+        date: "2026-12-21",
+        title: "Estabilidade do Sincronismo WhatsApp para Sessões com Muitos Grupos",
+        summary: "Eliminadas as quedas periódicas por Status/Stories (Stream Errored ack), otimizada a leitura de chaves Signal em lote no banco e adicionado suporte a retries de descriptografia.",
+        items: [
+            {
+                category: "fix",
+                title: "Ignorar Status/Broadcast no socket WhatsApp (fim das quedas code=500)",
+                description: "Sessões com muitos grupos e contatos não sofrem mais desconexões periódicas causadas por acks de Status/Stories, além de evitar re-sincronizar todos os grupos a cada reconexão (cooldown de 6h).",
+            },
+            {
+                category: "improvement",
+                title: "Leitura de chaves Signal em lote (findMany) + getMessage para retries",
+                description: "Reduz em até 50× as consultas ao banco durante rajadas de mensagens em grupos e melhora a entrega de mensagens que exigem retry de descriptografia.",
+            },
+        ],
+    },
+    {
         version: "v2.13.1",
         date: "2026-12-19",
         title: "Central de Ajuda (Base de Conhecimento) & Novo Construtor Visual de Formulários QR",

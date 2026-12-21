@@ -65,18 +65,36 @@ export const usePrismaAuthState = async (sessionId: string): Promise<{ state: Au
             keys: {
                 get: async (type, ids) => {
                     const data: { [key: string]: SignalDataTypeMap[typeof type] } = {};
-                    await Promise.all(ids.map(async id => {
-                        let value = await readData(type, id);
-                        if (type === 'app-state-sync-key' && value) {
-                            // keyData is stored as a base64 string; fromObject turns it back into bytes (as Baileys'
-                            // own auth state does). Without it the string itself was used as the key: "bad decrypt"
-                            // on every app-state sync, so archive/pin/delete chat never reached the phone.
-                            value = proto.Message.AppStateSyncKeyData.fromObject(value);
+                    if (!ids || ids.length === 0) return data;
+                    try {
+                        const keyToId = new Map<string, string>();
+                        const dbKeys: string[] = [];
+                        for (const id of ids) {
+                            const k = authKey(type, id);
+                            keyToId.set(k, id);
+                            dbKeys.push(k);
                         }
-                        if (value) {
-                            data[id] = value;
+                        const rows = await prisma.authState.findMany({
+                            where: {
+                                sessionId,
+                                key: { in: dbKeys },
+                            },
+                            select: { key: true, value: true },
+                        });
+                        for (const row of rows) {
+                            const id = keyToId.get(row.key);
+                            if (!id || !row.value) continue;
+                            let value = JSON.parse(JSON.stringify(row.value), BufferJSON.reviver);
+                            if (type === 'app-state-sync-key' && value) {
+                                value = proto.Message.AppStateSyncKeyData.fromObject(value);
+                            }
+                            if (value) {
+                                data[id] = value;
+                            }
                         }
-                    }));
+                    } catch (error) {
+                        logger.error("Auth", 'Error reading auth state batch:', error);
+                    }
                     return data;
                 },
                 set: async (data) => {
