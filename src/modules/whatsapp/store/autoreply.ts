@@ -5,6 +5,7 @@ import { logger } from "@/lib/logger";
 import { decryptNullableSecret } from "@/lib/crypto-secrets";
 import { redactCrmSettings } from "@/lib/crm-settings";
 import { ensureDefaultPipeline, getTeamOwnerId } from "@/lib/crm-pipeline";
+import { notifyUserInApp } from "@/modules/whatsapp/crm-automation";
 import { shouldSuppressAutoReply } from "@/modules/flows/engine";
 import { generateAiReply, transcribeAudioWithGemini } from "@/modules/whatsapp/ai-assistant";
 import { buildCelebrationChatContext } from "@/modules/celebration/chat-context";
@@ -18,7 +19,9 @@ import {
 } from "@/modules/affiliate";
 
 const HUMAN_TAKEOVER_PAUSE_MS = 30 * 60_000;
+const DEAL_NEW_MSG_NOTIFY_COOLDOWN_MS = 5 * 60_000;
 const botSentMessageIds = new Set<string>();
+const dealNewMsgNotifiedAt = new Map<string, number>();
 
 export function trackBotSent(sent: { key?: { id?: string | null } } | undefined | null) {
     const id = sent?.key?.id;
@@ -378,7 +381,15 @@ async function syncIncomingMessageToCrm(params: {
                         : { sessionId: session.id }),
                     AND: [{ OR: contactOrConditions }],
                 },
-                select: { id: true, followUpAt: true, pauseFollowUpOnReply: true },
+                select: {
+                    id: true,
+                    title: true,
+                    contactName: true,
+                    assignedUserId: true,
+                    followUpAt: true,
+                    pauseFollowUpOnReply: true,
+                    session: { select: { sessionId: true } },
+                },
             })
             .catch(() => []);
 
@@ -405,6 +416,29 @@ async function syncIncomingMessageToCrm(params: {
                         },
                     })
                     .catch(() => undefined);
+            }
+
+            // Notifica em tempo real o consultor atribuído ao card (com cooldown de 5 min por card)
+            if (deal.assignedUserId) {
+                const throttleKey = `${deal.id}:${deal.assignedUserId}`;
+                const lastNotified = dealNewMsgNotifiedAt.get(throttleKey) || 0;
+                if (now.getTime() - lastNotified >= DEAL_NEW_MSG_NOTIFY_COOLDOWN_MS) {
+                    dealNewMsgNotifiedAt.set(throttleKey, now.getTime());
+                    if (dealNewMsgNotifiedAt.size > 1000) {
+                        const firstKey = dealNewMsgNotifiedAt.keys().next().value;
+                        if (firstKey) dealNewMsgNotifiedAt.delete(firstKey);
+                    }
+                    const contactLabel = pushName || deal.contactName || (cleanPhone ? formatPhoneLabel(cleanPhone) : deal.title);
+                    const chatSessionSlug = deal.session?.sessionId || session.id;
+                    const chatHref = `/dashboard/chat?sessionId=${encodeURIComponent(chatSessionSlug)}&jid=${encodeURIComponent(resolvedPhoneJid)}`;
+                    notifyUserInApp({
+                        userId: deal.assignedUserId,
+                        title: `💬 Nova mensagem: ${contactLabel}`,
+                        message: `${contactLabel} respondeu no WhatsApp (${deal.title}). Clique em "Ver" para abrir a conversa.`,
+                        type: "CRM_NEW_MESSAGE",
+                        href: chatHref,
+                    }).catch(() => undefined);
+                }
             }
         }
 

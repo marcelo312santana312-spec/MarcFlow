@@ -134,6 +134,7 @@ interface Deal {
     pauseFollowUpOnReply?: boolean;
     followUpAt: string | null;
     lastInteractionAt: string;
+    unreadCount?: number;
     archivedAt?: string | null;
     createdAt: string;
     stage: PipelineStage;
@@ -236,7 +237,7 @@ export default function CrmPage() {
     const [dealStatusFilter, setDealStatusFilter] = useState<"ACTIVE" | "OPEN" | "WON" | "LOST" | "ARCHIVED">("ACTIVE");
     const [dealOwnerFilter, setDealOwnerFilter] = useState<string>("ALL");
     const [dealPriorityFilter, setDealPriorityFilter] = useState<string>("ALL");
-    const [radarFilter, setRadarFilter] = useState<"ALL" | "STALLED" | "OVERDUE" | "HOT">("ALL");
+    const [radarFilter, setRadarFilter] = useState<"ALL" | "UNREAD" | "STALLED" | "OVERDUE" | "HOT">("ALL");
     const [stalledHours, setStalledHours] = useState<number>(48);
     const [dealSort, setDealSort] = useState<"FOLLOWUP_ASC" | "PRIORITY_DESC" | "UPDATED_DESC" | "CREATED_DESC" | "VALUE_DESC">("FOLLOWUP_ASC");
     const [sessionFilter, setSessionFilter] = useState<string>("ALL");
@@ -397,6 +398,32 @@ export default function CrmPage() {
         loadAll();
     }, [loadAll]);
 
+    // Atualização silenciosa periódica dos cards (para refletir novas mensagens no WhatsApp sem F5)
+    useEffect(() => {
+        const refreshDealsSilent = async () => {
+            if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+            try {
+                const includeArchivedQuery = dealStatusFilter === "ARCHIVED" ? "?includeArchived=true" : "";
+                const res = await fetch(`/api/crm/deals${includeArchivedQuery}`);
+                if (res.ok) {
+                    const json = await res.json();
+                    if (Array.isArray(json.data)) {
+                        setDeals(json.data);
+                    }
+                }
+            } catch {
+                // silencioso
+            }
+        };
+        const interval = setInterval(refreshDealsSilent, 25_000);
+        const onFocus = () => refreshDealsSilent();
+        window.addEventListener("focus", onFocus);
+        return () => {
+            clearInterval(interval);
+            window.removeEventListener("focus", onFocus);
+        };
+    }, [dealStatusFilter]);
+
     const currentPipeline = useMemo(
         () => pipelines.find((p) => p.id === selectedPipelineId) || pipelines[0],
         [pipelines, selectedPipelineId]
@@ -469,6 +496,7 @@ export default function CrmPage() {
                 if (d.status !== "OPEN" || d.archivedAt) return false;
                 const nowMs = Date.now();
                 const refMs = new Date(d.lastInteractionAt || d.createdAt).getTime();
+                if (radarFilter === "UNREAD" && !(d.unreadCount && d.unreadCount > 0)) return false;
                 if (radarFilter === "STALLED" && nowMs - refMs < stalledHours * 3600_000) return false;
                 if (radarFilter === "OVERDUE" && (!d.followUpAt || new Date(d.followUpAt).getTime() > nowMs)) return false;
                 if (radarFilter === "HOT" && d.priority !== "URGENT" && d.priority !== "HIGH") return false;
@@ -521,6 +549,8 @@ export default function CrmPage() {
             return true;
         });
 
+        let unreadCount = 0;
+        let unreadMsgsTotal = 0;
         let stalledCount = 0;
         let stalledCents = 0;
         let overdueCount = 0;
@@ -529,6 +559,10 @@ export default function CrmPage() {
         let hotCents = 0;
 
         for (const d of baseOpen) {
+            if (d.unreadCount && d.unreadCount > 0) {
+                unreadCount += 1;
+                unreadMsgsTotal += d.unreadCount;
+            }
             const refMs = new Date(d.lastInteractionAt || d.createdAt).getTime();
             if (nowMs - refMs >= cutoffMs) {
                 stalledCount += 1;
@@ -543,7 +577,7 @@ export default function CrmPage() {
                 hotCents += d.valueCents;
             }
         }
-        return { stalledCount, stalledCents, overdueCount, overdueCents, hotCount, hotCents };
+        return { unreadCount, unreadMsgsTotal, stalledCount, stalledCents, overdueCount, overdueCents, hotCount, hotCents };
     }, [deals, currentPipeline, sessionFilter, stalledHours]);
 
     useEffect(() => {
@@ -1669,6 +1703,27 @@ export default function CrmPage() {
                             <Button
                                 type="button"
                                 size="sm"
+                                variant={radarFilter === "UNREAD" ? "default" : "outline"}
+                                className={`h-7 gap-1.5 px-2.5 text-xs ${
+                                    radarStats.unreadCount > 0 && radarFilter !== "UNREAD"
+                                        ? "border-emerald-500/60 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
+                                        : ""
+                                }`}
+                                onClick={() => setRadarFilter(radarFilter === "UNREAD" ? "ALL" : "UNREAD")}
+                            >
+                                <span>💬 Com msg nova</span>
+                                <Badge
+                                    variant={radarStats.unreadCount > 0 ? "default" : "secondary"}
+                                    className={`h-4 px-1.5 text-[10px] ${
+                                        radarStats.unreadCount > 0 ? "bg-emerald-600 text-white hover:bg-emerald-600" : ""
+                                    }`}
+                                >
+                                    {radarStats.unreadCount}
+                                </Badge>
+                            </Button>
+                            <Button
+                                type="button"
+                                size="sm"
                                 variant={radarFilter === "STALLED" ? "default" : "outline"}
                                 className="h-7 gap-1.5 px-2.5 text-xs"
                                 onClick={() => setRadarFilter(radarFilter === "STALLED" ? "ALL" : "STALLED")}
@@ -1801,14 +1856,44 @@ export default function CrmPage() {
                                                 stageDeals.map((deal) => {
                                                     const prioKey = (deal.priority || "NORMAL") as "LOW" | "NORMAL" | "HIGH" | "URGENT";
                                                     const prioMeta = PRIORITY_META[prioKey] || PRIORITY_META.NORMAL;
+                                                    const unread = deal.unreadCount || 0;
                                                     return (
                                                     <div
                                                         key={deal.id}
                                                         draggable
                                                         onDragStart={() => setDraggedDealId(deal.id)}
                                                         onDragEnd={() => setDraggedDealId(null)}
-                                                        className={`group cursor-grab active:cursor-grabbing rounded-lg border bg-card p-3 shadow-sm transition hover:border-primary/50 hover:shadow ${prioMeta.borderClass}`}
+                                                        className={`group cursor-grab active:cursor-grabbing rounded-lg border bg-card p-3 shadow-sm transition hover:border-primary/50 hover:shadow ${prioMeta.borderClass} ${
+                                                            unread > 0
+                                                                ? "ring-1 ring-emerald-500/50 border-emerald-500/60 bg-emerald-500/[0.04]"
+                                                                : ""
+                                                        }`}
                                                     >
+                                                        {unread > 0 && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={(e) => {
+                                                                    e.stopPropagation();
+                                                                    setDeals((prev) =>
+                                                                        prev.map((item) =>
+                                                                            item.id === deal.id ? { ...item, unreadCount: 0 } : item
+                                                                        )
+                                                                    );
+                                                                    openChat(deal.session.sessionId, deal.contactJid);
+                                                                }}
+                                                                className="mb-2 flex w-full items-center justify-between gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-500/25 dark:text-emerald-300 transition-colors"
+                                                                title="Cliente enviou nova mensagem no WhatsApp — clique para abrir a conversa"
+                                                            >
+                                                                <span className="flex items-center gap-1.5">
+                                                                    <span className="relative flex h-2 w-2">
+                                                                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75" />
+                                                                        <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+                                                                    </span>
+                                                                    💬 {unread === 1 ? "1 nova mensagem" : `${unread} novas mensagens`}
+                                                                </span>
+                                                                <span className="text-[10px] underline">Responder</span>
+                                                            </button>
+                                                        )}
                                                         <div
                                                             className="cursor-pointer space-y-1.5"
                                                             onClick={() => openDealDetails(deal)}
@@ -1923,11 +2008,16 @@ export default function CrmPage() {
                                                             <Button
                                                                 variant="ghost"
                                                                 size="icon"
-                                                                className="h-7 w-7"
-                                                                title="Abrir no Chat"
+                                                                className={`relative h-7 w-7 ${unread > 0 ? "text-emerald-600 hover:text-emerald-700" : ""}`}
+                                                                title={unread > 0 ? `${unread} mensagem(ns) não lida(s) — Abrir no Chat` : "Abrir no Chat"}
                                                                 onClick={() => openChat(deal.session.sessionId, deal.contactJid)}
                                                             >
                                                                 <MessageSquare className="h-3.5 w-3.5" />
+                                                                {unread > 0 && (
+                                                                    <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-emerald-600 px-1 text-[9px] font-bold text-white">
+                                                                        {unread > 9 ? "9+" : unread}
+                                                                    </span>
+                                                                )}
                                                             </Button>
                                                         </div>
                                                     </div>

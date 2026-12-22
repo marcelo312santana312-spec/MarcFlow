@@ -10,7 +10,7 @@ import { waManager } from "./manager";
 let crmTickRunning = false;
 const notifiedDueAppointments = new Set<string>();
 
-async function notifyUserInApp(params: {
+export async function notifyUserInApp(params: {
     userId: string;
     title: string;
     message: string;

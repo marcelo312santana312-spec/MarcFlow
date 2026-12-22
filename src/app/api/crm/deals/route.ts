@@ -184,9 +184,51 @@ export async function GET(req: NextRequest) {
             })
         );
 
+        // Carrega contadores de mensagens não lidas do WhatsApp (ChatState) em uma única consulta
+        const unreadStates =
+            sessionIds.length > 0
+                ? await prisma.chatState
+                      .findMany({
+                          where: { sessionId: { in: sessionIds }, unreadCount: { gt: 0 } },
+                          select: { sessionId: true, jid: true, unreadCount: true },
+                      })
+                      .catch(() => [])
+                : [];
+
+        const unreadByExact = new Map<string, number>();
+        const unreadByLast8 = new Map<string, number>();
+        for (const st of unreadStates) {
+            const exactKey = `${st.sessionId}:${st.jid}`;
+            unreadByExact.set(exactKey, Math.max(unreadByExact.get(exactKey) || 0, st.unreadCount));
+            if (st.jid.endsWith("@s.whatsapp.net")) {
+                const digits = st.jid.split("@")[0].replace(/\D/g, "");
+                if (digits.length >= 8) {
+                    const last8Key = `${st.sessionId}:${digits.slice(-8)}`;
+                    unreadByLast8.set(last8Key, Math.max(unreadByLast8.get(last8Key) || 0, st.unreadCount));
+                }
+            }
+        }
+
+        const dealsWithUnread = enrichedDeals.map((d) => {
+            let unreadCount = unreadByExact.get(`${d.sessionId}:${d.contactJid}`) || 0;
+            if (!unreadCount) {
+                const resolved = resolvedBySession.get(d.sessionId)?.get(d.contactJid);
+                if (resolved) {
+                    unreadCount = unreadByExact.get(`${d.sessionId}:${resolved}`) || 0;
+                }
+            }
+            if (!unreadCount) {
+                const digits = (d.contactPhone || d.contactJid.split("@")[0] || "").replace(/\D/g, "");
+                if (digits.length >= 8 && !d.contactJid.endsWith("@manual")) {
+                    unreadCount = unreadByLast8.get(`${d.sessionId}:${digits.slice(-8)}`) || 0;
+                }
+            }
+            return { ...d, unreadCount };
+        });
+
         return NextResponse.json({
             status: true,
-            data: enrichedDeals,
+            data: dealsWithUnread,
         });
     } catch (error) {
         console.error("GET /api/crm/deals error:", error);

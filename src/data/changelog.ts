@@ -16,6 +16,24 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.13.5",
+        date: "2026-12-22",
+        title: "Sinalização de Nova Mensagem do WhatsApp Direto no Card do CRM",
+        summary: "Cards do Kanban agora destacam automaticamente quando o cliente envia mensagem no WhatsApp, com filtro rápido 'Com msg nova' e notificação em tempo real para o consultor atribuído.",
+        items: [
+            {
+                category: "feature",
+                title: "Selo pulsante 'Nova mensagem' direto no card do CRM",
+                description: "Quando um cliente responde no WhatsApp, o card correspondente no Kanban ganha destaque em verde e um selo clicável com a quantidade de mensagens não lidas que abre direto a conversa para responder.",
+            },
+            {
+                category: "feature",
+                title: "Filtro rápido '💬 Com msg nova' + Notificação em tempo real ao consultor",
+                description: "Novo filtro em 1 clique no topo do CRM para listar só os cards com resposta pendente, além de alerta em tempo real para o consultor atribuído ao card (com proteção anti-spam de 5 minutos).",
+            },
+        ],
+    },
+    {
         version: "v2.13.4",
         date: "2026-12-22",
         title: "Relatório Executivo de KPIs no Dashboard do CRM (Período Livre + Exportação)",
