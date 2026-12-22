@@ -16,6 +16,24 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.13.4",
+        date: "2026-12-22",
+        title: "Relatório Executivo de KPIs no Dashboard do CRM (Período Livre + Exportação)",
+        summary: "Novo quadro executivo consolidado na aba Dashboard do CRM com Período, Leads, Leads trabalhados, Propostas enviadas, Propostas fechadas e Propostas em trabalho, com filtro de data livre, inclusão de arquivados e exportação em 1 clique.",
+        items: [
+            {
+                category: "feature",
+                title: "Card 'Relatório Executivo de KPIs' no Dashboard do CRM",
+                description: "Consolida desde o início do uso ou por intervalo livre (data inicial e final) todos os indicadores comerciais — incluindo opção de contabilizar cards arquivados, detalhamento por etapa e alerta automático caso haja mais de uma etapa marcada como Ganho.",
+            },
+            {
+                category: "feature",
+                title: "Copiar para WhatsApp & Exportar CSV (Excel)",
+                description: "Permite copiar o relatório formatado pronto para enviar no WhatsApp da diretoria/equipe ou baixar em arquivo CSV compatível com Excel.",
+            },
+        ],
+    },
+    {
         version: "v2.13.3",
         date: "2026-12-21",
         title: "Follow-up Somente Alerta na Tela (Envio Manual) & Histórico Privado Seletivo",

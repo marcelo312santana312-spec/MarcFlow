@@ -19,6 +19,7 @@ import {
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { CrmExecutiveKpiCard } from "./crm-executive-kpi-card";
 import {
     AlertTriangle,
     CheckCircle2,
@@ -304,6 +305,13 @@ export function CrmAnalyticsDashboard({
 
     return (
         <div className="space-y-4">
+            {/* Relatório Executivo de KPIs (consolidado com datas livres, arquivados e exportação) */}
+            <CrmExecutiveKpiCard
+                pipelineId={currentPipeline?.id}
+                sessionFilter={sessionFilter}
+                agentFilter={agentFilter}
+            />
+
             {/* Barra de filtros do Dashboard */}
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/70 bg-card px-4 py-3">
                 <div>
