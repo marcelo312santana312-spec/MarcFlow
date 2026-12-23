@@ -881,6 +881,7 @@ model Deal {
   assignedUser      User?         @relation("AssignedDeals", fields: [assignedUserId], references: [id], onDelete: SetNull)
   product           Product?      @relation(fields: [productId], references: [id], onDelete: SetNull)
   notes             DealNote[]
+  attachments       DealAttachment[]
   audits            DealAuditLog[]
 
   @@index([sessionId, contactJid])
@@ -897,6 +898,22 @@ model DealNote {
   createdAt  DateTime @default(now())
 
   deal       Deal     @relation(fields: [dealId], references: [id], onDelete: Cascade)
+}
+
+model DealAttachment {
+  id             String   @id @default(cuid())
+  dealId         String
+  fileName       String
+  storedName     String
+  mimeType       String
+  sizeBytes      Int
+  category       String   @default("PROPOSTA") // PROPOSTA, CONTRATO, DOCUMENTO, OUTRO
+  uploadedByName String?
+  createdAt      DateTime @default(now())
+
+  deal Deal @relation(fields: [dealId], references: [id], onDelete: Cascade)
+
+  @@index([dealId, createdAt])
 }
 
 model DealAuditLog {

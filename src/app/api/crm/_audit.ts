@@ -10,6 +10,7 @@ export const DEAL_INCLUDE = {
     assignedUser: { select: { id: true, name: true, email: true, role: true } },
     product: { select: { id: true, name: true, priceCents: true, stockQty: true } },
     notes: { orderBy: { createdAt: "desc" as const } },
+    attachments: { orderBy: { createdAt: "desc" as const } },
     audits: { orderBy: { createdAt: "desc" as const }, take: 40 },
 };
 

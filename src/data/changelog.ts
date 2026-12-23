@@ -16,6 +16,24 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.13.6",
+        date: "2026-12-23",
+        title: "Anexos de Propostas e Documentos nos Cards do CRM + Envio no WhatsApp",
+        summary: "Agora é possível anexar propostas (PDF, Word, Excel, imagens e mais, até 25 MB) direto no card do cliente no CRM, visualizar/baixar a qualquer momento e disparar a proposta no WhatsApp do cliente em 1 clique.",
+        items: [
+            {
+                category: "feature",
+                title: "Aba 'Propostas & Anexos' no card do CRM",
+                description: "Permite anexar propostas, contratos e documentos (até 25 MB) organizados por categoria, com selo de contagem no card do Kanban e registro automático na auditoria.",
+            },
+            {
+                category: "feature",
+                title: "Envio da proposta anexada direto no WhatsApp em 1 clique",
+                description: "Dentro da aba de anexos do card, o consultor pode visualizar, baixar ou enviar a proposta diretamente para o WhatsApp do cliente com registro automático nas notas e auditoria.",
+            },
+        ],
+    },
+    {
         version: "v2.13.5",
         date: "2026-12-22",
         title: "Sinalização de Nova Mensagem do WhatsApp Direto no Card do CRM",

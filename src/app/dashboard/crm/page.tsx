@@ -76,6 +76,10 @@ import {
     Phone,
     Flag,
     ArrowUpDown,
+    Paperclip,
+    Upload,
+    FileText,
+    ExternalLink,
 } from "lucide-react";
 
 interface PipelineStage {
@@ -102,6 +106,18 @@ interface DealNote {
     dealId: string;
     authorName: string | null;
     content: string;
+    createdAt: string;
+}
+
+interface DealAttachment {
+    id: string;
+    dealId: string;
+    fileName: string;
+    storedName: string;
+    mimeType: string;
+    sizeBytes: number;
+    category: string;
+    uploadedByName: string | null;
     createdAt: string;
 }
 
@@ -140,6 +156,7 @@ interface Deal {
     stage: PipelineStage;
     session: { id: string; sessionId: string; name: string };
     notes: DealNote[];
+    attachments?: DealAttachment[];
     audits?: DealAuditLog[];
 }
 
@@ -308,7 +325,12 @@ export default function CrmPage() {
 
     // Deal Details Modal
     const [selectedDeal, setSelectedDeal] = useState<Deal | null>(null);
-    const [dealModalTab, setDealModalTab] = useState<"notes" | "audit">("notes");
+    const [dealModalTab, setDealModalTab] = useState<"attachments" | "notes" | "audit">("notes");
+    const [attachmentCategory, setAttachmentCategory] = useState<"PROPOSTA" | "CONTRATO" | "DOCUMENTO" | "OUTRO">("PROPOSTA");
+    const [uploadingAttachment, setUploadingAttachment] = useState(false);
+    const [sendingAttachmentId, setSendingAttachmentId] = useState<string | null>(null);
+    const [deletingAttachmentId, setDeletingAttachmentId] = useState<string | null>(null);
+    const attachmentInputRef = useRef<HTMLInputElement | null>(null);
     const [editDealForm, setEditDealForm] = useState({
         title: "",
         contactName: "",
@@ -1071,6 +1093,83 @@ export default function CrmPage() {
             toast.error(err.message || "Erro ao adicionar nota");
         } finally {
             setAddingNote(false);
+        }
+    };
+
+    const formatFileSize = (bytes: number) => {
+        if (bytes < 1024) return `${bytes} B`;
+        if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+        return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    };
+
+    const handleUploadAttachment = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        e.target.value = "";
+        if (!file || !selectedDeal) return;
+        setUploadingAttachment(true);
+        try {
+            const fd = new FormData();
+            fd.append("file", file);
+            fd.append("category", attachmentCategory);
+            const res = await fetch(`/api/crm/deals/${selectedDeal.id}/attachments`, {
+                method: "POST",
+                body: fd,
+            });
+            const json = await res.json();
+            if (!res.ok) throw new Error(json.message || "Falha ao anexar arquivo");
+            const updatedAttachments = [json.data, ...(selectedDeal.attachments || [])];
+            const updatedDeal = { ...selectedDeal, attachments: updatedAttachments };
+            setSelectedDeal(updatedDeal);
+            setDeals((prev) => prev.map((d) => (d.id === selectedDeal.id ? updatedDeal : d)));
+            toast.success("Arquivo anexado ao card!");
+        } catch (err: any) {
+            toast.error(err.message || "Erro ao anexar arquivo");
+        } finally {
+            setUploadingAttachment(false);
+        }
+    };
+
+    const handleDeleteAttachment = async (attachmentId: string, fileName: string) => {
+        if (!selectedDeal) return;
+        if (!window.confirm(`Remover o anexo "${fileName}" deste card?`)) return;
+        setDeletingAttachmentId(attachmentId);
+        try {
+            const res = await fetch(`/api/crm/deals/${selectedDeal.id}/attachments/${attachmentId}`, {
+                method: "DELETE",
+            });
+            const json = await res.json();
+            if (!res.ok) throw new Error(json.message || "Falha ao remover anexo");
+            const updatedAttachments = (selectedDeal.attachments || []).filter((a) => a.id !== attachmentId);
+            const updatedDeal = { ...selectedDeal, attachments: updatedAttachments };
+            setSelectedDeal(updatedDeal);
+            setDeals((prev) => prev.map((d) => (d.id === selectedDeal.id ? updatedDeal : d)));
+            toast.success("Anexo removido");
+        } catch (err: any) {
+            toast.error(err.message || "Erro ao remover anexo");
+        } finally {
+            setDeletingAttachmentId(null);
+        }
+    };
+
+    const handleSendAttachmentWhatsApp = async (attachment: DealAttachment) => {
+        if (!selectedDeal) return;
+        setSendingAttachmentId(attachment.id);
+        try {
+            const res = await fetch(
+                `/api/crm/deals/${selectedDeal.id}/attachments/${attachment.id}/send`,
+                {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({}),
+                }
+            );
+            const json = await res.json();
+            if (!res.ok) throw new Error(json.message || "Erro ao enviar no WhatsApp");
+            toast.success(json.message || "Arquivo enviado no WhatsApp!");
+        } catch (err: any) {
+            toast.error(err.message || "Erro ao enviar arquivo no WhatsApp");
+        } finally {
+            setSendingAttachmentId(null);
         }
     };
 
@@ -1919,7 +2018,7 @@ export default function CrmPage() {
                                                                         : formatPhoneClean(deal.contactJid, deal.contactPhone)}
                                                                 </p>
                                                             </div>
-                                                            {(prioKey !== "NORMAL" || deal.session || deal.assignedUser || deal.product || deal.lostReason) && (
+                                                            {(prioKey !== "NORMAL" || deal.session || deal.assignedUser || deal.product || deal.lostReason || (deal.attachments?.length || 0) > 0) && (
                                                                 <div className="flex flex-wrap gap-1 pt-0.5">
                                                                     {prioKey !== "NORMAL" && (
                                                                         <Badge
@@ -1953,6 +2052,16 @@ export default function CrmPage() {
                                                                     {deal.lostReason && (
                                                                         <Badge variant="outline" className="text-[10px] px-1.5 py-0 text-red-600 border-red-500/30">
                                                                             {deal.lostReason}
+                                                                        </Badge>
+                                                                    )}
+                                                                    {(deal.attachments?.length || 0) > 0 && (
+                                                                        <Badge
+                                                                            variant="outline"
+                                                                            className="text-[10px] px-1.5 py-0 gap-1 border-blue-500/35 bg-blue-500/10 text-blue-700 dark:text-blue-300"
+                                                                        >
+                                                                            <Paperclip className="h-2.5 w-2.5" />
+                                                                            {deal.attachments!.length}{" "}
+                                                                            {deal.attachments!.length === 1 ? "anexo" : "anexos"}
                                                                         </Badge>
                                                                     )}
                                                                 </div>
@@ -2762,7 +2871,17 @@ export default function CrmPage() {
                                 </div>
 
                                 <div className="border-t pt-4 space-y-3">
-                                    <div className="flex items-center gap-2">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant={dealModalTab === "attachments" ? "default" : "outline"}
+                                            onClick={() => setDealModalTab("attachments")}
+                                            className="h-7 text-xs gap-1.5"
+                                        >
+                                            <Paperclip className="h-3.5 w-3.5" />
+                                            Propostas & Anexos ({selectedDeal.attachments?.length || 0})
+                                        </Button>
                                         <Button
                                             type="button"
                                             size="sm"
@@ -2785,7 +2904,146 @@ export default function CrmPage() {
                                         </Button>
                                     </div>
 
-                                    {dealModalTab === "notes" ? (
+                                    {dealModalTab === "attachments" ? (
+                                        <div className="space-y-3">
+                                            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-primary/40 bg-muted/30 p-2.5">
+                                                <Select
+                                                    value={attachmentCategory}
+                                                    onValueChange={(v) => setAttachmentCategory(v as any)}
+                                                >
+                                                    <SelectTrigger className="h-8 w-[140px] text-xs bg-background">
+                                                        <SelectValue />
+                                                    </SelectTrigger>
+                                                    <SelectContent>
+                                                        <SelectItem value="PROPOSTA">Proposta</SelectItem>
+                                                        <SelectItem value="CONTRATO">Contrato</SelectItem>
+                                                        <SelectItem value="DOCUMENTO">Documento</SelectItem>
+                                                        <SelectItem value="OUTRO">Outro</SelectItem>
+                                                    </SelectContent>
+                                                </Select>
+                                                <input
+                                                    ref={attachmentInputRef}
+                                                    type="file"
+                                                    className="hidden"
+                                                    accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.txt,.csv,.xml,.json,.zip,.rar,.7z,.jpg,.jpeg,.png,.webp"
+                                                    onChange={handleUploadAttachment}
+                                                />
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    className="h-8 text-xs gap-1.5"
+                                                    disabled={uploadingAttachment}
+                                                    onClick={() => attachmentInputRef.current?.click()}
+                                                >
+                                                    {uploadingAttachment ? (
+                                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                                    ) : (
+                                                        <Upload className="h-3.5 w-3.5" />
+                                                    )}
+                                                    {uploadingAttachment ? "Enviando..." : "Anexar arquivo (até 25 MB)"}
+                                                </Button>
+                                                <span className="text-[11px] text-muted-foreground">
+                                                    PDF, Word, Excel, imagens, ZIP...
+                                                </span>
+                                            </div>
+
+                                            <div className="space-y-2 max-h-56 overflow-y-auto">
+                                                {(selectedDeal.attachments || []).length === 0 ? (
+                                                    <p className="text-xs text-muted-foreground">
+                                                        Nenhuma proposta ou arquivo anexado neste card ainda.
+                                                    </p>
+                                                ) : (
+                                                    selectedDeal.attachments!.map((att) => (
+                                                        <div
+                                                            key={att.id}
+                                                            className="flex items-center justify-between gap-2 rounded-lg border bg-muted/30 p-2.5 text-xs"
+                                                        >
+                                                            <div className="min-w-0 flex-1 space-y-0.5">
+                                                                <div className="flex items-center gap-1.5">
+                                                                    <FileText className="h-3.5 w-3.5 shrink-0 text-primary" />
+                                                                    <span className="font-medium truncate" title={att.fileName}>
+                                                                        {att.fileName}
+                                                                    </span>
+                                                                    <Badge variant="secondary" className="text-[10px] py-0 px-1.5 shrink-0">
+                                                                        {att.category}
+                                                                    </Badge>
+                                                                </div>
+                                                                <p className="text-[11px] text-muted-foreground truncate">
+                                                                    {formatFileSize(att.sizeBytes)} · {att.uploadedByName || "Equipe"} ·{" "}
+                                                                    {new Date(att.createdAt).toLocaleString("pt-BR")}
+                                                                </p>
+                                                            </div>
+                                                            <div className="flex items-center gap-1 shrink-0">
+                                                                <Button
+                                                                    type="button"
+                                                                    size="icon"
+                                                                    variant="ghost"
+                                                                    className="h-7 w-7"
+                                                                    title="Visualizar / Abrir arquivo"
+                                                                    onClick={() =>
+                                                                        window.open(
+                                                                            `/api/crm/deals/${selectedDeal.id}/attachments/${att.id}`,
+                                                                            "_blank"
+                                                                        )
+                                                                    }
+                                                                >
+                                                                    <ExternalLink className="h-3.5 w-3.5" />
+                                                                </Button>
+                                                                <Button
+                                                                    type="button"
+                                                                    size="icon"
+                                                                    variant="ghost"
+                                                                    className="h-7 w-7"
+                                                                    title="Baixar arquivo"
+                                                                    onClick={() =>
+                                                                        window.open(
+                                                                            `/api/crm/deals/${selectedDeal.id}/attachments/${att.id}?download=1`,
+                                                                            "_blank"
+                                                                        )
+                                                                    }
+                                                                >
+                                                                    <Download className="h-3.5 w-3.5" />
+                                                                </Button>
+                                                                {!selectedDeal.contactJid.endsWith("@manual") && (
+                                                                    <Button
+                                                                        type="button"
+                                                                        size="sm"
+                                                                        variant="outline"
+                                                                        className="h-7 px-2 text-[11px] gap-1 border-emerald-500/40 text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-300"
+                                                                        disabled={sendingAttachmentId === att.id}
+                                                                        title="Enviar este arquivo no WhatsApp do cliente"
+                                                                        onClick={() => handleSendAttachmentWhatsApp(att)}
+                                                                    >
+                                                                        {sendingAttachmentId === att.id ? (
+                                                                            <Loader2 className="h-3 w-3 animate-spin" />
+                                                                        ) : (
+                                                                            <Send className="h-3 w-3" />
+                                                                        )}
+                                                                        WhatsApp
+                                                                    </Button>
+                                                                )}
+                                                                <Button
+                                                                    type="button"
+                                                                    size="icon"
+                                                                    variant="ghost"
+                                                                    className="h-7 w-7 text-red-500 hover:text-red-600"
+                                                                    disabled={deletingAttachmentId === att.id}
+                                                                    title="Remover anexo"
+                                                                    onClick={() => handleDeleteAttachment(att.id, att.fileName)}
+                                                                >
+                                                                    {deletingAttachmentId === att.id ? (
+                                                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                                                    ) : (
+                                                                        <Trash2 className="h-3.5 w-3.5" />
+                                                                    )}
+                                                                </Button>
+                                                            </div>
+                                                        </div>
+                                                    ))
+                                                )}
+                                            </div>
+                                        </div>
+                                    ) : dealModalTab === "notes" ? (
                                         <>
                                             <form onSubmit={handleAddNote} className="flex gap-2">
                                                 <Input
