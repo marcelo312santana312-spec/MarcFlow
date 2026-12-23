@@ -10,11 +10,13 @@ import {
     ChevronUp,
     Clock,
     Lightbulb,
+    MessageCircle,
     Search,
     Sparkles,
     Target,
 } from "lucide-react";
 import { KB_ARTICLES, KB_CATEGORIES, type KbCategory } from "@/data/knowledge-base";
+import { SUPPORT_WHATSAPP_DISPLAY, getSupportWhatsAppUrl } from "@/lib/support-config";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -72,12 +74,24 @@ export default function HelpKnowledgeBasePage() {
                             Aprenda a extrair o máximo do sistema com tutoriais passo a passo, exemplos reais por segmento e soluções rápidas.
                         </p>
                     </div>
-                    <Button asChild variant="outline" size="sm" className="gap-1.5">
-                        <Link href="/dashboard/changelog">
-                            <Sparkles className="h-4 w-4 text-emerald-600" />
-                            Ver Novidades do Sistema
-                        </Link>
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Button asChild size="sm" className="gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700">
+                            <a
+                                href={getSupportWhatsAppUrl("Olá! Estou na Central de Ajuda do MarcFlow e preciso de suporte.")}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                            >
+                                <MessageCircle className="h-4 w-4" />
+                                Suporte WhatsApp {SUPPORT_WHATSAPP_DISPLAY}
+                            </a>
+                        </Button>
+                        <Button asChild variant="outline" size="sm" className="gap-1.5">
+                            <Link href="/dashboard/changelog">
+                                <Sparkles className="h-4 w-4 text-emerald-600" />
+                                Ver Novidades do Sistema
+                            </Link>
+                        </Button>
+                    </div>
                 </div>
 
                 <div className="relative mt-5 max-w-2xl">
@@ -244,6 +258,31 @@ export default function HelpKnowledgeBasePage() {
                     })}
                 </div>
             )}
+
+            {/* Rodapé: Suporte Oficial no WhatsApp */}
+            <Card className="border-emerald-500/30 bg-emerald-500/5">
+                <CardContent className="flex flex-wrap items-center justify-between gap-4 p-5">
+                    <div className="space-y-1">
+                        <h3 className="text-base font-semibold flex items-center gap-2">
+                            <MessageCircle className="h-5 w-5 text-emerald-600" />
+                            Ainda precisa de ajuda? Fale com nosso Suporte Oficial
+                        </h3>
+                        <p className="text-sm text-muted-foreground">
+                            Atendimento direto pelo WhatsApp <strong>{SUPPORT_WHATSAPP_DISPLAY}</strong> para dúvidas, configurações ou solicitações.
+                        </p>
+                    </div>
+                    <Button asChild className="gap-2 bg-emerald-600 text-white hover:bg-emerald-700">
+                        <a
+                            href={getSupportWhatsAppUrl("Olá! Preciso de suporte no MarcFlow.")}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                        >
+                            <MessageCircle className="h-4 w-4" />
+                            Chamar no WhatsApp
+                        </a>
+                    </Button>
+                </CardContent>
+            </Card>
         </div>
     );
 }

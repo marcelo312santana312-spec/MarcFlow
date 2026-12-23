@@ -16,6 +16,19 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.13.8",
+        date: "2026-12-23",
+        title: "Canal Oficial de Suporte no WhatsApp Integrado ao Sistema",
+        summary: "Adicionado atalho direto para o WhatsApp oficial de suporte (11) 97448-8881 no menu lateral e na Central de Ajuda.",
+        items: [
+            {
+                category: "improvement",
+                title: "Atalho 'Suporte WhatsApp' no Menu Lateral e na Central de Ajuda",
+                description: "Os usuários agora podem acionar o suporte oficial (11) 97448-8881 em 1 clique direto pelo menu do sistema ou pela Central de Ajuda.",
+            },
+        ],
+    },
+    {
         version: "v2.13.7",
         date: "2026-12-23",
         title: "Relatório Completo de Carteira & Jornada dos Leads (Tela + Excel 3 Abas)",

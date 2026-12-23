@@ -40,9 +40,11 @@ import {
     Rocket,
     Cake,
     MessageSquareHeart,
-    Palette
+    Palette,
+    Headphones
 } from "lucide-react";
 import { useSidebar } from "./sidebar-context";
+import { getSupportWhatsAppUrl } from "@/lib/support-config";
 import {
     Tooltip,
     TooltipContent,
@@ -110,6 +112,12 @@ export const navGroups: NavGroup[] = [
             { href: "/dashboard/sessions/access", label: "Acesso às Sessões", icon: UserPlus, allowedRoles: ["OWNER", "SUPERADMIN"] },
             { href: "/dashboard/media", label: "Gerenciador de Mídia", icon: HardDrive, allowedRoles: ["OWNER", "SUPERADMIN"] },
             { href: "/dashboard/help", label: "Central de Ajuda", icon: BookOpen },
+            {
+                href: getSupportWhatsAppUrl("Olá! Preciso de suporte no MarcFlow."),
+                label: "Suporte WhatsApp",
+                icon: Headphones,
+                external: true,
+            },
             { href: "/dashboard/changelog", label: "Novidades & Notas", icon: Sparkles },
             { href: "/dashboard/settings", label: "Configurações", icon: Settings, superadminOnly: true },
         ],
