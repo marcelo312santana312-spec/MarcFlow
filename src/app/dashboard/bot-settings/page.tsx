@@ -19,6 +19,7 @@ import {
 import { RefreshCw, Save, AlertCircle, Bot, X, Plus, ShieldCheck, Zap, UserCheck, MessageSquarePlus } from "lucide-react";
 import { toast } from "sonner";
 import { SessionGuard } from "@/components/dashboard/session-guard";
+import { AiProvidersRouterCard } from "@/components/bot/ai-providers-router-card";
 
 export default function BotSettingsPage() {
     const { sessionId } = useSessionProvider();
@@ -326,6 +327,9 @@ export default function BotSettingsPage() {
                         </div>
                     </CardContent>
                 </Card>
+
+                {/* Roteador Multi-IA com Fallback Automático (Créditos Grátis) */}
+                {sessionId && <AiProvidersRouterCard sessionId={sessionId} />}
 
                 {/* Bot Mode & Access Section */}
                 <Card>

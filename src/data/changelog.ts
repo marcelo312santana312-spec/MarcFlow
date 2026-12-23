@@ -16,6 +16,24 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.13.9",
+        date: "2026-12-23",
+        title: "Roteador Multi-IA com Fallback Automático (Créditos Grátis)",
+        summary: "Agora é possível cadastrar uma fila de provedores de IA gratuitos/oficiais (Groq, Google Gemini, OpenRouter :free, Cerebras, Mistral ou Proxy OpenAI-compatible) com troca automática quando um atingir o limite ou ficar fora do ar.",
+        items: [
+            {
+                category: "feature",
+                title: "Fila Multi-IA com Fallback Automático e Cooldown Inteligente",
+                description: "Em Configurações do Bot, cadastre e ordene múltiplos provedores de IA. Se um retornar limite de cota (429/402) ou erro (5xx), o MarcFlow troca automaticamente para o próximo da fila sem interromper o atendimento.",
+            },
+            {
+                category: "feature",
+                title: "Teste em 1 clique da fila + Status em tempo real",
+                description: "Botão 'Testar fila agora' valida a cadeia completa, exibe qual provedor respondeu, a latência em ms e quais provedores estão em pausa temporária por limite.",
+            },
+        ],
+    },
+    {
         version: "v2.13.8",
         date: "2026-12-23",
         title: "Canal Oficial de Suporte no WhatsApp Integrado ao Sistema",

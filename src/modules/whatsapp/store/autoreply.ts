@@ -981,15 +981,26 @@ export async function bindAutoReply(sock: WASocket, sessionId: string) {
                         ? `${config.aiSystemPrompt || ""}\n${celebrationCtx}`.trim()
                         : config.aiSystemPrompt;
 
+                    const rawAiProviders = Array.isArray((session as any)?.config?.aiProviders)
+                        ? ((session as any).config.aiProviders as any[])
+                        : [];
+                    const decryptedProviders = rawAiProviders
+                        .filter((p) => p && typeof p === "object" && p.enabled && p.apiKey)
+                        .map((p) => ({
+                            ...p,
+                            apiKey: decryptNullableSecret(p.apiKey) || "",
+                        }));
+
                     const aiReply = await generateAiReply({
                         sessionId: session.id,
                         remoteJid,
                         senderName: msg.pushName,
                         incomingText: text,
                         apiKey: decryptNullableSecret(config.aiApiKey) || "",
-                        model: config.aiModel || "gemini-3.8-flash",
+                        model: config.aiModel || "gemini-2.5-flash",
                         systemPrompt: enrichedPrompt,
                         contextLimit: config.aiContextLimit || 10,
+                        providers: decryptedProviders,
                     });
 
                     await sock.sendPresenceUpdate('paused', remoteJid).catch(() => {});

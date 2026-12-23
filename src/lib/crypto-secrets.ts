@@ -116,6 +116,13 @@ export function redactSessionConfigSecrets(config: any): any {
             };
         }
     }
+    if (Array.isArray(copy.aiProviders)) {
+        copy.aiProviders = copy.aiProviders.map((p: any) =>
+            p && typeof p === "object" && p.apiKey
+                ? { ...p, apiKey: maskSecretValue(p.apiKey) }
+                : p
+        );
+    }
     return copy;
 }
 
