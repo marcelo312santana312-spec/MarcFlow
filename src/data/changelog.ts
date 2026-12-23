@@ -16,6 +16,24 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.13.7",
+        date: "2026-12-23",
+        title: "Relatório Completo de Carteira & Jornada dos Leads (Tela + Excel 3 Abas)",
+        summary: "Novo relatório analítico lead a lead no Dashboard do CRM mostrando data de entrada, trilha completa de etapas com datas, dias sem contato, conclusão e exportação nativa em Excel (.xlsx) com 3 abas.",
+        items: [
+            {
+                category: "feature",
+                title: "Relatório de Carteira & Jornada dos Leads (lead a lead)",
+                description: "Tabela filtrável por período livre, conclusão (Em Aberto, Fechado, Perdido, Arquivado), etapa atual, consultor, sessão WhatsApp e busca, com trilha cronológica de etapas, dias sem contato, última nota e botão direto para abrir o Chat.",
+            },
+            {
+                category: "feature",
+                title: "Exportação nativa em Excel (.xlsx) com 3 abas + CSV",
+                description: "Gera planilha Excel pronta para trabalho da carteira com 3 abas organizadas: Carteira Completa (Jornada), Resumo por Etapa e Resumo por Consultor.",
+            },
+        ],
+    },
+    {
         version: "v2.13.6",
         date: "2026-12-23",
         title: "Anexos de Propostas e Documentos nos Cards do CRM + Envio no WhatsApp",

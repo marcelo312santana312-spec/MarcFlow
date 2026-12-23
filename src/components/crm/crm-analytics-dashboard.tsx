@@ -20,6 +20,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CrmExecutiveKpiCard } from "./crm-executive-kpi-card";
+import { CrmPortfolioReport } from "./crm-portfolio-report";
 import {
     AlertTriangle,
     CheckCircle2,
@@ -307,6 +308,13 @@ export function CrmAnalyticsDashboard({
         <div className="space-y-4">
             {/* Relatório Executivo de KPIs (consolidado com datas livres, arquivados e exportação) */}
             <CrmExecutiveKpiCard
+                pipelineId={currentPipeline?.id}
+                sessionFilter={sessionFilter}
+                agentFilter={agentFilter}
+            />
+
+            {/* Relatório Completo de Carteira & Jornada dos Leads (Lead a Lead + Excel 3 abas) */}
+            <CrmPortfolioReport
                 pipelineId={currentPipeline?.id}
                 sessionFilter={sessionFilter}
                 agentFilter={agentFilter}
