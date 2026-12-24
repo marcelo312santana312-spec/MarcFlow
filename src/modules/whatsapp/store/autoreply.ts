@@ -871,14 +871,14 @@ export async function bindAutoReply(sock: WASocket, sessionId: string) {
 
                 for (const p of rawProviders) {
                     if (!p?.enabled || !p?.apiKey) continue;
-                    const plain = decryptNullableSecret(p.apiKey) || "";
+                    const plain = (decryptNullableSecret(p.apiKey) || "").trim();
                     if (!plain) continue;
                     if (p.type === "openrouter") {
-                        if (!openRouterApiKey) openRouterApiKey = plain;
+                        if (!openRouterApiKey && plain.startsWith("sk-or-")) openRouterApiKey = plain;
                         if (p.model) openRouterModels.push(String(p.model));
-                    } else if (p.type === "groq" && !groqApiKey) {
+                    } else if (p.type === "groq" && !groqApiKey && plain.startsWith("gsk_")) {
                         groqApiKey = plain;
-                    } else if (p.type === "gemini" && !geminiApiKey) {
+                    } else if (p.type === "gemini" && !geminiApiKey && !plain.startsWith("sk-")) {
                         geminiApiKey = plain;
                     }
                 }
