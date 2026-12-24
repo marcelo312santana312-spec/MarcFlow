@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Send, Paperclip, ArrowLeft, FileText, Image as ImageIcon, Music, Video, Download, ArrowDown, CornerUpLeft, Copy, Trash2, Info, X, Search, Phone, MoreVertical, Smile, Mic, Check, CheckCheck, Clock, UserRound, RefreshCw, MailOpen, Zap, Briefcase, QrCode, Bot, Loader2, Plus, StickyNote, Eye, ExternalLink } from "lucide-react";
+import { Send, Paperclip, ArrowLeft, FileText, Image as ImageIcon, Music, Video, Download, ArrowDown, CornerUpLeft, Copy, Trash2, Info, X, Search, Phone, MoreVertical, Smile, Mic, Check, CheckCheck, Clock, UserRound, RefreshCw, MailOpen, Zap, Briefcase, QrCode, Bot, Loader2, Plus, StickyNote, Eye, ExternalLink, Lock, Sparkles, ArrowRightLeft } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -223,7 +223,171 @@ export function ChatWindow({ sessionId, jid, name, onBack, returnTo }: ChatWindo
     const [presence, setPresence] = useState<{ state: string; lastSeen?: number } | null>(null);
     const [searchOpen, setSearchOpen] = useState(false);
     const [searchQuery, setSearchQuery] = useState("");
+    const [serverSearchResults, setServerSearchResults] = useState<Array<{ id: string; keyId: string; content: string; timestamp: string; fromMe: boolean; pushName?: string }> | null>(null);
+    const [searchingServer, setSearchingServer] = useState(false);
     const readTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    // Upgrades de produtividade da equipe: Nota Interna, Atalho /, Transcrição de Áudio, Transferência
+    const [noteMode, setNoteMode] = useState(false);
+    const [quickRepliesList, setQuickRepliesList] = useState<Array<{ id: string; title: string; actions: Array<{ type: string; text?: string; caption?: string }> }>>([]);
+    const [slashIdx, setSlashIdx] = useState(0);
+    const [transcribingIds, setTranscribingIds] = useState<Record<string, boolean>>({});
+    const [transferOpen, setTransferOpen] = useState(false);
+    const [transferAgents, setTransferAgents] = useState<Array<{ id: string; name: string | null; email: string }>>([]);
+    const [transferTargetId, setTransferTargetId] = useState("");
+    const [transferNote, setTransferNote] = useState("");
+    const [transferring, setTransferring] = useState(false);
+
+    useEffect(() => {
+        fetch(`/api/quick-replies/${encodeURIComponent(sessionId)}`)
+            .then((r) => (r.ok ? r.json() : null))
+            .then((j) => {
+                if (Array.isArray(j?.data)) setQuickRepliesList(j.data);
+            })
+            .catch(() => undefined);
+    }, [sessionId]);
+
+    const slashQuery = !noteMode && input.startsWith("/") ? input.slice(1).trim().toLowerCase() : null;
+    const filteredSlashReplies =
+        slashQuery !== null
+            ? quickRepliesList
+                  .filter((qr) => {
+                      if (!slashQuery) return true;
+                      const firstText = qr.actions?.find((a) => a.text)?.text || "";
+                      return (
+                          qr.title.toLowerCase().includes(slashQuery) ||
+                          firstText.toLowerCase().includes(slashQuery)
+                      );
+                  })
+                  .slice(0, 8)
+            : [];
+
+    const applySlashReply = async (qr: { id: string; title: string; actions: Array<{ type: string; text?: string; caption?: string }> }) => {
+        const actions = qr.actions || [];
+        const isSingleText = actions.length === 1 && actions[0].type === "text" && typeof actions[0].text === "string";
+        if (isSingleText) {
+            const firstName = (displayName || "").trim().split(/\s+/)[0] || "";
+            const resolved = (actions[0].text || "").replace(/\{nome\}/gi, firstName);
+            setInput(resolved);
+            setSlashIdx(0);
+            setTimeout(() => {
+                if (inputRef.current) {
+                    inputRef.current.focus();
+                    inputRef.current.style.height = "auto";
+                    inputRef.current.style.height = Math.min(inputRef.current.scrollHeight, 140) + "px";
+                }
+            }, 0);
+        } else {
+            // Resposta composta (com mídia/áudio): dispara pelo endpoint oficial de quick-replies
+            setInput("");
+            setSlashIdx(0);
+            try {
+                const res = await fetch(`/api/quick-replies/${encodeURIComponent(sessionId)}/send`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ id: qr.id, jid }),
+                });
+                if (!res.ok) throw new Error("Falha ao disparar resposta rápida");
+                toast.success(`Resposta rápida "${qr.title}" enviada!`);
+            } catch (err: any) {
+                toast.error(err.message || "Erro ao enviar resposta rápida");
+            }
+        }
+    };
+
+    const handleTranscribeAudio = async (msg: Message) => {
+        const key = msg.id || msg.keyId;
+        if (!key || transcribingIds[key]) return;
+        setTranscribingIds((prev) => ({ ...prev, [key]: true }));
+        try {
+            const res = await fetch(
+                `/api/messages/${encodeURIComponent(sessionId)}/${encodeURIComponent(jid)}/${encodeURIComponent(key)}/transcribe`,
+                { method: "POST" }
+            );
+            const json = await res.json();
+            if (!res.ok || !json.status) {
+                throw new Error(json.message || "Falha ao transcrever áudio");
+            }
+            const transcript = json.data?.transcript || "";
+            setMessages((prev) =>
+                prev.map((m) => (m.id === msg.id || m.keyId === msg.keyId ? { ...m, content: transcript } : m))
+            );
+            toast.success("Áudio transcrito!");
+        } catch (err: any) {
+            toast.error(err.message || "Erro ao transcrever áudio");
+        } finally {
+            setTranscribingIds((prev) => ({ ...prev, [key]: false }));
+        }
+    };
+
+    const openTransferDialog = async () => {
+        setTransferOpen(true);
+        setTransferNote("");
+        if (transferAgents.length === 0) {
+            try {
+                const res = await fetch("/api/crm/tickets");
+                const json = await res.json();
+                if (res.ok && Array.isArray(json.agents)) {
+                    setTransferAgents(json.agents);
+                }
+            } catch {
+                // silencioso
+            }
+        }
+    };
+
+    const handleConfirmTransfer = async () => {
+        if (!transferTargetId) {
+            toast.error("Selecione o atendente de destino");
+            return;
+        }
+        setTransferring(true);
+        try {
+            const res = await fetch(
+                `/api/messages/${encodeURIComponent(sessionId)}/${encodeURIComponent(jid)}/transfer`,
+                {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ targetUserId: transferTargetId, note: transferNote }),
+                }
+            );
+            const json = await res.json();
+            if (!res.ok || !json.status) throw new Error(json.message || "Erro ao transferir");
+            toast.success(json.message || "Conversa transferida!");
+            setTransferOpen(false);
+            setTransferTargetId("");
+            setTransferNote("");
+            if (json.data?.noteMessage) {
+                setMessages((prev) =>
+                    prev.some((m) => m.keyId === json.data.noteMessage.keyId)
+                        ? prev
+                        : [...prev, json.data.noteMessage]
+                );
+            }
+        } catch (err: any) {
+            toast.error(err.message || "Erro ao transferir conversa");
+        } finally {
+            setTransferring(false);
+        }
+    };
+
+    const handleSearchServerHistory = async () => {
+        const term = searchQuery.trim();
+        if (!term) return;
+        setSearchingServer(true);
+        try {
+            const res = await fetch(
+                `/api/messages/${encodeURIComponent(sessionId)}/search?jid=${encodeURIComponent(jid)}&q=${encodeURIComponent(term)}&limit=50`
+            );
+            const json = await res.json();
+            const list = json?.data?.messages || json?.data || [];
+            setServerSearchResults(Array.isArray(list) ? list : []);
+        } catch {
+            toast.error("Erro ao buscar no histórico completo");
+        } finally {
+            setSearchingServer(false);
+        }
+    };
 
     // Own profile picture (shown on voice notes we sent)
     const [myPic, setMyPic] = useState<string | undefined>();
@@ -393,6 +557,37 @@ export function ChatWindow({ sessionId, jid, name, onBack, returnTo }: ChatWindo
     const handleSend = async () => {
         const text = input.trim();
         if (!text) return;
+
+        // Modo Nota Interna amarela (só a equipe vê — nunca envia ao WhatsApp)
+        if (noteMode) {
+            setInput("");
+            if (inputRef.current) {
+                inputRef.current.style.height = "44px";
+                inputRef.current.focus();
+            }
+            try {
+                const res = await fetch(
+                    `/api/messages/${encodeURIComponent(sessionId)}/${encodeURIComponent(jid)}/internal-note`,
+                    {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ text }),
+                    }
+                );
+                const json = await res.json();
+                if (!res.ok || !json.status) throw new Error(json.message || "Falha ao salvar nota interna");
+                if (json.data) {
+                    setAutoScroll(true);
+                    setMessages((prev) =>
+                        prev.some((m) => m.keyId === json.data.keyId) ? prev : [...prev, json.data]
+                    );
+                }
+            } catch (e: any) {
+                toast.error(e.message || "Erro ao salvar nota interna");
+            }
+            return;
+        }
+
         const reply = replyingTo;
         const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
         const normalizedJid = jid.endsWith("@c.us") ? jid.replace("@c.us", "@s.whatsapp.net") : jid;
@@ -453,6 +648,28 @@ export function ChatWindow({ sessionId, jid, name, onBack, returnTo }: ChatWindo
     };
 
     const handleKeyDown = (e: React.KeyboardEvent) => {
+        if (slashQuery !== null && filteredSlashReplies.length > 0) {
+            if (e.key === "ArrowDown") {
+                e.preventDefault();
+                setSlashIdx((i) => (i + 1) % filteredSlashReplies.length);
+                return;
+            }
+            if (e.key === "ArrowUp") {
+                e.preventDefault();
+                setSlashIdx((i) => (i - 1 + filteredSlashReplies.length) % filteredSlashReplies.length);
+                return;
+            }
+            if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                applySlashReply(filteredSlashReplies[slashIdx] || filteredSlashReplies[0]);
+                return;
+            }
+            if (e.key === "Escape") {
+                e.preventDefault();
+                setInput("");
+                return;
+            }
+        }
         if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSend(); }
     };
 
@@ -760,7 +977,20 @@ export function ChatWindow({ sessionId, jid, name, onBack, returnTo }: ChatWindo
                         <Briefcase className="h-3.5 w-3.5" />
                         <span className="hidden sm:inline">CRM / Funil</span>
                     </Button>
-                    <HeaderBtn title="Buscar na conversa" active={searchOpen} onClick={() => { setSearchOpen(o => !o); setSearchQuery(""); }}><Search className="h-5 w-5" /></HeaderBtn>
+                    {!isGroup && (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-8 gap-1.5 text-xs px-2.5"
+                            onClick={openTransferDialog}
+                            title="Transferir esta conversa para outro atendente/consultor"
+                        >
+                            <ArrowRightLeft className="h-3.5 w-3.5" />
+                            <span className="hidden md:inline">Transferir</span>
+                        </Button>
+                    )}
+                    <HeaderBtn title="Buscar na conversa" active={searchOpen} onClick={() => { setSearchOpen(o => !o); setSearchQuery(""); setServerSearchResults(null); }}><Search className="h-5 w-5" /></HeaderBtn>
                     <HeaderBtn title="Chamadas não são suportadas pela conexão do WhatsApp Web" disabled><Phone className="h-5 w-5" /></HeaderBtn>
                     <HeaderBtn title="Chamadas de vídeo não são suportadas pela conexão do WhatsApp Web" disabled><Video className="h-5 w-5" /></HeaderBtn>
                     <Popover>
@@ -777,12 +1007,62 @@ export function ChatWindow({ sessionId, jid, name, onBack, returnTo }: ChatWindo
             </div>
 
             {searchOpen && (
-                <div className="shrink-0 z-10 flex items-center gap-2 border-b border-border/40 bg-background px-4 py-2">
-                    <Search className="h-4 w-4 text-muted-foreground" />
-                    <input autoFocus value={searchQuery} onChange={e => setSearchQuery(e.target.value)} placeholder="Buscar nas mensagens carregadas..."
-                        className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground" />
-                    {q && <span className="text-xs text-muted-foreground">{visibleMessages.length} resultado{visibleMessages.length === 1 ? "" : "s"}</span>}
-                    <button type="button" onClick={() => { setSearchOpen(false); setSearchQuery(""); }} className="rounded p-1 text-muted-foreground hover:bg-muted"><X className="h-4 w-4" /></button>
+                <div className="shrink-0 z-10 border-b border-border/40 bg-background">
+                    <div className="flex items-center gap-2 px-4 py-2">
+                        <Search className="h-4 w-4 text-muted-foreground" />
+                        <input
+                            autoFocus
+                            value={searchQuery}
+                            onChange={(e) => {
+                                setSearchQuery(e.target.value);
+                                setServerSearchResults(null);
+                            }}
+                            onKeyDown={(e) => {
+                                if (e.key === "Enter" && searchQuery.trim()) {
+                                    e.preventDefault();
+                                    handleSearchServerHistory();
+                                }
+                            }}
+                            placeholder="Buscar nas mensagens da conversa (Enter busca no histórico antigo)..."
+                            className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+                        />
+                        {q && <span className="text-xs text-muted-foreground">{visibleMessages.length} na tela</span>}
+                        {q && (
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="secondary"
+                                className="h-7 px-2 text-xs gap-1"
+                                disabled={searchingServer}
+                                onClick={handleSearchServerHistory}
+                            >
+                                {searchingServer ? <Loader2 className="h-3 w-3 animate-spin" /> : <Search className="h-3 w-3" />}
+                                Histórico completo
+                            </Button>
+                        )}
+                        <button type="button" onClick={() => { setSearchOpen(false); setSearchQuery(""); setServerSearchResults(null); }} className="rounded p-1 text-muted-foreground hover:bg-muted"><X className="h-4 w-4" /></button>
+                    </div>
+                    {serverSearchResults !== null && (
+                        <div className="max-h-48 overflow-y-auto border-t bg-muted/30 px-4 py-2 space-y-1.5">
+                            <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                                <span>{serverSearchResults.length} resultado(s) encontrado(s) no histórico completo</span>
+                                <button type="button" onClick={() => setServerSearchResults(null)} className="underline">Fechar resultados</button>
+                            </div>
+                            {serverSearchResults.length === 0 ? (
+                                <p className="text-xs text-muted-foreground py-1">Nenhuma mensagem encontrada para "{searchQuery}".</p>
+                            ) : (
+                                serverSearchResults.map((hit) => (
+                                    <div key={hit.id || hit.keyId} className="rounded-md border bg-background px-2.5 py-1.5 text-xs">
+                                        <div className="flex items-center justify-between text-[10px] text-muted-foreground mb-0.5">
+                                            <span className="font-semibold text-foreground">{hit.fromMe ? "Equipe" : (hit.pushName || displayName)}</span>
+                                            <span>{new Date(hit.timestamp).toLocaleString("pt-BR")}</span>
+                                        </div>
+                                        <p className="line-clamp-2 break-words">{hit.content}</p>
+                                    </div>
+                                ))
+                            )}
+                        </div>
+                    )}
                 </div>
             )}
 
@@ -844,10 +1124,18 @@ export function ChatWindow({ sessionId, jid, name, onBack, returnTo }: ChatWindo
                                         <div className={cn(
                                             "flex max-w-[85%] flex-col overflow-hidden rounded-2xl px-3.5 py-2 shadow-[0_1px_1px_rgba(0,0,0,0.08)] sm:max-w-[65%] cursor-context-menu",
                                             msg.type === 'AUDIO' && "sm:max-w-[85%]",
-                                            msg.fromMe
-                                                ? "rounded-tr-md bg-[#D9FDD3] text-[#111B21] dark:bg-[#005C4B] dark:text-[#E9EDEF]"
-                                                : "rounded-tl-md bg-white text-[#111B21] dark:bg-[#202C33] dark:text-[#E9EDEF]"
+                                            msg.keyId?.startsWith("internal_note_")
+                                                ? "rounded-xl border border-amber-400/70 bg-amber-100 text-amber-950 dark:border-amber-600/60 dark:bg-amber-950/70 dark:text-amber-100"
+                                                : msg.fromMe
+                                                    ? "rounded-tr-md bg-[#D9FDD3] text-[#111B21] dark:bg-[#005C4B] dark:text-[#E9EDEF]"
+                                                    : "rounded-tl-md bg-white text-[#111B21] dark:bg-[#202C33] dark:text-[#E9EDEF]"
                                         )} onContextMenu={(e) => handleContextMenu(e, msg)}>
+                                            {msg.keyId?.startsWith("internal_note_") && (
+                                                <span className="mb-1 inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                                                    <Lock className="h-3 w-3" />
+                                                    Nota interna (só equipe) · {msg.pushName || "Equipe"}
+                                                </span>
+                                            )}
                                             {!msg.fromMe && isGroup && (msg.pushName || msg.senderJid) && !sameSender && (
                                                 <span className="mb-0.5 block text-[12px] font-semibold text-primary">{msg.pushName || formatPhone(msg.senderJid!.split("@")[0].split(":")[0])}</span>
                                             )}
@@ -883,10 +1171,32 @@ export function ChatWindow({ sessionId, jid, name, onBack, returnTo }: ChatWindo
                                                 </div>
                                             )}
                                             {msg.type === 'AUDIO' && msg.mediaUrl && (
-                                                <AudioPlayer src={msg.mediaUrl} fromMe={msg.fromMe}
-                                                    avatarSrc={msg.fromMe ? myPic : isGroup ? undefined : avatarSrc}
-                                                    fallback={(msg.fromMe ? "Eu" : isGroup ? msg.pushName || "?" : displayName).slice(0, 2).toUpperCase()}
-                                                    meta={<>{new Date(msg.timestamp).toLocaleTimeString("pt-BR", { hour: '2-digit', minute: '2-digit' })}{msg.fromMe && <StatusTicks status={msg.status} />}</>} />
+                                                <div className="space-y-1.5">
+                                                    <AudioPlayer src={msg.mediaUrl} fromMe={msg.fromMe}
+                                                        avatarSrc={msg.fromMe ? myPic : isGroup ? undefined : avatarSrc}
+                                                        fallback={(msg.fromMe ? "Eu" : isGroup ? msg.pushName || "?" : displayName).slice(0, 2).toUpperCase()}
+                                                        meta={<>{new Date(msg.timestamp).toLocaleTimeString("pt-BR", { hour: '2-digit', minute: '2-digit' })}{msg.fromMe && <StatusTicks status={msg.status} />}</>} />
+                                                    {msg.content && msg.content.trim() ? (
+                                                        <div className="rounded-lg bg-black/5 dark:bg-white/10 px-2.5 py-1.5 text-xs leading-relaxed">
+                                                            <span className="block text-[10px] font-semibold opacity-70 mb-0.5">🎙️ Transcrição (IA):</span>
+                                                            <span className="whitespace-pre-wrap break-words">{msg.content}</span>
+                                                        </div>
+                                                    ) : (
+                                                        <button
+                                                            type="button"
+                                                            disabled={Boolean(transcribingIds[msg.id || msg.keyId])}
+                                                            onClick={() => handleTranscribeAudio(msg)}
+                                                            className="inline-flex items-center gap-1 rounded-md bg-black/5 hover:bg-black/10 dark:bg-white/10 dark:hover:bg-white/15 px-2 py-1 text-[11px] font-medium transition-colors disabled:opacity-50"
+                                                        >
+                                                            {transcribingIds[msg.id || msg.keyId] ? (
+                                                                <Loader2 className="h-3 w-3 animate-spin" />
+                                                            ) : (
+                                                                <Sparkles className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
+                                                            )}
+                                                            {transcribingIds[msg.id || msg.keyId] ? "Transcrevendo..." : "Transcrever áudio"}
+                                                        </button>
+                                                    )}
+                                                </div>
                                             )}
                                             {msg.type === 'STICKER' && msg.mediaUrl && (
                                                 <div className="relative group/media mb-1">
@@ -1060,8 +1370,67 @@ export function ChatWindow({ sessionId, jid, name, onBack, returnTo }: ChatWindo
                             </button>
                         </div>
                     ) : (
-                    <div className="flex items-end gap-1.5 rounded-[28px] border border-border/50 bg-background px-2 py-2 shadow-sm">
+                    <div className="relative">
+                    {slashQuery !== null && (
+                        <div className="mb-2 rounded-xl border bg-background shadow-lg overflow-hidden">
+                            <div className="flex items-center justify-between border-b bg-muted/40 px-3 py-1.5 text-[11px] text-muted-foreground">
+                                <span className="font-semibold flex items-center gap-1">
+                                    <Zap className="h-3 w-3 text-primary" />
+                                    Respostas rápidas (atalho /)
+                                </span>
+                                <span>↑↓ navegar · Enter selecionar · Esc fechar</span>
+                            </div>
+                            {filteredSlashReplies.length === 0 ? (
+                                <div className="px-3 py-2.5 text-xs text-muted-foreground">
+                                    Nenhuma resposta rápida encontrada para "/{slashQuery}".
+                                </div>
+                            ) : (
+                                <div className="max-h-52 overflow-y-auto divide-y">
+                                    {filteredSlashReplies.map((qr, idx) => {
+                                        const preview = qr.actions?.find((a) => a.text)?.text || `${qr.actions?.length || 0} ação(ões)`;
+                                        return (
+                                            <button
+                                                key={qr.id}
+                                                type="button"
+                                                onClick={() => applySlashReply(qr)}
+                                                className={cn(
+                                                    "flex w-full items-start justify-between gap-2 px-3 py-2 text-left text-xs transition-colors",
+                                                    idx === slashIdx ? "bg-primary/10 text-foreground" : "hover:bg-muted/50"
+                                                )}
+                                            >
+                                                <div className="min-w-0 flex-1">
+                                                    <p className="font-semibold truncate">/{qr.title}</p>
+                                                    <p className="text-[11px] text-muted-foreground truncate">{preview}</p>
+                                                </div>
+                                                <span className="shrink-0 text-[10px] text-primary font-medium">Usar</span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+                    )}
+                    <div className={cn(
+                        "flex items-end gap-1.5 rounded-[28px] border px-2 py-2 shadow-sm transition-colors",
+                        noteMode
+                            ? "border-amber-400/80 bg-amber-50/90 dark:border-amber-600/70 dark:bg-amber-950/40"
+                            : "border-border/50 bg-background"
+                    )}>
                         <input type="file" ref={fileInputRef} className="hidden" onChange={handleFileUpload} />
+                        <button
+                            type="button"
+                            title={noteMode ? "Voltar para mensagem ao cliente" : "Escrever Nota Interna amarela (só a equipe vê)"}
+                            onClick={() => setNoteMode((v) => !v)}
+                            className={cn(
+                                "flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors",
+                                noteMode
+                                    ? "bg-amber-500 text-white shadow-sm"
+                                    : "text-muted-foreground hover:bg-muted hover:text-amber-600"
+                            )}
+                        >
+                            <StickyNote className="h-5 w-5" />
+                        </button>
+                        {!noteMode && (
                         <Popover>
                             <PopoverTrigger asChild>
                                 <button type="button" title="Anexar" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"><Paperclip className="h-5 w-5" /></button>
@@ -1075,6 +1444,7 @@ export function ChatWindow({ sessionId, jid, name, onBack, returnTo }: ChatWindo
                                 </div>
                             </PopoverContent>
                         </Popover>
+                        )}
                         <Popover>
                             <PopoverTrigger asChild>
                                 <button type="button" title="Emojis" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"><Smile className="h-5 w-5" /></button>
@@ -1088,23 +1458,82 @@ export function ChatWindow({ sessionId, jid, name, onBack, returnTo }: ChatWindo
                             </PopoverContent>
                         </Popover>
                         <textarea ref={inputRef} value={input}
-                            onChange={(e) => { setInput(e.target.value); const el = e.target; el.style.height = "auto"; el.style.height = Math.min(el.scrollHeight, 140) + "px"; }}
-                            onKeyDown={handleKeyDown} placeholder="Digite uma mensagem..." rows={1} style={{ minHeight: "44px", maxHeight: "140px" }}
-                            className="flex-1 resize-none rounded-[22px] bg-muted/50 px-4 py-2.5 text-[15px] leading-normal text-foreground placeholder:text-muted-foreground focus:outline-none" />
-                        <button type="button" title="Respostas rápidas" onClick={() => { setQrOpen(o => !o); setCrmOpen(false); }}
-                            className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-muted", qrOpen ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground")}><Zap className="h-5 w-5" /></button>
-                        <button type="button" title="Gravar áudio" onClick={startRecording}
-                            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"><Mic className="h-5 w-5" /></button>
-                        <button type="button" onClick={handleSend} disabled={!input.trim()} title="Enviar (Enter)"
-                            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-md transition hover:brightness-105 disabled:opacity-50">
-                            <Send className="h-5 w-5" />
+                            onChange={(e) => { setInput(e.target.value); setSlashIdx(0); const el = e.target; el.style.height = "auto"; el.style.height = Math.min(el.scrollHeight, 140) + "px"; }}
+                            onKeyDown={handleKeyDown}
+                            placeholder={noteMode ? "🔒 Nota interna amarela (só sua equipe vê — não vai para o cliente)..." : "Digite uma mensagem ou / para respostas rápidas..."}
+                            rows={1} style={{ minHeight: "44px", maxHeight: "140px" }}
+                            className={cn(
+                                "flex-1 resize-none rounded-[22px] px-4 py-2.5 text-[15px] leading-normal text-foreground placeholder:text-muted-foreground focus:outline-none",
+                                noteMode ? "bg-amber-100/80 dark:bg-amber-900/30" : "bg-muted/50"
+                            )} />
+                        {!noteMode && (
+                            <>
+                                <button type="button" title="Respostas rápidas (ou digite /)" onClick={() => { setQrOpen(o => !o); setCrmOpen(false); }}
+                                    className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-muted", qrOpen ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground")}><Zap className="h-5 w-5" /></button>
+                                <button type="button" title="Gravar áudio" onClick={startRecording}
+                                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"><Mic className="h-5 w-5" /></button>
+                            </>
+                        )}
+                        <button type="button" onClick={handleSend} disabled={!input.trim()} title={noteMode ? "Salvar nota interna (Enter)" : "Enviar (Enter)"}
+                            className={cn(
+                                "flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white shadow-md transition hover:brightness-105 disabled:opacity-50",
+                                noteMode ? "bg-amber-500" : "bg-primary text-primary-foreground"
+                            )}>
+                            {noteMode ? <Lock className="h-5 w-5" /> : <Send className="h-5 w-5" />}
                         </button>
+                    </div>
                     </div>
                     )}
                 </div>
             </div>
         </div>
         {qrOpen && <QuickReplyPanel sessionId={sessionId} jid={jid} onClose={() => setQrOpen(false)} />}
+        <Dialog open={transferOpen} onOpenChange={setTransferOpen}>
+            <DialogContent className="max-w-md">
+                <DialogHeader>
+                    <DialogTitle className="flex items-center gap-2">
+                        <ArrowRightLeft className="h-4 w-4 text-primary" />
+                        Transferir conversa
+                    </DialogTitle>
+                </DialogHeader>
+                <div className="space-y-4 pt-2">
+                    <div className="space-y-1.5">
+                        <label className="text-xs font-medium">Atendente / Consultor de destino</label>
+                        <Select value={transferTargetId} onValueChange={setTransferTargetId}>
+                            <SelectTrigger>
+                                <SelectValue placeholder="Selecione quem vai assumir..." />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {transferAgents.map((a) => (
+                                    <SelectItem key={a.id} value={a.id}>
+                                        {a.name || a.email}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </div>
+                    <div className="space-y-1.5">
+                        <label className="text-xs font-medium">Recado interno (opcional — só a equipe vê)</label>
+                        <textarea
+                            rows={3}
+                            value={transferNote}
+                            onChange={(e) => setTransferNote(e.target.value)}
+                            placeholder="Ex.: Cliente pediu cotação de seguro frota, já enviou os documentos..."
+                            className="w-full rounded-md border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/30"
+                        />
+                    </div>
+                    <div className="flex justify-end gap-2">
+                        <Button type="button" variant="outline" onClick={() => setTransferOpen(false)}>
+                            Cancelar
+                        </Button>
+                        <Button type="button" disabled={transferring || !transferTargetId} onClick={handleConfirmTransfer}>
+                            {transferring && <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />}
+                            Transferir agora
+                        </Button>
+                    </div>
+                </div>
+            </DialogContent>
+        </Dialog>
         {crmOpen && (
             <CrmSidePanel
                 sessionId={sessionId}

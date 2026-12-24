@@ -16,6 +16,29 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.14.2",
+        date: "2026-12-24",
+        title: "Upgrades de Produtividade no Chat (Notas Internas, Atalho /, Transcrição IA & Transferência)",
+        summary: "Cinco recursos essenciais de atendimento em equipe direto na janela do Chat: notas internas amarelas, atalho / para respostas rápidas, transcrição de áudio com IA em 1 clique, busca no histórico completo e transferência de conversa.",
+        items: [
+            {
+                category: "feature",
+                title: "Notas internas amarelas no Chat (só a equipe vê)",
+                description: "Novo botão de nota interna no campo de digitação permite registrar recados amarelos no meio da conversa para outros atendentes sem enviar nada ao WhatsApp do cliente.",
+            },
+            {
+                category: "feature",
+                title: "Atalho '/' para Respostas Rápidas + Botão Transcrever Áudio (IA)",
+                description: "Digite '/' no campo de mensagem para filtrar e inserir respostas rápidas pelo teclado (↑↓ Enter), e clique em 'Transcrever áudio' em qualquer áudio recebido para ler o conteúdo via IA com cache permanente.",
+            },
+            {
+                category: "feature",
+                title: "Transferir conversa no cabeçalho + Busca no histórico completo",
+                description: "Transfira o atendimento para outro consultor direto do Chat (atualizando o ticket, o card aberto do CRM e notificando o novo responsável) e pesquise mensagens antigas no banco pela lupa.",
+            },
+        ],
+    },
+    {
         version: "v2.14.1",
         date: "2026-12-24",
         title: "Onda 1 — Performance do CRM (~90% mais leve), Menu Simplificado, Alertas de Queda & Nova Logo",
