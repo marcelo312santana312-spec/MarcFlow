@@ -406,11 +406,11 @@ export async function transcribeAudioWithOpenRouter(opts: {
         .filter((m) => /gemma-4|gemini|audio|voxtral|omni/i.test(m));
 
     const fallbackAudioModels = [
-        "google/gemma-4-26b-a4b-it:free",
-        "google/gemma-4-31b-it:free",
-        "google/gemini-2.0-flash-001",
-        "google/gemini-2.5-flash",
-        "openai/gpt-4o-mini-audio-preview",
+        "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+        "google/gemini-2.5-flash-lite",
+        "mistralai/voxtral-small-24b-2507",
+        "qwen/qwen3.8-omni-flash",
+        "google/gemini-3.1-flash-lite",
     ];
 
     const modelQueue = Array.from(new Set([...configuredAudioCapable, ...fallbackAudioModels]));
