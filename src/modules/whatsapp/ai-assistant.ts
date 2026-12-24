@@ -373,3 +373,223 @@ export async function transcribeAudioWithGemini(opts: {
         return null;
     }
 }
+
+function resolveAudioFormat(mimeType?: string | null): string {
+    const m = (mimeType || "audio/ogg").toLowerCase();
+    if (m.includes("mp3") || m.includes("mpeg")) return "mp3";
+    if (m.includes("wav")) return "wav";
+    if (m.includes("m4a") || m.includes("mp4")) return "m4a";
+    if (m.includes("webm")) return "webm";
+    if (m.includes("aac")) return "aac";
+    if (m.includes("flac")) return "flac";
+    return "ogg";
+}
+
+export async function transcribeAudioWithOpenRouter(opts: {
+    audioBuffer: Buffer;
+    mimeType?: string | null;
+    apiKey: string;
+    preferredModels?: string[];
+}): Promise<{ transcript: string | null; modelUsed?: string; lastError?: string }> {
+    const apiKey = (opts.apiKey || "").trim();
+    if (!apiKey || !opts.audioBuffer || opts.audioBuffer.length === 0) {
+        return { transcript: null, lastError: "Chave OpenRouter ou áudio ausente" };
+    }
+
+    const format = resolveAudioFormat(opts.mimeType);
+    const base64Audio = opts.audioBuffer.toString("base64");
+
+    // Prioriza modelos configurados que suportam áudio (gemma-4, gemini, voxtral, audio, omni)
+    // seguidos pelos modelos de áudio mais confiáveis do OpenRouter (grátis primeiro, depois econômicos)
+    const configuredAudioCapable = (opts.preferredModels || [])
+        .map((m) => String(m || "").trim())
+        .filter((m) => /gemma-4|gemini|audio|voxtral|omni/i.test(m));
+
+    const fallbackAudioModels = [
+        "google/gemma-4-26b-a4b-it:free",
+        "google/gemma-4-31b-it:free",
+        "google/gemini-2.0-flash-001",
+        "google/gemini-2.5-flash",
+        "openai/gpt-4o-mini-audio-preview",
+    ];
+
+    const modelQueue = Array.from(new Set([...configuredAudioCapable, ...fallbackAudioModels]));
+    let lastError = "";
+
+    for (const model of modelQueue) {
+        try {
+            const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    Authorization: `Bearer ${apiKey}`,
+                    "HTTP-Referer": process.env.NEXT_PUBLIC_APP_URL || "https://marcflow.marctech.me",
+                    "X-Title": "MarcFlow Audio Transcribe",
+                },
+                body: JSON.stringify({
+                    model,
+                    temperature: 0,
+                    max_tokens: 1500,
+                    messages: [
+                        {
+                            role: "user",
+                            content: [
+                                {
+                                    type: "text",
+                                    text: "Transcreva fielmente o que a pessoa fala neste áudio do WhatsApp em Português do Brasil. Retorne apenas a transcrição limpa, sem explicações e sem aspas extras.",
+                                },
+                                {
+                                    type: "input_audio",
+                                    input_audio: {
+                                        data: base64Audio,
+                                        format,
+                                    },
+                                },
+                            ],
+                        },
+                    ],
+                }),
+                signal: AbortSignal.timeout(45_000),
+            });
+
+            if (!res.ok) {
+                const errText = await res.text().catch(() => "");
+                lastError = `OpenRouter (${model}) HTTP ${res.status}: ${errText.slice(0, 180)}`;
+                logger.warn("AudioTranscribe", lastError);
+                continue;
+            }
+
+            const data = await res.json().catch(() => null);
+            const rawContent = data?.choices?.[0]?.message?.content;
+            const transcript =
+                typeof rawContent === "string"
+                    ? rawContent.trim()
+                    : Array.isArray(rawContent)
+                      ? rawContent
+                            .map((p: any) => (typeof p === "string" ? p : p?.text || ""))
+                            .join(" ")
+                            .trim()
+                      : "";
+
+            if (transcript.length > 0) {
+                logger.info("AudioTranscribe", `Áudio transcrito via OpenRouter (${model})`);
+                return { transcript, modelUsed: model };
+            }
+            lastError = `OpenRouter (${model}) retornou transcrição vazia.`;
+        } catch (err: any) {
+            lastError = `OpenRouter (${model}) falhou: ${err?.message || err}`;
+            logger.warn("AudioTranscribe", lastError);
+        }
+    }
+
+    return { transcript: null, lastError };
+}
+
+export async function transcribeAudioWithGroq(opts: {
+    audioBuffer: Buffer;
+    mimeType?: string | null;
+    apiKey: string;
+}): Promise<{ transcript: string | null; lastError?: string }> {
+    const apiKey = (opts.apiKey || "").trim();
+    if (!apiKey || !opts.audioBuffer || opts.audioBuffer.length === 0) {
+        return { transcript: null, lastError: "Chave Groq ou áudio ausente" };
+    }
+
+    const format = resolveAudioFormat(opts.mimeType);
+    const baseMime = (opts.mimeType || "audio/ogg").split(";")[0].trim() || "audio/ogg";
+
+    try {
+        const form = new FormData();
+        const blob = new Blob([new Uint8Array(opts.audioBuffer)], { type: baseMime });
+        form.append("file", blob, `audio.${format}`);
+        form.append("model", "whisper-large-v3-turbo");
+        form.append("language", "pt");
+        form.append("response_format", "json");
+
+        const res = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+            method: "POST",
+            headers: {
+                Authorization: `Bearer ${apiKey}`,
+            },
+            body: form,
+            signal: AbortSignal.timeout(45_000),
+        });
+
+        if (!res.ok) {
+            const errText = await res.text().catch(() => "");
+            const msg = `Groq Whisper HTTP ${res.status}: ${errText.slice(0, 180)}`;
+            logger.warn("AudioTranscribe", msg);
+            return { transcript: null, lastError: msg };
+        }
+
+        const data = await res.json().catch(() => null);
+        const transcript = String(data?.text || "").trim();
+        if (transcript.length > 0) {
+            logger.info("AudioTranscribe", "Áudio transcrito via Groq Whisper (whisper-large-v3-turbo)");
+            return { transcript };
+        }
+        return { transcript: null, lastError: "Groq Whisper retornou texto vazio." };
+    } catch (err: any) {
+        const msg = `Groq Whisper falhou: ${err?.message || err}`;
+        logger.warn("AudioTranscribe", msg);
+        return { transcript: null, lastError: msg };
+    }
+}
+
+export async function transcribeAudioSmart(opts: {
+    audioBuffer: Buffer;
+    mimeType?: string | null;
+    openRouterApiKey?: string | null;
+    openRouterModels?: string[];
+    groqApiKey?: string | null;
+    geminiApiKey?: string | null;
+}): Promise<{ transcript: string | null; provider?: string; lastError?: string }> {
+    let lastError = "";
+
+    const orKey = (opts.openRouterApiKey || process.env.OPENROUTER_API_KEY || "").trim();
+    if (orKey) {
+        const res = await transcribeAudioWithOpenRouter({
+            audioBuffer: opts.audioBuffer,
+            mimeType: opts.mimeType,
+            apiKey: orKey,
+            preferredModels: opts.openRouterModels,
+        });
+        if (res.transcript) {
+            return { transcript: res.transcript, provider: `OpenRouter (${res.modelUsed || "auto"})` };
+        }
+        if (res.lastError) lastError = res.lastError;
+    }
+
+    const groqKey = (opts.groqApiKey || process.env.GROQ_API_KEY || "").trim();
+    if (groqKey) {
+        const res = await transcribeAudioWithGroq({
+            audioBuffer: opts.audioBuffer,
+            mimeType: opts.mimeType,
+            apiKey: groqKey,
+        });
+        if (res.transcript) {
+            return { transcript: res.transcript, provider: "Groq Whisper" };
+        }
+        if (res.lastError) lastError = res.lastError;
+    }
+
+    const geminiKey = (opts.geminiApiKey || process.env.GEMINI_API_KEY || "").trim();
+    if (geminiKey && !geminiKey.startsWith("sk-")) {
+        const transcript = await transcribeAudioWithGemini({
+            audioBuffer: opts.audioBuffer,
+            mimeType: opts.mimeType,
+            apiKey: geminiKey,
+        });
+        if (transcript) {
+            return { transcript, provider: "Google Gemini" };
+        }
+        lastError = lastError || "Falha ao transcrever com Google Gemini.";
+    }
+
+    return {
+        transcript: null,
+        lastError:
+            lastError ||
+            "Nenhum provedor de IA (OpenRouter, Groq ou Gemini) configurado para transcrição de áudio.",
+    };
+}

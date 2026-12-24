@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { canAccessSession, getAuthenticatedUser } from "@/lib/api-auth";
 import { chatJidFromPath } from "@/lib/jid-utils";
 import { decryptNullableSecret } from "@/lib/crypto-secrets";
-import { transcribeAudioWithGemini } from "@/modules/whatsapp/ai-assistant";
+import { transcribeAudioSmart } from "@/modules/whatsapp/ai-assistant";
 import fs from "fs/promises";
 import path from "path";
 
@@ -100,6 +100,7 @@ export async function POST(
             select: {
                 id: true,
                 sessionId: true,
+                userId: true,
                 config: true,
                 botConfig: { select: { aiApiKey: true } },
             },
@@ -143,29 +144,72 @@ export async function POST(
             );
         }
 
-        // Busca chave Gemini: 1º botConfig.aiApiKey, 2º provedor gemini em session.config.aiProviders, 3º GEMINI_API_KEY
-        let geminiKey = decryptNullableSecret(session.botConfig?.aiApiKey) || "";
-        if (!geminiKey) {
-            const rawProviders = Array.isArray((session.config as any)?.aiProviders)
-                ? ((session.config as any).aiProviders as any[])
-                : [];
-            const geminiProvider = rawProviders.find((p) => p?.type === "gemini" && p?.enabled && p?.apiKey);
-            if (geminiProvider?.apiKey) {
-                geminiKey = decryptNullableSecret(geminiProvider.apiKey) || "";
+        // Coleta chaves de IA configuradas na sessão atual (OpenRouter, Groq, Gemini)
+        const extractProviders = (cfg: any): any[] =>
+            Array.isArray(cfg?.aiProviders) ? (cfg.aiProviders as any[]) : [];
+
+        const rawProviders = extractProviders(session.config);
+        const botKey = decryptNullableSecret(session.botConfig?.aiApiKey) || "";
+
+        let openRouterApiKey = botKey.startsWith("sk-or-") ? botKey : "";
+        const openRouterModels: string[] = [];
+        let groqApiKey = "";
+        let geminiApiKey = botKey && !botKey.startsWith("sk-") ? botKey : "";
+
+        for (const p of rawProviders) {
+            if (!p?.enabled || !p?.apiKey) continue;
+            const plain = decryptNullableSecret(p.apiKey) || "";
+            if (!plain) continue;
+            if (p.type === "openrouter") {
+                if (!openRouterApiKey) openRouterApiKey = plain;
+                if (p.model) openRouterModels.push(String(p.model));
+            } else if (p.type === "groq" && !groqApiKey) {
+                groqApiKey = plain;
+            } else if (p.type === "gemini" && !geminiApiKey) {
+                geminiApiKey = plain;
             }
         }
 
-        const transcript = await transcribeAudioWithGemini({
+        // Se a sessão atual ainda não tiver OpenRouter configurado, reaproveita de outra sessão do mesmo usuário
+        if (!openRouterApiKey && session.userId) {
+            const siblingSessions = await prisma.session.findMany({
+                where: { userId: session.userId, id: { not: session.id } },
+                select: { config: true },
+            });
+            for (const sib of siblingSessions) {
+                const sibProviders = extractProviders(sib.config);
+                for (const p of sibProviders) {
+                    if (!p?.enabled || !p?.apiKey) continue;
+                    const plain = decryptNullableSecret(p.apiKey) || "";
+                    if (!plain) continue;
+                    if (p.type === "openrouter") {
+                        if (!openRouterApiKey) openRouterApiKey = plain;
+                        if (p.model) openRouterModels.push(String(p.model));
+                    } else if (p.type === "groq" && !groqApiKey) {
+                        groqApiKey = plain;
+                    } else if (p.type === "gemini" && !geminiApiKey) {
+                        geminiApiKey = plain;
+                    }
+                }
+            }
+        }
+
+        const result = await transcribeAudioSmart({
             audioBuffer: loaded.buffer,
             mimeType: loaded.mimeType,
-            apiKey: geminiKey,
+            openRouterApiKey,
+            openRouterModels,
+            groqApiKey,
+            geminiApiKey,
         });
 
-        if (!transcript) {
+        if (!result.transcript) {
             return NextResponse.json(
                 {
                     status: false,
-                    message: "Não foi possível transcrever este áudio. Verifique se há uma chave Gemini configurada em Configurações do Bot.",
+                    message:
+                        result.lastError ||
+                        "Não foi possível transcrever este áudio. Verifique sua chave OpenRouter, Groq ou Gemini em Configurações do Bot.",
                 },
                 { status: 400 }
             );
@@ -173,12 +217,12 @@ export async function POST(
 
         await prisma.message.update({
             where: { id: message.id },
-            data: { content: transcript },
+            data: { content: result.transcript },
         });
 
         return NextResponse.json({
             status: true,
-            data: { transcript, cached: false },
+            data: { transcript: result.transcript, cached: false, provider: result.provider },
         });
     } catch (err) {
         console.error("POST transcribe audio error:", err);

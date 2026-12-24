@@ -7,7 +7,7 @@ import { redactCrmSettings } from "@/lib/crm-settings";
 import { ensureDefaultPipeline, getTeamOwnerId } from "@/lib/crm-pipeline";
 import { notifyUserInApp } from "@/modules/whatsapp/crm-automation";
 import { shouldSuppressAutoReply } from "@/modules/flows/engine";
-import { generateAiReply, transcribeAudioWithGemini } from "@/modules/whatsapp/ai-assistant";
+import { generateAiReply, transcribeAudioSmart } from "@/modules/whatsapp/ai-assistant";
 import { buildCelebrationChatContext } from "@/modules/celebration/chat-context";
 import { tryHandleAdminInstagramWhatsappCommand } from "@/modules/instagram/whatsapp-approval";
 import {
@@ -861,18 +861,39 @@ export async function bindAutoReply(sock: WASocket, sessionId: string) {
 
             const plainAiApiKey = decryptNullableSecret(config.aiApiKey) || "";
             if (!text && content?.audioMessage && !fromMe) {
-                const geminiKey =
-                    (plainAiApiKey && !plainAiApiKey.startsWith("sk-")
-                        ? plainAiApiKey
-                        : process.env.GEMINI_API_KEY) || "";
-                if (geminiKey) {
+                const rawProviders = Array.isArray((session.config as any)?.aiProviders)
+                    ? ((session.config as any).aiProviders as any[])
+                    : [];
+                let openRouterApiKey = plainAiApiKey.startsWith("sk-or-") ? plainAiApiKey : "";
+                const openRouterModels: string[] = [];
+                let groqApiKey = "";
+                let geminiApiKey = plainAiApiKey && !plainAiApiKey.startsWith("sk-") ? plainAiApiKey : "";
+
+                for (const p of rawProviders) {
+                    if (!p?.enabled || !p?.apiKey) continue;
+                    const plain = decryptNullableSecret(p.apiKey) || "";
+                    if (!plain) continue;
+                    if (p.type === "openrouter") {
+                        if (!openRouterApiKey) openRouterApiKey = plain;
+                        if (p.model) openRouterModels.push(String(p.model));
+                    } else if (p.type === "groq" && !groqApiKey) {
+                        groqApiKey = plain;
+                    } else if (p.type === "gemini" && !geminiApiKey) {
+                        geminiApiKey = plain;
+                    }
+                }
+
+                if (openRouterApiKey || groqApiKey || geminiApiKey || process.env.OPENROUTER_API_KEY || process.env.GROQ_API_KEY || process.env.GEMINI_API_KEY) {
                     try {
                         const rawAudio = await downloadMediaMessage(msg as any, "buffer", {});
                         if (Buffer.isBuffer(rawAudio) && rawAudio.length > 0) {
-                            const transcript = await transcribeAudioWithGemini({
+                            const { transcript } = await transcribeAudioSmart({
                                 audioBuffer: rawAudio,
                                 mimeType: content.audioMessage.mimetype,
-                                apiKey: geminiKey,
+                                openRouterApiKey,
+                                openRouterModels,
+                                groqApiKey,
+                                geminiApiKey,
                             });
                             if (transcript) {
                                 text = transcript;
