@@ -319,8 +319,8 @@ export function FeedbackWidget() {
         }
     };
 
-    // Hide floating button on the admin feedback page itself to avoid clutter
-    if (pathname === "/dashboard/feedback") return null;
+    // Hide floating button on the admin feedback page and chat screen to avoid overlapping the message composer
+    if (pathname === "/dashboard/feedback" || pathname?.startsWith("/dashboard/chat")) return null;
 
     const badgeTotal = isSuperAdmin ? adminUnreadCount + unreadCount : unreadCount;
 
