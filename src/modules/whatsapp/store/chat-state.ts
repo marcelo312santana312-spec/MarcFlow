@@ -24,17 +24,28 @@ export function bindChatState(sock: WASocket, sessionId: string, io: Server | nu
     let dbSessionId: string | null = null;
     const dbId = async () => (dbSessionId ??= (await prisma.session.findUnique({ where: { sessionId }, select: { id: true } }))?.id ?? null);
 
-    // History sync carries the absolute unread count of each chat
+    // History sync carries the absolute unread count and archive flag of each chat
     sock.ev.on("messaging-history.set", async ({ chats }) => {
         const id = await dbId();
         if (!id || !chats?.length) return;
         for (const c of chats) {
             const jid = c.id;
-            if (!jid || skip(jid) || c.unreadCount === undefined || c.unreadCount === null) continue;
+            if (!jid || skip(jid)) continue;
+            const hasUnread = c.unreadCount !== undefined && c.unreadCount !== null;
+            const hasArchived = typeof c.archived === "boolean";
+            if (!hasUnread && !hasArchived) continue;
             await prisma.chatState.upsert({
                 where: { sessionId_jid: { sessionId: id, jid } },
-                create: { sessionId: id, jid, unreadCount: Math.max(0, c.unreadCount) },
-                update: { unreadCount: Math.max(0, c.unreadCount) },
+                create: {
+                    sessionId: id,
+                    jid,
+                    unreadCount: hasUnread ? Math.max(0, c.unreadCount!) : 0,
+                    archived: hasArchived ? Boolean(c.archived) : false,
+                },
+                update: {
+                    ...(hasUnread ? { unreadCount: Math.max(0, c.unreadCount!) } : {}),
+                    ...(hasArchived ? { archived: Boolean(c.archived) } : {}),
+                },
             }).catch(() => undefined);
         }
     });
@@ -44,9 +55,18 @@ export function bindChatState(sock: WASocket, sessionId: string, io: Server | nu
         const id = await dbId();
         if (!id) return;
         for (const u of updates) {
-            if (u.id && u.unreadCount === 0) {
+            if (!u.id || skip(u.id)) continue;
+            if (u.unreadCount === 0) {
                 await resetUnread(id, u.id);
                 io?.to(sessionId).emit("chat.read", { jid: u.id });
+            }
+            if (typeof u.archived === "boolean") {
+                await prisma.chatState.upsert({
+                    where: { sessionId_jid: { sessionId: id, jid: u.id } },
+                    create: { sessionId: id, jid: u.id, archived: u.archived, unreadCount: 0 },
+                    update: { archived: u.archived },
+                }).catch(() => undefined);
+                io?.to(sessionId).emit("chat.archived", { jid: u.id, archived: u.archived });
             }
         }
     });

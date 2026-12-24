@@ -6,11 +6,11 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { MessageSquarePlus, Search, MessageCircle, X, Tag, Info, Check, Paperclip, SlidersHorizontal } from "lucide-react";
+import { MessageSquarePlus, Search, MessageCircle, X, Tag, Info, Check, Paperclip, SlidersHorizontal, Archive, ArchiveRestore, ArrowLeft } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import { getChatCounts, getChatsStatus } from "@/app/dashboard/chat/actions";
+import { archiveAllGroups, getChatCounts, getChatsStatus, toggleChatArchive } from "@/app/dashboard/chat/actions";
 import { useSocket } from "./socket-context";
 import { toast } from "sonner";
 
@@ -20,6 +20,7 @@ interface ChatContact {
     notify: string | null;
     profilePic: string | null;
     unreadCount?: number;
+    archived?: boolean;
     lastMessage?: {
         content: string | null;
         timestamp: string;
@@ -34,7 +35,7 @@ interface LabelData {
 }
 
 type ChatLabelDot = { labelId: string; colorHex: string; labelName?: string };
-type Filter = "all" | "unread" | "groups";
+type Filter = "all" | "unread" | "groups" | "archived";
 
 interface ChatListProps {
     sessionId: string;
@@ -147,8 +148,13 @@ function LabelAssignPopover({ sessionId, jid, children }: { sessionId: string; j
 }
 
 // ─── Context Menu ──────────────────
-interface CtxMenuState { x: number; y: number; jid: string; name: string; }
-function ChatContextMenu({ state, onClose, onSelect }: { state: CtxMenuState; onClose: () => void; onSelect: (jid: string, name?: string) => void }) {
+interface CtxMenuState { x: number; y: number; jid: string; name: string; archived: boolean; }
+function ChatContextMenu({ state, onClose, onSelect, onToggleArchive }: {
+    state: CtxMenuState;
+    onClose: () => void;
+    onSelect: (jid: string, name?: string) => void;
+    onToggleArchive: (jid: string, archived: boolean) => void;
+}) {
     const ref = useRef<HTMLDivElement>(null);
     useEffect(() => {
         const h = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) onClose(); };
@@ -158,15 +164,20 @@ function ChatContextMenu({ state, onClose, onSelect }: { state: CtxMenuState; on
 
     const items = [
         { label: "Abrir conversa", icon: MessageCircle, action: () => { onSelect(state.jid, state.name); onClose(); } },
+        {
+            label: state.archived ? "Desarquivar conversa" : "Arquivar conversa",
+            icon: state.archived ? ArchiveRestore : Archive,
+            action: () => { onToggleArchive(state.jid, !state.archived); onClose(); },
+        },
         { label: "Copiar JID", icon: Info, action: () => { navigator.clipboard.writeText(state.jid).then(() => toast.success("JID copiado!")); onClose(); } },
     ];
 
     const style: React.CSSProperties = { position: "fixed", top: state.y, left: state.x, zIndex: 9999 };
-    if (state.x > window.innerWidth - 180) style.left = state.x - 180;
-    if (state.y > window.innerHeight - 120) style.top = state.y - 120;
+    if (state.x > window.innerWidth - 200) style.left = state.x - 200;
+    if (state.y > window.innerHeight - 150) style.top = state.y - 150;
 
     return (
-        <div ref={ref} style={style} className="w-44 rounded-xl bg-popover border shadow-xl py-1 animate-in fade-in zoom-in-95 origin-top-left">
+        <div ref={ref} style={style} className="w-48 rounded-xl bg-popover border shadow-xl py-1 animate-in fade-in zoom-in-95 origin-top-left">
             {items.map((item, i) => (
                 <button key={i} onClick={item.action} className="w-full flex items-center gap-2.5 px-3 py-2 text-sm transition-colors cursor-pointer text-foreground hover:bg-muted">
                     <item.icon className="h-3.5 w-3.5 shrink-0" />
@@ -178,23 +189,29 @@ function ChatContextMenu({ state, onClose, onSelect }: { state: CtxMenuState; on
 }
 
 // ─── Chat Row ──────────────────────
-function ChatRow({ chat, isSelected, onSelect, sessionId, labelDots }: {
-    chat: ChatContact; isSelected: boolean; onSelect: (jid: string, name?: string) => void; sessionId: string; labelDots: ChatLabelDot[];
+function ChatRow({ chat, isSelected, onSelect, onToggleArchive, sessionId, labelDots }: {
+    chat: ChatContact;
+    isSelected: boolean;
+    onSelect: (jid: string, name?: string) => void;
+    onToggleArchive: (jid: string, archived: boolean) => void;
+    sessionId: string;
+    labelDots: ChatLabelDot[];
 }) {
     const displayName = getDisplayName(chat);
     const [ctxMenu, setCtxMenu] = useState<CtxMenuState | null>(null);
     const unread = chat.unreadCount || 0;
+    const isArchived = Boolean(chat.archived);
 
     return (
         <>
-            {ctxMenu && <ChatContextMenu state={ctxMenu} onClose={() => setCtxMenu(null)} onSelect={onSelect} />}
+            {ctxMenu && <ChatContextMenu state={ctxMenu} onClose={() => setCtxMenu(null)} onSelect={onSelect} onToggleArchive={onToggleArchive} />}
             <div
                 className={cn(
                     "relative mx-2 flex items-center gap-3.5 rounded-xl px-3 py-3 transition-colors duration-150 group cursor-pointer",
                     isSelected ? "bg-primary/10" : "hover:bg-muted/60"
                 )}
                 onClick={() => onSelect(chat.jid, displayName)}
-                onContextMenu={(e) => { e.preventDefault(); setCtxMenu({ x: e.clientX, y: e.clientY, jid: chat.jid, name: displayName }); }}
+                onContextMenu={(e) => { e.preventDefault(); setCtxMenu({ x: e.clientX, y: e.clientY, jid: chat.jid, name: displayName, archived: isArchived }); }}
             >
                 {isSelected && <span className="absolute -left-2 top-2 bottom-2 w-1 rounded-r-full bg-primary" />}
                 <Avatar className="h-12 w-12 shrink-0">
@@ -218,8 +235,19 @@ function ChatRow({ chat, isSelected, onSelect, sessionId, labelDots }: {
                             <span className={cn("shrink-0 text-xs", unread ? "font-semibold text-primary" : "text-muted-foreground")}>{getTimeLabel(chat.lastMessage.timestamp)}</span>
                         )}
                     </div>
-                    <div className="mt-0.5 flex items-center gap-2">
+                    <div className="mt-0.5 flex items-center gap-1.5">
                         <p className={cn("flex-1 truncate text-[13px]", unread ? "text-foreground" : "text-muted-foreground")}><MessagePreview chat={chat} /></p>
+                        <button
+                            type="button"
+                            title={isArchived ? "Desarquivar conversa" : "Arquivar conversa"}
+                            className="h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-background hover:text-foreground hidden group-hover:flex"
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                onToggleArchive(chat.jid, !isArchived);
+                            }}
+                        >
+                            {isArchived ? <ArchiveRestore className="h-3.5 w-3.5" /> : <Archive className="h-3.5 w-3.5" />}
+                        </button>
                         <LabelAssignPopover sessionId={sessionId} jid={chat.jid}>
                             <button type="button" title="Etiquetas"
                                 className="h-6 w-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-background hover:text-foreground hidden group-hover:flex"
@@ -274,7 +302,8 @@ export function ChatList({ sessionId, onSelectChat, selectedJid }: ChatListProps
     const [newChatNumber, setNewChatNumber] = useState("");
     const [hasMore, setHasMore] = useState(true);
     const [filter, setFilter] = useState<Filter>("all");
-    const [counts, setCounts] = useState({ unread: 0, groups: 0 });
+    const [counts, setCounts] = useState({ unread: 0, groups: 0, archived: 0 });
+    const [archivingGroups, setArchivingGroups] = useState(false);
     const [labelFilter, setLabelFilter] = useState<string | null>(null);
     const [labels, setLabels] = useState<LabelData[]>([]);
     const [chatLabelMap, setChatLabelMap] = useState<Map<string, ChatLabelDot[]>>(new Map());
@@ -357,10 +386,24 @@ export function ChatList({ sessionId, onSelectChat, selectedJid }: ChatListProps
             setChats(prev => prev.map(c => c.jid === jid ? { ...c, unreadCount: 0 } : c));
             refreshCounts();
         };
+        const onArchived = ({ jid, archived }: { jid: string; archived: boolean }) => {
+            setChats(prev => {
+                const shouldBeHere = filter === "archived" ? archived : !archived;
+                if (!shouldBeHere) return prev.filter(c => c.jid !== jid);
+                return prev;
+            });
+            refreshCounts();
+        };
         socket.on("message.update", handler);
         socket.on("chat.read", onRead);
-        return () => { socket.off("connect", onConnect); socket.off("message.update", handler); socket.off("chat.read", onRead); };
-    }, [sessionId, getSocket, joinSession, fetchChats, refreshCounts]);
+        socket.on("chat.archived", onArchived);
+        return () => {
+            socket.off("connect", onConnect);
+            socket.off("message.update", handler);
+            socket.off("chat.read", onRead);
+            socket.off("chat.archived", onArchived);
+        };
+    }, [sessionId, getSocket, joinSession, fetchChats, refreshCounts, filter]);
 
     // Label assignments (dots + label filter)
     useEffect(() => {
@@ -409,9 +452,49 @@ export function ChatList({ sessionId, onSelectChat, selectedJid }: ChatListProps
         }
     }, [hasMore, loading, searchQuery, fetchChats]);
 
+    const handleToggleArchive = useCallback(async (jid: string, archived: boolean) => {
+        // Optimistic removal from current list
+        setChats(prev => prev.filter(c => c.jid !== jid));
+        try {
+            await toggleChatArchive(sessionId, jid, archived);
+            toast.success(archived ? "Conversa arquivada" : "Conversa desarquivada");
+            refreshCounts();
+        } catch {
+            toast.error("Não foi possível atualizar o arquivamento");
+            fetchChats();
+        }
+    }, [sessionId, refreshCounts, fetchChats]);
+
+    const handleArchiveAllGroups = useCallback(async () => {
+        if (counts.groups <= 0 || archivingGroups) return;
+        const ok = window.confirm(`Arquivar todos os ${counts.groups} grupo(s) desta sessão? Você poderá acessá-los ou desarquivá-los depois em "Arquivadas".`);
+        if (!ok) return;
+        setArchivingGroups(true);
+        try {
+            const res = await archiveAllGroups(sessionId);
+            toast.success(`${res.count} grupo(s) arquivado(s)`);
+            fetchChats();
+            refreshCounts();
+        } catch {
+            toast.error("Falha ao arquivar os grupos");
+        } finally {
+            setArchivingGroups(false);
+        }
+    }, [counts.groups, archivingGroups, sessionId, fetchChats, refreshCounts]);
+
     const itemContent = useCallback(
-        (_: number, chat: ChatContact) => <ChatRow key={chat.jid} chat={chat} isSelected={selectedJid === chat.jid} onSelect={onSelectChat} sessionId={sessionId} labelDots={chatLabelMap.get(chat.jid) || []} />,
-        [selectedJid, onSelectChat, sessionId, chatLabelMap]
+        (_: number, chat: ChatContact) => (
+            <ChatRow
+                key={chat.jid}
+                chat={chat}
+                isSelected={selectedJid === chat.jid}
+                onSelect={onSelectChat}
+                onToggleArchive={handleToggleArchive}
+                sessionId={sessionId}
+                labelDots={chatLabelMap.get(chat.jid) || []}
+            />
+        ),
+        [selectedJid, onSelectChat, handleToggleArchive, sessionId, chatLabelMap]
     );
 
     const handleStartNewChat = () => {
@@ -460,33 +543,89 @@ export function ChatList({ sessionId, onSelectChat, selectedJid }: ChatListProps
                         className="h-11 rounded-full border-0 bg-muted/60 pl-11 text-sm focus-visible:ring-1" />
                 </div>
 
-                <div className="flex items-center gap-2">
-                    <Chip active={filter === "all"} onClick={() => setFilter("all")}>Todas</Chip>
-                    <Chip active={filter === "unread"} onClick={() => setFilter("unread")} count={counts.unread}>Não lidas</Chip>
-                    <Chip active={filter === "groups"} onClick={() => setFilter("groups")} count={counts.groups}>Grupos</Chip>
-                    <Popover>
-                        <PopoverTrigger asChild>
-                            <Button variant="ghost" size="icon" title="Filtrar por etiqueta"
-                                className={cn("ml-auto h-9 w-9 rounded-full", labelFilter ? "bg-primary/10 text-primary" : "text-muted-foreground")}>
-                                <SlidersHorizontal className="h-4 w-4" />
-                            </Button>
-                        </PopoverTrigger>
-                        <PopoverContent align="end" className="w-56 p-1.5">
-                            <p className="px-2 py-1.5 text-xs font-semibold text-muted-foreground">Filtrar por etiqueta</p>
-                            <button type="button" onClick={() => setLabelFilter(null)} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-muted">
-                                <span className="w-3.5">{!labelFilter && <Check className="h-3.5 w-3.5" />}</span>Todas as conversas
-                            </button>
-                            {labels.map(l => (
-                                <button key={l.id} type="button" onClick={() => setLabelFilter(l.id)} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-muted">
-                                    <span className="w-3.5">{labelFilter === l.id && <Check className="h-3.5 w-3.5" />}</span>
-                                    <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: l.colorHex }} />
-                                    <span className="truncate">{l.name}</span>
+                {filter === "archived" ? (
+                    <div className="flex items-center justify-between gap-2 rounded-xl border border-border/60 bg-muted/40 px-3 py-2">
+                        <button
+                            type="button"
+                            onClick={() => setFilter("all")}
+                            className="flex items-center gap-2 text-sm font-medium text-foreground hover:text-primary transition-colors cursor-pointer"
+                        >
+                            <ArrowLeft className="h-4 w-4" />
+                            <span>Arquivadas</span>
+                            {counts.archived > 0 && (
+                                <span className="rounded-full bg-background px-2 py-0.5 text-xs font-semibold text-muted-foreground">
+                                    {counts.archived}
+                                </span>
+                            )}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setFilter("all")}
+                            className="text-xs text-muted-foreground hover:text-foreground underline cursor-pointer"
+                        >
+                            Voltar
+                        </button>
+                    </div>
+                ) : (
+                    <div className="flex items-center gap-2">
+                        <Chip active={filter === "all"} onClick={() => setFilter("all")}>Todas</Chip>
+                        <Chip active={filter === "unread"} onClick={() => setFilter("unread")} count={counts.unread}>Não lidas</Chip>
+                        <Chip active={filter === "groups"} onClick={() => setFilter("groups")} count={counts.groups}>Grupos</Chip>
+                        <Popover>
+                            <PopoverTrigger asChild>
+                                <Button variant="ghost" size="icon" title="Filtros e ações"
+                                    className={cn("ml-auto h-9 w-9 rounded-full", labelFilter ? "bg-primary/10 text-primary" : "text-muted-foreground")}>
+                                    <SlidersHorizontal className="h-4 w-4" />
+                                </Button>
+                            </PopoverTrigger>
+                            <PopoverContent align="end" className="w-60 p-1.5">
+                                <p className="px-2 py-1.5 text-xs font-semibold text-muted-foreground">Filtrar por etiqueta</p>
+                                <button type="button" onClick={() => setLabelFilter(null)} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-muted">
+                                    <span className="w-3.5">{!labelFilter && <Check className="h-3.5 w-3.5" />}</span>Todas as conversas
                                 </button>
-                            ))}
-                            {!labels.length && <p className="px-2 py-2 text-xs text-muted-foreground">Nenhuma etiqueta criada.</p>}
-                        </PopoverContent>
-                    </Popover>
-                </div>
+                                {labels.map(l => (
+                                    <button key={l.id} type="button" onClick={() => setLabelFilter(l.id)} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-muted">
+                                        <span className="w-3.5">{labelFilter === l.id && <Check className="h-3.5 w-3.5" />}</span>
+                                        <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: l.colorHex }} />
+                                        <span className="truncate">{l.name}</span>
+                                    </button>
+                                ))}
+                                {!labels.length && <p className="px-2 py-2 text-xs text-muted-foreground">Nenhuma etiqueta criada.</p>}
+
+                                <div className="my-1.5 border-t border-border/60" />
+                                <p className="px-2 py-1 text-xs font-semibold text-muted-foreground">Arquivamento</p>
+                                <button
+                                    type="button"
+                                    onClick={() => setFilter("archived")}
+                                    className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-muted cursor-pointer"
+                                >
+                                    <span className="flex items-center gap-2">
+                                        <Archive className="h-3.5 w-3.5 text-muted-foreground" />
+                                        Ver arquivadas
+                                    </span>
+                                    {counts.archived > 0 && (
+                                        <span className="rounded-full bg-muted px-1.5 text-[11px] font-semibold text-muted-foreground">
+                                            {counts.archived}
+                                        </span>
+                                    )}
+                                </button>
+                                {counts.groups > 0 && (
+                                    <button
+                                        type="button"
+                                        disabled={archivingGroups}
+                                        onClick={handleArchiveAllGroups}
+                                        className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-amber-600 dark:text-amber-400 hover:bg-muted disabled:opacity-50 cursor-pointer"
+                                    >
+                                        <Archive className="h-3.5 w-3.5 shrink-0" />
+                                        <span className="truncate">
+                                            {archivingGroups ? "Arquivando grupos..." : `Arquivar todos os grupos (${counts.groups})`}
+                                        </span>
+                                    </button>
+                                )}
+                            </PopoverContent>
+                        </Popover>
+                    </div>
+                )}
                 {activeLabel && (
                     <div className="flex items-center gap-2 text-xs text-muted-foreground">
                         <span className="h-2 w-2 rounded-full" style={{ backgroundColor: activeLabel.colorHex }} />Etiqueta: {activeLabel.name}
@@ -495,6 +634,23 @@ export function ChatList({ sessionId, onSelectChat, selectedJid }: ChatListProps
                 )}
             </div>
 
+            {/* WhatsApp-style Archived banner */}
+            {filter !== "archived" && counts.archived > 0 && !searchQuery.trim() && (
+                <button
+                    type="button"
+                    onClick={() => setFilter("archived")}
+                    className="mx-3 mb-1.5 flex shrink-0 items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium text-foreground hover:bg-muted/70 transition-colors cursor-pointer"
+                >
+                    <span className="flex items-center gap-3">
+                        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-primary">
+                            <Archive className="h-4 w-4" />
+                        </span>
+                        <span>Arquivadas</span>
+                    </span>
+                    <span className="text-xs font-semibold text-primary">{counts.archived}</span>
+                </button>
+            )}
+
             {/* Chat list */}
             <div className="flex-1 min-h-0">
                 {loading && chats.length === 0 ? (
@@ -502,10 +658,22 @@ export function ChatList({ sessionId, onSelectChat, selectedJid }: ChatListProps
                 ) : filteredChats.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-16 px-4 text-center">
                         <div className="h-12 w-12 rounded-full bg-muted/50 flex items-center justify-center mb-3">
-                            <MessageCircle className="h-6 w-6 text-muted-foreground/50" />
+                            {filter === "archived" ? (
+                                <Archive className="h-6 w-6 text-muted-foreground/50" />
+                            ) : (
+                                <MessageCircle className="h-6 w-6 text-muted-foreground/50" />
+                            )}
                         </div>
                         <p className="text-sm text-muted-foreground">
-                            {searchQuery ? "Nenhuma conversa corresponde à busca" : filter === "unread" ? "Nenhuma conversa não lida" : filter === "groups" ? "Nenhum grupo com mensagens" : "Nenhuma conversa ainda"}
+                            {searchQuery
+                                ? "Nenhuma conversa corresponde à busca"
+                                : filter === "archived"
+                                    ? "Nenhuma conversa arquivada"
+                                    : filter === "unread"
+                                        ? "Nenhuma conversa não lida"
+                                        : filter === "groups"
+                                            ? "Nenhum grupo com mensagens"
+                                            : "Nenhuma conversa ainda"}
                         </p>
                     </div>
                 ) : (

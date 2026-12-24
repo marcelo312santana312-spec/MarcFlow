@@ -586,14 +586,16 @@ model ContactFlowData {
   @@id([sessionId, contactJid])
 }
 
-// Unread counter per chat (kept in sync with WhatsApp read events)
+// Unread counter and archive flag per chat (kept in sync with WhatsApp events)
 model ChatState {
   sessionId   String   // Session.id (cuid)
   jid         String
   unreadCount Int      @default(0)
+  archived    Boolean  @default(false)
   updatedAt   DateTime @updatedAt
 
   @@id([sessionId, jid])
+  @@index([sessionId, archived])
 }
 
 // Quick replies ("raio" in the chat composer): a titled sequence of actions sent to the open chat

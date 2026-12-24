@@ -27,13 +27,15 @@ export class ChatService {
         limit = 50,
         before?: string,
         search?: string,
-        filter: "all" | "unread" | "groups" = "all"
+        filter: "all" | "unread" | "groups" | "archived" = "all"
     ) {
         // 1. Get latest message per remoteJid with cursor pagination
         // Uses m1.timestamp < before (when provided) to load older chats
-        // Build params: [dbSessionId, dbSessionId, (before?), limit]
+        // Build params in exact SQL placeholder order:
+        // [dbSessionId (m2), dbSessionId (m1), (before?), dbSessionId (archived), (dbSessionId if unread), limit]
         const qParams: any[] = [dbSessionId, dbSessionId];
         if (before) qParams.push(new Date(before));
+        qParams.push(dbSessionId);
         if (filter === "unread") qParams.push(dbSessionId);
         qParams.push(limit);
 
@@ -54,6 +56,9 @@ export class ChatService {
             WHERE m1.sessionId = ?
             ${before ? 'AND m1.timestamp < ?' : ''}
             AND m1.remoteJid <> 'status@broadcast'
+            ${filter === 'archived'
+                ? 'AND EXISTS (SELECT 1 FROM `ChatState` cs_a WHERE cs_a.sessionId = ? AND cs_a.jid = m1.remoteJid AND cs_a.archived = 1)'
+                : 'AND NOT EXISTS (SELECT 1 FROM `ChatState` cs_a WHERE cs_a.sessionId = ? AND cs_a.jid = m1.remoteJid AND cs_a.archived = 1)'}
             ${filter === 'groups' ? "AND m1.remoteJid LIKE '%@g.us'" : ''}
             ${filter === 'unread' ? 'AND EXISTS (SELECT 1 FROM `ChatState` cs WHERE cs.sessionId = ? AND cs.jid = m1.remoteJid AND cs.unreadCount > 0)' : ''}
             ORDER BY m1.timestamp DESC
@@ -83,10 +88,11 @@ export class ChatService {
             }),
             prisma.chatState.findMany({
                 where: { sessionId: dbSessionId, jid: { in: jids } },
-                select: { jid: true, unreadCount: true }
+                select: { jid: true, unreadCount: true, archived: true }
             })
         ]);
         const unreadMap = new Map(states.map(s => [s.jid, s.unreadCount]));
+        const archivedMap = new Map(states.map(s => [s.jid, s.archived]));
 
         // Build lookup map (preferring saved contact name over pushName/notify)
         const infoMap = new Map<string, { name: string | null; notify: string | null; verifiedName: string | null; profilePic: string | null }>();
@@ -126,6 +132,7 @@ export class ChatService {
                 verifiedName: info?.verifiedName || null,
                 profilePic: info?.profilePic || null,
                 unreadCount: unreadMap.get(msg.remoteJid) || 0,
+                archived: archivedMap.get(msg.remoteJid) || false,
                 lastMessage: {
                     content: msg.content,
                     timestamp: msg.timestamp instanceof Date

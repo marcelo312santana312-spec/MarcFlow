@@ -16,6 +16,24 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.14.6",
+        date: "2026-12-24",
+        title: "Arquivar Conversas e Grupos no Chat (Estilo WhatsApp)",
+        summary: "Organize a lista de conversas arquivando chats individuais, grupos específicos ou todos os grupos em 1 clique, com barra dedicada de Arquivadas.",
+        items: [
+            {
+                category: "feature",
+                title: "Arquivar e desarquivar conversas ou grupos",
+                description: "Passe o mouse sobre qualquer conversa ou clique com o botão direito para arquivar ou desarquivar, com sincronização automática com o WhatsApp quando conectado.",
+            },
+            {
+                category: "feature",
+                title: "Seção 'Arquivadas' + 'Arquivar todos os grupos' em 1 clique",
+                description: "Conversas arquivadas ficam agrupadas na barra 'Arquivadas' no topo da lista (igual ao WhatsApp) e o menu de filtros permite arquivar todos os grupos de uma vez para limpar a caixa de entrada.",
+            },
+        ],
+    },
+    {
         version: "v2.14.5",
         date: "2026-12-24",
         title: "Auditoria Global de Ações Sensíveis & Lixeira para Fluxos e Cards",
