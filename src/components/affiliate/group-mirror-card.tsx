@@ -9,7 +9,7 @@ import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import { Repeat, Save, Search, Loader2, Users, ShieldCheck, Clock } from "lucide-react";
+import { Repeat, Save, Search, Loader2, Users, ShieldCheck, Clock, Play, Send } from "lucide-react";
 import { toast } from "sonner";
 
 interface GroupOption {
@@ -55,6 +55,14 @@ export function AffiliateGroupMirrorCard({ sessionId }: { sessionId: string }) {
     const [stats, setStats] = useState<GroupMirrorStats | null>(null);
     const [sourceSearch, setSourceSearch] = useState("");
     const [targetSearch, setTargetSearch] = useState("");
+    const [testing, setTesting] = useState(false);
+    const [sendingTest, setSendingTest] = useState(false);
+    const [testOutput, setTestOutput] = useState<{
+        convertedText: string;
+        convertedLinks: Array<{ platform: string; rawUrl: string; affiliateUrl: string }>;
+        diagnostics: string[];
+        sentCount: number;
+    } | null>(null);
 
     const loadData = useCallback(async () => {
         if (!sessionId) return;
@@ -123,6 +131,36 @@ export function AffiliateGroupMirrorCard({ sessionId }: { sessionId: string }) {
             toast.error("Erro ao salvar Captador de Ofertas.");
         } finally {
             setSaving(false);
+        }
+    };
+
+    const handleTestMirror = async (sendToTarget: boolean) => {
+        if (sendToTarget) setSendingTest(true);
+        else setTesting(true);
+        try {
+            const res = await fetch(`/api/affiliates/${encodeURIComponent(sessionId)}/mirror-test`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ sendToTarget }),
+            });
+            const json = await res.json();
+            if (!res.ok || !json.status) {
+                toast.error(json?.message || "Não foi possível testar com a última oferta.");
+                return;
+            }
+            setTestOutput(json.data);
+            if (sendToTarget && json.data?.sentCount > 0) {
+                toast.success(`Oferta de teste enviada para ${json.data.sentCount} grupo(s) de destino!`);
+            } else if (json.data?.convertedLinks?.length > 0) {
+                toast.success(`${json.data.convertedLinks.length} link(s) convertido(s) com sucesso!`);
+            } else {
+                toast.warning("Nenhum link pôde ser convertido na última oferta — veja o diagnóstico abaixo.");
+            }
+        } catch {
+            toast.error("Erro ao testar Captador de Ofertas.");
+        } finally {
+            setTesting(false);
+            setSendingTest(false);
         }
     };
 
@@ -320,11 +358,57 @@ export function AffiliateGroupMirrorCard({ sessionId }: { sessionId: string }) {
                                 Capturar somente ofertas com <strong>foto ou vídeo</strong> (ignorar ofertas só de texto)
                             </label>
 
-                            <Button onClick={handleSave} disabled={saving} className="gap-2">
-                                {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                                Salvar Captador de Ofertas
-                            </Button>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => void handleTestMirror(false)}
+                                    disabled={testing || sendingTest}
+                                    className="gap-1.5"
+                                >
+                                    {testing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
+                                    Testar com última oferta
+                                </Button>
+                                <Button onClick={handleSave} disabled={saving} className="gap-2">
+                                    {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                                    Salvar Captador de Ofertas
+                                </Button>
+                            </div>
                         </div>
+
+                        {testOutput && (
+                            <div className="rounded-lg border bg-muted/30 p-3 space-y-2.5 text-xs">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <span className="font-semibold">
+                                        Resultado do teste ({testOutput.convertedLinks.length} link(s) convertido(s))
+                                    </span>
+                                    {testOutput.convertedLinks.length > 0 && (
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            onClick={() => void handleTestMirror(true)}
+                                            disabled={sendingTest}
+                                            className="h-7 gap-1.5 text-xs"
+                                        >
+                                            {sendingTest ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                                            Enviar este teste no grupo de destino
+                                        </Button>
+                                    )}
+                                </div>
+                                {testOutput.convertedLinks.length > 0 && (
+                                    <pre className="whitespace-pre-wrap rounded border bg-background p-2.5 text-[11px] max-h-40 overflow-y-auto font-sans">
+                                        {testOutput.convertedText}
+                                    </pre>
+                                )}
+                                {testOutput.diagnostics.length > 0 && (
+                                    <div className="space-y-0.5 text-[11px] text-muted-foreground">
+                                        {testOutput.diagnostics.map((d, i) => (
+                                            <p key={i} className="truncate">• {d}</p>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        )}
 
                         <p className="text-[11px] text-muted-foreground flex items-center gap-1.5">
                             <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 shrink-0" />

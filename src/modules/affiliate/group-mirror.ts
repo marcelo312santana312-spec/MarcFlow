@@ -29,6 +29,8 @@ const runtimeMap = (gMirror.__affiliateMirrorRuntime ??= new Map<string, Session
 
 const TZ = "America/Sao_Paulo";
 const DEDUPE_TTL_MS = 24 * 60 * 60 * 1000;
+const BROWSER_UA =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 
 function getTodayKey(): string {
     return moment().tz(TZ).format("YYYY-MM-DD");
@@ -51,7 +53,6 @@ function getRuntime(sessionId: string): SessionMirrorRuntime {
         rt.dateKey = today;
         rt.sentToday = 0;
     }
-    // Limpa produtos expirados (> 24h)
     const now = Date.now();
     for (const [k, ts] of rt.recentProducts.entries()) {
         if (now - ts > DEDUPE_TTL_MS) rt.recentProducts.delete(k);
@@ -83,10 +84,8 @@ function unwrapMessageContent(raw: any): any {
 }
 
 function isWithinAllowedHours(startHour: string, endHour: string): boolean {
-    const nowMin = (() => {
-        const m = moment().tz(TZ);
-        return m.hour() * 60 + m.minute();
-    })();
+    const m = moment().tz(TZ);
+    const nowMin = m.hour() * 60 + m.minute();
     const [sh, sm] = startHour.split(":").map(Number);
     const [eh, em] = endHour.split(":").map(Number);
     const startMin = sh * 60 + sm;
@@ -94,8 +93,154 @@ function isWithinAllowedHours(startHour: string, endHour: string): boolean {
     if (startMin <= endMin) {
         return nowMin >= startMin && nowMin <= endMin;
     }
-    // Janela que cruza meia-noite
     return nowMin >= startMin || nowMin <= endMin;
+}
+
+/**
+ * Tenta extrair a URL real do produto (MLB...) de páginas /social/ do Mercado Livre
+ * (muito comuns em grupos de promoções que usam links curtos meli.la).
+ */
+async function extractProductUrlFromMercadoLivreSocial(socialUrl: string): Promise<{ productUrl: string; productId: string } | null> {
+    try {
+        const res = await fetch(socialUrl, {
+            headers: {
+                "user-agent": BROWSER_UA,
+                accept: "text/html,application/xhtml+xml",
+                "accept-language": "pt-BR,pt;q=0.9",
+            },
+            signal: AbortSignal.timeout(7000),
+        });
+        if (!res.ok) return null;
+        const html = (await res.text()).slice(0, 350_000);
+
+        const catalogMatch = html.match(/https:\/\/www\.mercadolivre\.com\.br\/[^"'\\\s<>]+\/p\/(MLB\d{6,14})/i);
+        if (catalogMatch) {
+            return { productUrl: catalogMatch[0], productId: catalogMatch[1].toUpperCase() };
+        }
+        const itemMatch = html.match(/https:\/\/produto\.mercadolivre\.com\.br\/(MLB-?\d{6,14})[^"'\\\s<>]*/i);
+        if (itemMatch) {
+            return {
+                productUrl: itemMatch[0],
+                productId: itemMatch[1].replace(/-/g, "").toUpperCase(),
+            };
+        }
+        const mlbIdMatch = html.match(/\b(MLB\d{8,14})\b/);
+        if (mlbIdMatch) {
+            const id = mlbIdMatch[1].toUpperCase();
+            return { productUrl: `https://www.mercadolivre.com.br/p/${id}`, productId: id };
+        }
+        return null;
+    } catch {
+        return null;
+    }
+}
+
+export interface ConvertedOfferLink {
+    rawUrl: string;
+    platform: "shopee" | "mercadolivre";
+    originalUrl: string;
+    affiliateUrl: string;
+    productId: string | null;
+    dedupeKey: string;
+}
+
+export async function convertOfferTextLinks(params: {
+    text: string;
+    affiliateSettings: StoredAffiliateSettings | null;
+    dedupeCheck?: (dedupeKey: string) => boolean;
+}): Promise<{
+    updatedText: string;
+    converted: ConvertedOfferLink[];
+    diagnostics: string[];
+    skippedDuplicate: boolean;
+}> {
+    const { text, affiliateSettings, dedupeCheck } = params;
+    const candidateUrls = extractUrlsFromText(text);
+    const diagnostics: string[] = [];
+
+    if (candidateUrls.length === 0) {
+        return { updatedText: text, converted: [], diagnostics: ["Nenhum link encontrado na mensagem."], skippedDuplicate: false };
+    }
+
+    const effectiveEnv = resolveAffiliateEnv(affiliateSettings, process.env);
+    const generators = {
+        shopee: createShopeeAffiliateGenerator({ env: effectiveEnv }),
+        mercadolivre: createMercadoLivreAffiliateGenerator({ env: effectiveEnv }),
+    };
+
+    let updatedText = text;
+    const converted: ConvertedOfferLink[] = [];
+
+    for (const rawUrl of candidateUrls.slice(0, 5)) {
+        const validation = await validateAndResolveCandidateUrl(rawUrl).catch(() => null);
+        if (!validation) {
+            diagnostics.push(`${rawUrl}: falha ao validar URL`);
+            continue;
+        }
+
+        let platform: "shopee" | "mercadolivre" | null =
+            validation.platform === "shopee" || validation.platform === "mercadolivre"
+                ? validation.platform
+                : null;
+        let productUrl = validation.canonicalProductUrl || validation.resolvedUrl || "";
+        let productId = validation.productId || "";
+
+        // Suporte especial a links /social/ do Mercado Livre (muito usados em grupos de ofertas)
+        if (
+            platform === "mercadolivre" &&
+            validation.kind !== "product" &&
+            productUrl.toLowerCase().includes("/social/")
+        ) {
+            const extracted = await extractProductUrlFromMercadoLivreSocial(productUrl);
+            if (extracted) {
+                productUrl = extracted.productUrl;
+                productId = extracted.productId;
+                diagnostics.push(`${rawUrl}: produto extraído da página /social/ (${productId})`);
+            } else {
+                diagnostics.push(`${rawUrl}: link aponta para vitrine /social/ do Mercado Livre sem produto único identificável`);
+                continue;
+            }
+        } else if (!platform || validation.kind !== "product" || !productUrl) {
+            diagnostics.push(`${rawUrl}: ignorado (${validation.kind} / ${validation.platform})`);
+            continue;
+        }
+
+        const dedupeKey = `${platform}:${productId || productUrl}`;
+        if (dedupeCheck && dedupeCheck(dedupeKey)) {
+            return {
+                updatedText: text,
+                converted: [],
+                diagnostics: [...diagnostics, `${dedupeKey}: oferta já enviada nas últimas 24h`],
+                skippedDuplicate: true,
+            };
+        }
+
+        const generator = generators[platform];
+        const gen = await generator
+            .generate({
+                platform,
+                canonicalProductUrl: productUrl,
+                productId,
+            })
+            .catch(() => null);
+
+        if (gen?.ok && gen.affiliateUrl) {
+            updatedText = updatedText.split(rawUrl).join(gen.affiliateUrl);
+            converted.push({
+                rawUrl,
+                platform,
+                originalUrl: productUrl,
+                affiliateUrl: gen.affiliateUrl,
+                productId: productId || null,
+                dedupeKey,
+            });
+            diagnostics.push(`${rawUrl}: convertido via ${platform} -> ${gen.affiliateUrl}`);
+        } else {
+            diagnostics.push(`${rawUrl}: falha ao gerar link ${platform} (${gen?.reason || "erro"})`);
+        }
+    }
+
+    return { updatedText, converted, diagnostics, skippedDuplicate: false };
 }
 
 export async function handleGroupOfferMirror(params: {
@@ -157,77 +302,27 @@ export async function handleGroupOfferMirror(params: {
 
     if (!rawText) return { mirrored: false, reason: "no_text" };
 
-    const candidateUrls = extractUrlsFromText(rawText);
-    if (candidateUrls.length === 0) return { mirrored: false, reason: "no_urls" };
+    const conv = await convertOfferTextLinks({
+        text: rawText,
+        affiliateSettings,
+        dedupeCheck: (k) => rt.recentProducts.has(k),
+    });
 
-    const effectiveEnv = resolveAffiliateEnv(affiliateSettings, process.env);
-    const generators = {
-        shopee: createShopeeAffiliateGenerator(effectiveEnv),
-        mercadolivre: createMercadoLivreAffiliateGenerator(effectiveEnv),
-    };
-
-    let updatedText = rawText;
-    let convertedCount = 0;
-    const dedupeKeysToMark: string[] = [];
-    const conversionsToLog: Array<{
-        platform: string;
-        originalUrl: string;
-        affiliateUrl: string;
-        productId?: string | null;
-    }> = [];
-
-    for (const rawUrl of candidateUrls.slice(0, 5)) {
-        const validation = await validateAndResolveCandidateUrl(rawUrl).catch(() => null);
-        if (
-            !validation ||
-            validation.kind !== "product" ||
-            (validation.platform !== "shopee" && validation.platform !== "mercadolivre")
-        ) {
-            continue;
-        }
-        const productUrl = validation.canonicalProductUrl || validation.resolvedUrl;
-        if (!productUrl) continue;
-
-        const dedupeKey = `${validation.platform}:${validation.productId || productUrl}`;
-        if (rt.recentProducts.has(dedupeKey)) {
-            logger.info("AffiliateMirror", `[${sessionId}] Oferta repetida ignorada (${dedupeKey})`);
-            return { mirrored: false, reason: "duplicate_product" };
-        }
-
-        const generator = generators[validation.platform];
-        if (!generator) continue;
-
-        const gen = await generator
-            .generate({
-                platform: validation.platform,
-                canonicalProductUrl: productUrl,
-                productId: validation.productId || "",
-            })
-            .catch(() => null);
-
-        if (gen?.ok && gen.affiliateUrl) {
-            updatedText = updatedText.split(rawUrl).join(gen.affiliateUrl);
-            convertedCount += 1;
-            dedupeKeysToMark.push(dedupeKey);
-            conversionsToLog.push({
-                platform: validation.platform,
-                originalUrl: productUrl,
-                affiliateUrl: gen.affiliateUrl,
-                productId: validation.productId || null,
-            });
-        }
+    if (conv.skippedDuplicate) {
+        logger.info("AffiliateMirror", `[${sessionId}] Oferta repetida ignorada em ${remoteJid}`);
+        return { mirrored: false, reason: "duplicate_product" };
     }
 
-    if (convertedCount === 0) {
-        logger.info("AffiliateMirror", `[${sessionId}] Mensagem de ${remoteJid} tinha ${candidateUrls.length} link(s), mas nenhum foi convertido em afiliado.`);
+    if (conv.converted.length === 0) {
+        logger.info("AffiliateMirror", `[${sessionId}] Oferta de ${remoteJid} não convertida: ${conv.diagnostics.join(" | ")}`);
         return { mirrored: false, reason: "no_converted_links" };
     }
 
+    let finalText = conv.updatedText;
     if (mirror.footerText.trim()) {
-        updatedText = `${updatedText.trim()}\n\n${mirror.footerText.trim()}`;
+        finalText = `${finalText.trim()}\n\n${mirror.footerText.trim()}`;
     }
 
-    // Baixa a mídia uma única vez (se houver foto ou vídeo)
     let mediaBuffer: Buffer | null = null;
     if (hasImage || hasVideo) {
         try {
@@ -240,12 +335,11 @@ export async function handleGroupOfferMirror(params: {
         }
     }
 
-    // Marca antes de enviar para evitar corridas
     if (msgId) rt.processedMsgIds.add(msgId);
     rt.sentToday += 1;
     rt.lastSentAtMs = Date.now();
-    for (const k of dedupeKeysToMark) {
-        rt.recentProducts.set(k, Date.now());
+    for (const item of conv.converted) {
+        rt.recentProducts.set(item.dedupeKey, Date.now());
     }
 
     let sentOk = 0;
@@ -258,11 +352,11 @@ export async function handleGroupOfferMirror(params: {
         try {
             let sent: any;
             if (mediaBuffer && hasImage) {
-                sent = await sock.sendMessage(targetJid, { image: mediaBuffer, caption: updatedText });
+                sent = await sock.sendMessage(targetJid, { image: mediaBuffer, caption: finalText });
             } else if (mediaBuffer && hasVideo) {
-                sent = await sock.sendMessage(targetJid, { video: mediaBuffer, caption: updatedText });
+                sent = await sock.sendMessage(targetJid, { video: mediaBuffer, caption: finalText });
             } else {
-                sent = await sock.sendMessage(targetJid, { text: updatedText });
+                sent = await sock.sendMessage(targetJid, { text: finalText });
             }
             if (sent?.key?.id && onBotSentId) {
                 onBotSentId(sent.key.id);
@@ -273,8 +367,7 @@ export async function handleGroupOfferMirror(params: {
         }
     }
 
-    // Registra as conversões no histórico de afiliados
-    for (const c of conversionsToLog) {
+    for (const c of conv.converted) {
         await prisma.affiliateConversion
             .create({
                 data: {
