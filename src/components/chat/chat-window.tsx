@@ -408,6 +408,8 @@ export function ChatWindow({ sessionId, jid, name, onBack, returnTo }: ChatWindo
     const { getSocket, joinSession } = useSocket();
     const [qrOpen, setQrOpen] = useState(false);
     const [crmOpen, setCrmOpen] = useState(false);
+    const [composerMenuOpen, setComposerMenuOpen] = useState(false);
+    const [composerSubPanel, setComposerSubPanel] = useState<"main" | "attach" | "emoji">("main");
     const qrProgress = useQuickReplyProgress(getSocket, jid);
     const getDateLabel = useDateLabel();
 
@@ -1414,6 +1416,21 @@ export function ChatWindow({ sessionId, jid, name, onBack, returnTo }: ChatWindo
                             )}
                         </div>
                     )}
+                    {noteMode && (
+                        <div className="mb-1.5 flex items-center justify-between rounded-xl border border-amber-300/80 bg-amber-50 px-3 py-1.5 text-xs text-amber-800 dark:border-amber-700/70 dark:bg-amber-950/60 dark:text-amber-200">
+                            <span className="flex items-center gap-1.5 font-medium">
+                                <Lock className="h-3.5 w-3.5 shrink-0" />
+                                Recado interno ativo (só a equipe vê — não vai para o cliente)
+                            </span>
+                            <button
+                                type="button"
+                                onClick={() => setNoteMode(false)}
+                                className="ml-2 rounded px-1.5 py-0.5 text-[11px] font-semibold hover:bg-amber-200/60 dark:hover:bg-amber-900/60 cursor-pointer"
+                            >
+                                Sair
+                            </button>
+                        </div>
+                    )}
                     <div className={cn(
                         "flex items-end gap-1.5 rounded-[28px] border px-2 py-2 shadow-sm transition-colors",
                         noteMode
@@ -1421,44 +1438,145 @@ export function ChatWindow({ sessionId, jid, name, onBack, returnTo }: ChatWindo
                             : "border-border/50 bg-background"
                     )}>
                         <input type="file" ref={fileInputRef} className="hidden" onChange={handleFileUpload} />
-                        <button
-                            type="button"
-                            title={noteMode ? "Voltar para mensagem ao cliente" : "Escrever Nota Interna amarela (só a equipe vê)"}
-                            onClick={() => setNoteMode((v) => !v)}
-                            className={cn(
-                                "flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors",
-                                noteMode
-                                    ? "bg-amber-500 text-white shadow-sm"
-                                    : "text-muted-foreground hover:bg-muted hover:text-amber-600"
-                            )}
+                        <Popover
+                            open={composerMenuOpen}
+                            onOpenChange={(open) => {
+                                setComposerMenuOpen(open);
+                                if (!open) setComposerSubPanel("main");
+                            }}
                         >
-                            <StickyNote className="h-5 w-5" />
-                        </button>
-                        {!noteMode && (
-                        <Popover>
                             <PopoverTrigger asChild>
-                                <button type="button" title="Anexar" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"><Paperclip className="h-5 w-5" /></button>
+                                <button
+                                    type="button"
+                                    title="Mais ações (Anexar, Emojis, Recado interno, Gravar áudio, Respostas rápidas)"
+                                    className={cn(
+                                        "flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors cursor-pointer",
+                                        composerMenuOpen
+                                            ? "bg-primary/10 text-primary"
+                                            : noteMode
+                                                ? "text-amber-700 hover:bg-amber-200/60 dark:text-amber-300 dark:hover:bg-amber-900/50"
+                                                : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                                    )}
+                                >
+                                    <MoreVertical className="h-5 w-5" />
+                                </button>
                             </PopoverTrigger>
-                            <PopoverContent className="w-44 p-1.5" side="top" align="start">
-                                <div className="flex flex-col gap-0.5">
-                                    <Button variant="ghost" size="sm" className="justify-start gap-2 h-9 text-sm" onClick={() => triggerUpload('image')}><ImageIcon className="h-4 w-4 text-blue-500" /> Imagem</Button>
-                                    <Button variant="ghost" size="sm" className="justify-start gap-2 h-9 text-sm" onClick={() => triggerUpload('video')}><Video className="h-4 w-4 text-purple-500" /> Vídeo</Button>
-                                    <Button variant="ghost" size="sm" className="justify-start gap-2 h-9 text-sm" onClick={() => triggerUpload('audio')}><Music className="h-4 w-4 text-orange-500" /> Áudio</Button>
-                                    <Button variant="ghost" size="sm" className="justify-start gap-2 h-9 text-sm" title="PDF, Word, Excel, PowerPoint, ZIP, RAR, XML, CSV, TXT e outros" onClick={() => triggerUpload('document')}><FileText className="h-4 w-4 text-emerald-500" /> Arquivo / Doc</Button>
-                                </div>
-                            </PopoverContent>
-                        </Popover>
-                        )}
-                        <Popover>
-                            <PopoverTrigger asChild>
-                                <button type="button" title="Emojis" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"><Smile className="h-5 w-5" /></button>
-                            </PopoverTrigger>
-                            <PopoverContent side="top" align="start" className="w-72 p-2">
-                                <div className="grid grid-cols-8 gap-1">
-                                    {EMOJIS.map(e => (
-                                        <button key={e} type="button" onClick={() => insertAtCursor(e)} className="flex h-8 w-8 items-center justify-center rounded-md text-xl hover:bg-muted">{e}</button>
-                                    ))}
-                                </div>
+                            <PopoverContent
+                                className={cn("p-1.5", composerSubPanel === "emoji" ? "w-72" : "w-60")}
+                                side="top"
+                                align="start"
+                            >
+                                {composerSubPanel === "main" && (
+                                    <div className="flex flex-col gap-0.5">
+                                        {!noteMode && (
+                                            <Button
+                                                variant="ghost"
+                                                size="sm"
+                                                className="justify-start gap-2.5 h-9 text-sm"
+                                                onClick={() => setComposerSubPanel("attach")}
+                                            >
+                                                <Paperclip className="h-4 w-4 text-blue-500 shrink-0" />
+                                                Anexar mídia / arquivo
+                                            </Button>
+                                        )}
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            className="justify-start gap-2.5 h-9 text-sm"
+                                            onClick={() => setComposerSubPanel("emoji")}
+                                        >
+                                            <Smile className="h-4 w-4 text-amber-500 shrink-0" />
+                                            Emojis e figurinhas
+                                        </Button>
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            className={cn(
+                                                "justify-start gap-2.5 h-9 text-sm",
+                                                noteMode && "bg-amber-100/80 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"
+                                            )}
+                                            onClick={() => {
+                                                setNoteMode((v) => !v);
+                                                setComposerMenuOpen(false);
+                                            }}
+                                        >
+                                            <StickyNote className="h-4 w-4 text-amber-600 shrink-0" />
+                                            {noteMode ? "Voltar para msg ao cliente" : "Escrever recado interno"}
+                                        </Button>
+                                        {!noteMode && (
+                                            <>
+                                                <Button
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    className="justify-start gap-2.5 h-9 text-sm"
+                                                    onClick={() => {
+                                                        setComposerMenuOpen(false);
+                                                        startRecording();
+                                                    }}
+                                                >
+                                                    <Mic className="h-4 w-4 text-rose-500 shrink-0" />
+                                                    Gravar áudio
+                                                </Button>
+                                                <Button
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    className="justify-start gap-2.5 h-9 text-sm"
+                                                    onClick={() => {
+                                                        setComposerMenuOpen(false);
+                                                        setQrOpen((o) => !o);
+                                                        setCrmOpen(false);
+                                                    }}
+                                                >
+                                                    <Zap className="h-4 w-4 text-primary shrink-0" />
+                                                    Respostas rápidas (/)
+                                                </Button>
+                                            </>
+                                        )}
+                                    </div>
+                                )}
+
+                                {composerSubPanel === "attach" && (
+                                    <div className="flex flex-col gap-0.5">
+                                        <button
+                                            type="button"
+                                            onClick={() => setComposerSubPanel("main")}
+                                            className="flex items-center gap-1.5 px-2 py-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground cursor-pointer"
+                                        >
+                                            <ArrowLeft className="h-3.5 w-3.5" />
+                                            Anexar mídia / arquivo
+                                        </button>
+                                        <Button variant="ghost" size="sm" className="justify-start gap-2 h-9 text-sm" onClick={() => { setComposerMenuOpen(false); triggerUpload('image'); }}>
+                                            <ImageIcon className="h-4 w-4 text-blue-500" /> Imagem
+                                        </Button>
+                                        <Button variant="ghost" size="sm" className="justify-start gap-2 h-9 text-sm" onClick={() => { setComposerMenuOpen(false); triggerUpload('video'); }}>
+                                            <Video className="h-4 w-4 text-purple-500" /> Vídeo
+                                        </Button>
+                                        <Button variant="ghost" size="sm" className="justify-start gap-2 h-9 text-sm" onClick={() => { setComposerMenuOpen(false); triggerUpload('audio'); }}>
+                                            <Music className="h-4 w-4 text-orange-500" /> Áudio
+                                        </Button>
+                                        <Button variant="ghost" size="sm" className="justify-start gap-2 h-9 text-sm" title="PDF, Word, Excel, PowerPoint, ZIP, RAR, XML, CSV, TXT e outros" onClick={() => { setComposerMenuOpen(false); triggerUpload('document'); }}>
+                                            <FileText className="h-4 w-4 text-emerald-500" /> Arquivo / Doc
+                                        </Button>
+                                    </div>
+                                )}
+
+                                {composerSubPanel === "emoji" && (
+                                    <div className="space-y-1.5">
+                                        <button
+                                            type="button"
+                                            onClick={() => setComposerSubPanel("main")}
+                                            className="flex items-center gap-1.5 px-1.5 py-1 text-xs font-semibold text-muted-foreground hover:text-foreground cursor-pointer"
+                                        >
+                                            <ArrowLeft className="h-3.5 w-3.5" />
+                                            Emojis
+                                        </button>
+                                        <div className="grid grid-cols-8 gap-1">
+                                            {EMOJIS.map(e => (
+                                                <button key={e} type="button" onClick={() => insertAtCursor(e)} className="flex h-8 w-8 items-center justify-center rounded-md text-xl hover:bg-muted cursor-pointer">{e}</button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
                             </PopoverContent>
                         </Popover>
                         <textarea ref={inputRef} value={input}
@@ -1470,14 +1588,6 @@ export function ChatWindow({ sessionId, jid, name, onBack, returnTo }: ChatWindo
                                 "flex-1 resize-none rounded-[22px] px-4 py-2.5 text-[15px] leading-normal text-foreground placeholder:text-muted-foreground focus:outline-none",
                                 noteMode ? "bg-amber-100/80 dark:bg-amber-900/30" : "bg-muted/50"
                             )} />
-                        {!noteMode && (
-                            <>
-                                <button type="button" title="Respostas rápidas (ou digite /)" onClick={() => { setQrOpen(o => !o); setCrmOpen(false); }}
-                                    className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-muted", qrOpen ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground")}><Zap className="h-5 w-5" /></button>
-                                <button type="button" title="Gravar áudio" onClick={startRecording}
-                                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"><Mic className="h-5 w-5" /></button>
-                            </>
-                        )}
                         <button type="button" onClick={handleSend} disabled={!input.trim()} title={noteMode ? "Salvar nota interna (Enter)" : "Enviar (Enter)"}
                             className={cn(
                                 "flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white shadow-md transition hover:brightness-105 disabled:opacity-50",
