@@ -40,7 +40,7 @@ export default async function ChatPage({
     const initialJid = resolvedQuery.jid ? chatJidFromPath(resolvedQuery.jid) : undefined;
 
     return (
-        <div className="h-[calc(100vh-6.5rem)] sm:h-[calc(100vh-6rem)]">
+        <div className="-m-3 h-[calc(100dvh-4rem)] sm:m-0 sm:h-[calc(100vh-6rem)]">
             <ChatLayoutClient
                 key={`${validSessionId}-${initialJid || "list"}`}
                 sessionId={validSessionId}

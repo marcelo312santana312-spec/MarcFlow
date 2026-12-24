@@ -899,7 +899,7 @@ export function ChatWindow({ sessionId, jid, name, onBack, returnTo }: ChatWindo
             </Dialog>
 
             {/* Header */}
-            <div className="shrink-0 z-10 flex items-center gap-3.5 border-b border-border/40 bg-background px-4 py-3 sm:px-5">
+            <div className="shrink-0 z-10 flex items-center gap-2 border-b border-border/40 bg-background px-2 py-2 sm:gap-3.5 sm:px-5 sm:py-3">
                 {returnTo && (
                     <Button variant="ghost" size="sm" className="h-9 shrink-0 gap-1.5 px-2 text-muted-foreground hover:text-foreground" onClick={goBack} title="Voltar para Grupos">
                         <ArrowLeft className="h-5 w-5" /><span className="hidden sm:inline">Grupos</span>
@@ -910,21 +910,21 @@ export function ChatWindow({ sessionId, jid, name, onBack, returnTo }: ChatWindo
                         <ArrowLeft className="h-5 w-5" />
                     </Button>
                 )}
-                <Avatar className="h-12 w-12 shrink-0">
+                <Avatar className="h-9 w-9 sm:h-12 sm:w-12 shrink-0">
                     <AvatarImage src={avatarSrc} alt="" className="object-cover" />
-                    <AvatarFallback className="text-sm font-semibold bg-gradient-to-br from-primary/20 to-blue-500/20 text-primary">
+                    <AvatarFallback className="text-xs sm:text-sm font-semibold bg-gradient-to-br from-primary/20 to-blue-500/20 text-primary">
                         {displayName.slice(0, 2).toUpperCase()}
                     </AvatarFallback>
                 </Avatar>
                 <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                        <h3 className="truncate text-lg font-semibold text-foreground">{displayName}</h3>
+                    <div className="flex items-center gap-1 sm:gap-2">
+                        <h3 className="truncate text-[15px] sm:text-lg font-semibold leading-tight text-foreground">{displayName}</h3>
                         <Popover open={contactPopoverOpen} onOpenChange={(open) => {
                             setContactPopoverOpen(open);
                             if (open) setContactNameInput(savedContactName || name || "");
                         }}>
                             <PopoverTrigger asChild>
-                                <button type="button" title="Dados do contato" className="shrink-0 rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"><UserRound className="h-4 w-4" /></button>
+                                <button type="button" title="Dados do contato" className="shrink-0 rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"><UserRound className="h-3.5 w-3.5 sm:h-4 sm:w-4" /></button>
                             </PopoverTrigger>
                             <PopoverContent align="start" className="w-76 space-y-3">
                                 <div className="flex items-center gap-3">
@@ -969,7 +969,7 @@ export function ChatWindow({ sessionId, jid, name, onBack, returnTo }: ChatWindo
                         type="button"
                         variant={crmOpen ? "default" : "outline"}
                         size="sm"
-                        className="h-8 gap-1.5 px-2.5 text-xs font-medium"
+                        className="hidden md:inline-flex h-8 gap-1.5 px-2.5 text-xs font-medium"
                         onClick={() => {
                             setCrmOpen(o => !o);
                             setQrOpen(false);
@@ -977,27 +977,43 @@ export function ChatWindow({ sessionId, jid, name, onBack, returnTo }: ChatWindo
                         title="Abrir painel CRM / Funil"
                     >
                         <Briefcase className="h-3.5 w-3.5" />
-                        <span className="hidden sm:inline">CRM / Funil</span>
+                        <span>CRM / Funil</span>
                     </Button>
                     {!isGroup && (
                         <Button
                             type="button"
                             variant="outline"
                             size="sm"
-                            className="h-8 gap-1.5 text-xs px-2.5"
+                            className="hidden md:inline-flex h-8 gap-1.5 text-xs px-2.5"
                             onClick={openTransferDialog}
                             title="Transferir esta conversa para outro atendente/consultor"
                         >
                             <ArrowRightLeft className="h-3.5 w-3.5" />
-                            <span className="hidden md:inline">Transferir</span>
+                            <span>Transferir</span>
                         </Button>
                     )}
-                    <HeaderBtn title="Buscar na conversa" active={searchOpen} onClick={() => { setSearchOpen(o => !o); setSearchQuery(""); setServerSearchResults(null); }}><Search className="h-5 w-5" /></HeaderBtn>
+                    <div className="hidden md:flex">
+                        <HeaderBtn title="Buscar na conversa" active={searchOpen} onClick={() => { setSearchOpen(o => !o); setSearchQuery(""); setServerSearchResults(null); }}><Search className="h-5 w-5" /></HeaderBtn>
+                    </div>
                     <Popover>
                         <PopoverTrigger asChild>
-                            <button type="button" title="Mais opções" className="flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"><MoreVertical className="h-5 w-5" /></button>
+                            <button type="button" title="Mais opções" className="flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"><MoreVertical className="h-5 w-5" /></button>
                         </PopoverTrigger>
-                        <PopoverContent align="end" className="w-52 p-1">
+                        <PopoverContent align="end" className="w-56 p-1">
+                            <div className="md:hidden">
+                                <MenuItem icon={Briefcase} onClick={() => { setCrmOpen(o => !o); setQrOpen(false); }}>
+                                    {crmOpen ? "Fechar painel CRM" : "Abrir CRM / Funil"}
+                                </MenuItem>
+                                {!isGroup && (
+                                    <MenuItem icon={ArrowRightLeft} onClick={openTransferDialog}>
+                                        Transferir conversa
+                                    </MenuItem>
+                                )}
+                                <MenuItem icon={Search} onClick={() => { setSearchOpen(o => !o); setSearchQuery(""); setServerSearchResults(null); }}>
+                                    Buscar na conversa
+                                </MenuItem>
+                                <div className="my-1 border-t border-border/50" />
+                            </div>
                             <MenuItem icon={MailOpen} onClick={() => markChatRead(sessionId, jid).then(() => toast.success("Marcada como lida")).catch(() => toast.error("Falha ao marcar como lida"))}>Marcar como lida</MenuItem>
                             <MenuItem icon={RefreshCw} onClick={() => fetchMessages()}>Atualizar mensagens</MenuItem>
                             <MenuItem icon={Copy} onClick={() => navigator.clipboard.writeText(isGroup ? jid : phone).then(() => toast.success("Copiado!"))}>{isGroup ? "Copiar ID do grupo" : "Copiar número"}</MenuItem>
@@ -1076,7 +1092,7 @@ export function ChatWindow({ sessionId, jid, name, onBack, returnTo }: ChatWindo
             {/* Messages over a wallpaper */}
             <div className="relative flex-1 min-h-0">
                 <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[0.045] dark:opacity-[0.04] dark:invert" style={{ backgroundImage: WALLPAPER, backgroundSize: "220px 220px" }} />
-                <div ref={scrollRef} className="absolute inset-0 overflow-y-auto px-4 py-4 sm:px-8 styled-scrollbar" onScroll={handleScroll}>
+                <div ref={scrollRef} className="absolute inset-0 overflow-y-auto px-2.5 pt-3 pb-5 sm:px-8 sm:py-4 styled-scrollbar" onScroll={handleScroll}>
                     <div className="flex flex-col max-w-4xl mx-auto">
                         {loading && messages.length === 0 && (
                             <div className="flex-1 flex items-center justify-center py-32">
@@ -1122,7 +1138,7 @@ export function ChatWindow({ sessionId, jid, name, onBack, returnTo }: ChatWindo
                                             </button>
                                         )}
                                         <div className={cn(
-                                            "flex max-w-[85%] flex-col overflow-hidden rounded-2xl px-3.5 py-2 shadow-[0_1px_1px_rgba(0,0,0,0.08)] sm:max-w-[65%] cursor-context-menu",
+                                            "flex max-w-[88%] flex-col overflow-hidden rounded-2xl px-3 py-1.5 shadow-[0_1px_1px_rgba(0,0,0,0.08)] sm:max-w-[65%] sm:px-3.5 sm:py-2 cursor-context-menu",
                                             msg.type === 'AUDIO' && "sm:max-w-[85%]",
                                             msg.keyId?.startsWith("internal_note_")
                                                 ? "rounded-xl border border-amber-400/70 bg-amber-100 text-amber-950 dark:border-amber-600/60 dark:bg-amber-950/70 dark:text-amber-100"
@@ -1192,7 +1208,7 @@ export function ChatWindow({ sessionId, jid, name, onBack, returnTo }: ChatWindo
                                                             type="button"
                                                             disabled={Boolean(transcribingIds[msg.id || msg.keyId])}
                                                             onClick={() => handleTranscribeAudio(msg)}
-                                                            className="inline-flex items-center gap-1 rounded-md bg-black/5 hover:bg-black/10 dark:bg-white/10 dark:hover:bg-white/15 px-2 py-1 text-[11px] font-medium transition-colors disabled:opacity-50"
+                                                            className="inline-flex items-center gap-1 rounded-md bg-black/5 hover:bg-black/10 dark:bg-white/10 dark:hover:bg-white/15 px-2 py-0.5 text-[11px] font-medium transition-colors disabled:opacity-50"
                                                         >
                                                             {transcribingIds[msg.id || msg.keyId] ? (
                                                                 <Loader2 className="h-3 w-3 animate-spin" />
@@ -1336,7 +1352,7 @@ export function ChatWindow({ sessionId, jid, name, onBack, returnTo }: ChatWindo
             )}
 
             {/* Composer */}
-            <div className="shrink-0 px-4 pb-4 pt-2 sm:px-6">
+            <div className="shrink-0 px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-4 sm:pt-2">
                 <div className="mx-auto max-w-4xl">
                     {replyingTo && (
                         <div className="mb-2 flex items-start gap-2 overflow-hidden rounded-xl border-l-4 border-primary bg-background px-3 py-2 text-xs shadow-sm animate-in slide-in-from-bottom-1">
@@ -1432,7 +1448,7 @@ export function ChatWindow({ sessionId, jid, name, onBack, returnTo }: ChatWindo
                         </div>
                     )}
                     <div className={cn(
-                        "flex items-end gap-1.5 rounded-[28px] border px-2 py-2 shadow-sm transition-colors",
+                        "flex items-end gap-1 rounded-[24px] border px-1.5 py-1 shadow-sm transition-colors sm:gap-1.5 sm:rounded-[28px] sm:px-2 sm:py-2",
                         noteMode
                             ? "border-amber-400/80 bg-amber-50/90 dark:border-amber-600/70 dark:bg-amber-950/40"
                             : "border-border/50 bg-background"
@@ -1450,7 +1466,7 @@ export function ChatWindow({ sessionId, jid, name, onBack, returnTo }: ChatWindo
                                     type="button"
                                     title="Mais ações (Anexar, Emojis, Recado interno, Gravar áudio, Respostas rápidas)"
                                     className={cn(
-                                        "flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors cursor-pointer",
+                                        "flex h-9 w-9 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-full transition-colors cursor-pointer",
                                         composerMenuOpen
                                             ? "bg-primary/10 text-primary"
                                             : noteMode
@@ -1582,18 +1598,18 @@ export function ChatWindow({ sessionId, jid, name, onBack, returnTo }: ChatWindo
                         <textarea ref={inputRef} value={input}
                             onChange={(e) => { setInput(e.target.value); setSlashIdx(0); const el = e.target; el.style.height = "auto"; el.style.height = Math.min(el.scrollHeight, 140) + "px"; }}
                             onKeyDown={handleKeyDown}
-                            placeholder={noteMode ? "🔒 Nota interna amarela (só sua equipe vê — não vai para o cliente)..." : "Digite uma mensagem ou / para respostas rápidas..."}
-                            rows={1} style={{ minHeight: "44px", maxHeight: "140px" }}
+                            placeholder={noteMode ? "🔒 Recado interno (só equipe)..." : "Digite uma mensagem..."}
+                            rows={1} style={{ minHeight: "38px", maxHeight: "140px" }}
                             className={cn(
-                                "flex-1 resize-none rounded-[22px] px-4 py-2.5 text-[15px] leading-normal text-foreground placeholder:text-muted-foreground focus:outline-none",
+                                "flex-1 resize-none rounded-[20px] px-3 py-2 text-sm leading-snug text-foreground placeholder:text-muted-foreground focus:outline-none sm:rounded-[22px] sm:px-4 sm:py-2.5 sm:text-[15px] sm:leading-normal",
                                 noteMode ? "bg-amber-100/80 dark:bg-amber-900/30" : "bg-muted/50"
                             )} />
                         <button type="button" onClick={handleSend} disabled={!input.trim()} title={noteMode ? "Salvar nota interna (Enter)" : "Enviar (Enter)"}
                             className={cn(
-                                "flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white shadow-md transition hover:brightness-105 disabled:opacity-50",
+                                "flex h-9 w-9 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-full text-white shadow-md transition hover:brightness-105 disabled:opacity-50",
                                 noteMode ? "bg-amber-500" : "bg-primary text-primary-foreground"
                             )}>
-                            {noteMode ? <Lock className="h-5 w-5" /> : <Send className="h-5 w-5" />}
+                            {noteMode ? <Lock className="h-4 w-4 sm:h-5 sm:w-5" /> : <Send className="h-4 w-4 sm:h-5 sm:w-5" />}
                         </button>
                     </div>
                     </div>

@@ -66,7 +66,7 @@ export function ChatLayoutClient({ sessionId, initialJid, returnTo }: ChatLayout
 
     return (
         // Outer: flex row, full height, overflow hidden — containment chain root
-        <div className="flex h-full bg-background rounded-2xl border border-border/40 shadow-sm overflow-hidden min-h-0">
+        <div className="flex h-full bg-background rounded-none border-0 shadow-none sm:rounded-2xl sm:border sm:border-border/40 sm:shadow-sm overflow-hidden min-h-0">
             {/* Chat List Panel */}
             <div className={`w-full md:w-[340px] lg:w-[380px] xl:w-[420px] border-r border-border/40 overflow-hidden shrink-0 flex flex-col
                 ${selectedChat ? "hidden md:flex" : "flex"}`}
