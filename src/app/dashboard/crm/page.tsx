@@ -3528,7 +3528,7 @@ export default function CrmPage() {
 
             {/* MODAL: GERENCIAR FUNIS & ETAPAS + GATILHOS WHATSAPP */}
             <Dialog open={pipelineModalOpen} onOpenChange={setPipelineModalOpen}>
-                <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+                <DialogContent className="sm:max-w-4xl w-[95vw] max-h-[90vh] overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle className="flex items-center justify-between pr-6">
                             <span>{pipelineForm.id ? "Editar Funil & Etapas" : "Novo Funil de Vendas"}</span>
@@ -3792,7 +3792,7 @@ export default function CrmPage() {
                             </div>
                         </div>
 
-                        <DialogFooter>
+                        <DialogFooter className="border-t pt-3">
                             <Button type="button" variant="outline" onClick={() => setPipelineModalOpen(false)}>
                                 Cancelar
                             </Button>
@@ -3807,14 +3807,16 @@ export default function CrmPage() {
 
             {/* MODAL: AUTOMAÇÕES WHATSAPP ↔ CRM */}
             <Dialog open={crmAutoModalOpen} onOpenChange={setCrmAutoModalOpen}>
-                <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+                <DialogContent className="sm:max-w-5xl w-[95vw] max-h-[90vh] overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle>Automações WhatsApp ↔ CRM</DialogTitle>
                         <DialogDescription>
-                            Configure a entrada automática de novos leads do WhatsApp, SLA de tickets e textos de follow-up.
+                            Configure a entrada automática de novos leads do WhatsApp, SLA de tickets, follow-up, roleta de consultores e relatório semanal.
                         </DialogDescription>
                     </DialogHeader>
                     <form onSubmit={handleSaveCrmAuto} className="space-y-4">
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+                        <div className="space-y-4">
                         <div className="flex items-center justify-between rounded-lg border p-3">
                             <div>
                                 <p className="text-sm font-medium">Capturar novos contatos do WhatsApp no Kanban</p>
@@ -3908,7 +3910,9 @@ export default function CrmPage() {
                                 </div>
                             )}
                         </div>
+                        </div>
 
+                        <div className="space-y-4">
                         <div className="space-y-3 rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-3.5">
                             <div className="flex items-center justify-between gap-2">
                                 <div>
@@ -4080,8 +4084,10 @@ export default function CrmPage() {
                                 </Button>
                             </div>
                         </div>
+                        </div>
+                        </div>
 
-                        <DialogFooter>
+                        <DialogFooter className="border-t pt-3">
                             <Button type="button" variant="outline" onClick={() => setCrmAutoModalOpen(false)}>
                                 Cancelar
                             </Button>
