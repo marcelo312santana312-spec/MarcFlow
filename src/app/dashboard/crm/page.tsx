@@ -328,6 +328,8 @@ export default function CrmPage() {
         weeklyReportPhone: "",
         weeklyReportDay: 5,
         weeklyReportHour: 18,
+        leadRouletteEnabled: false,
+        leadRouletteAgentIds: [] as string[],
     });
     const [savingCrmAuto, setSavingCrmAuto] = useState(false);
     const [sendingWeeklyReport, setSendingWeeklyReport] = useState(false);
@@ -1047,6 +1049,8 @@ export default function CrmPage() {
                     weeklyReportPhone: d.weeklyReportPhone || "",
                     weeklyReportDay: typeof d.weeklyReportDay === "number" ? d.weeklyReportDay : 5,
                     weeklyReportHour: typeof d.weeklyReportHour === "number" ? d.weeklyReportHour : 18,
+                    leadRouletteEnabled: Boolean(d.leadRouletteEnabled),
+                    leadRouletteAgentIds: Array.isArray(d.leadRouletteAgentIds) ? d.leadRouletteAgentIds : [],
                 });
                 if (typeof d.stalledHours === "number" && d.stalledHours >= 12) {
                     setStalledHours(d.stalledHours);
@@ -1087,6 +1091,8 @@ export default function CrmPage() {
                     weeklyReportPhone: crmAutoForm.weeklyReportPhone.trim(),
                     weeklyReportDay: Number(crmAutoForm.weeklyReportDay),
                     weeklyReportHour: Number(crmAutoForm.weeklyReportHour),
+                    leadRouletteEnabled: crmAutoForm.leadRouletteEnabled,
+                    leadRouletteAgentIds: crmAutoForm.leadRouletteAgentIds,
                 }),
             });
             const json = await res.json();
@@ -3899,6 +3905,73 @@ export default function CrmPage() {
                             ) : (
                                 <div className="rounded-md bg-amber-500/10 border border-amber-500/30 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
                                     🔔 <strong>Modo Somente Alerta na Tela ativo:</strong> quando chegar a data/hora agendada no card, o consultor receberá o aviso na tela do sistema para enviar a mensagem manualmente, sem disparar nada automático para o cliente.
+                                </div>
+                            )}
+                        </div>
+
+                        <div className="space-y-3 rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-3.5">
+                            <div className="flex items-center justify-between gap-2">
+                                <div>
+                                    <p className="text-sm font-semibold">⚡ Roleta Automática de Leads (Opcional)</p>
+                                    <p className="text-xs text-muted-foreground">
+                                        Quando ativada, cada novo lead capturado é atribuído em rodízio justo entre os consultores marcados abaixo (desmarque quem estiver de folga ou férias).
+                                    </p>
+                                </div>
+                                <Switch
+                                    checked={crmAutoForm.leadRouletteEnabled}
+                                    onCheckedChange={(checked) =>
+                                        setCrmAutoForm({ ...crmAutoForm, leadRouletteEnabled: checked })
+                                    }
+                                />
+                            </div>
+                            {crmAutoForm.leadRouletteEnabled && (
+                                <div className="space-y-2 pt-1">
+                                    {agents.length === 0 ? (
+                                        <p className="text-xs text-muted-foreground">
+                                            Nenhum consultor cadastrado ainda em Equipe & Atendentes.
+                                        </p>
+                                    ) : (
+                                        <div className="grid gap-1.5 sm:grid-cols-2">
+                                            {agents.map((ag) => {
+                                                const active = crmAutoForm.leadRouletteAgentIds.includes(ag.id);
+                                                return (
+                                                    <label
+                                                        key={ag.id}
+                                                        className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-xs cursor-pointer transition-colors ${
+                                                            active
+                                                                ? "border-indigo-500/50 bg-indigo-500/10"
+                                                                : "bg-background opacity-75"
+                                                        }`}
+                                                    >
+                                                        <span className="truncate font-medium">
+                                                            {ag.name || ag.email}
+                                                        </span>
+                                                        <div className="flex items-center gap-1.5 shrink-0">
+                                                            <span className="text-[10px] text-muted-foreground">
+                                                                {active ? "Ativo" : "Pausado"}
+                                                            </span>
+                                                            <Switch
+                                                                checked={active}
+                                                                onCheckedChange={(checked) => {
+                                                                    setCrmAutoForm((prev) => ({
+                                                                        ...prev,
+                                                                        leadRouletteAgentIds: checked
+                                                                            ? [...prev.leadRouletteAgentIds, ag.id]
+                                                                            : prev.leadRouletteAgentIds.filter((id) => id !== ag.id),
+                                                                    }));
+                                                                }}
+                                                            />
+                                                        </div>
+                                                    </label>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
+                                    {crmAutoForm.leadRouletteAgentIds.length === 0 && agents.length > 0 && (
+                                        <p className="text-[11px] text-amber-700 dark:text-amber-300">
+                                            ⚠️ Ative pelo menos 1 consultor para a roleta distribuir novos leads.
+                                        </p>
+                                    )}
                                 </div>
                             )}
                         </div>

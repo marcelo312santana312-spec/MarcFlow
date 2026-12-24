@@ -16,6 +16,8 @@ const crmSettingsSchema = z.object({
     weeklyReportPhone: z.string().max(32).optional(),
     weeklyReportDay: z.number().int().min(0).max(6).optional(),
     weeklyReportHour: z.number().int().min(0).max(23).optional(),
+    leadRouletteEnabled: z.boolean().optional(),
+    leadRouletteAgentIds: z.array(z.string().min(1)).max(50).optional(),
 });
 
 export async function GET(req: NextRequest) {
@@ -97,6 +99,8 @@ export async function PUT(req: NextRequest) {
             ...(input.weeklyReportPhone !== undefined && { weeklyReportPhone: input.weeklyReportPhone.trim() }),
             ...(input.weeklyReportDay !== undefined && { weeklyReportDay: input.weeklyReportDay }),
             ...(input.weeklyReportHour !== undefined && { weeklyReportHour: input.weeklyReportHour }),
+            ...(input.leadRouletteEnabled !== undefined && { leadRouletteEnabled: input.leadRouletteEnabled }),
+            ...(input.leadRouletteAgentIds !== undefined && { leadRouletteAgentIds: input.leadRouletteAgentIds }),
         };
 
         await prisma.session.update({

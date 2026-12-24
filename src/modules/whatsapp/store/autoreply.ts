@@ -447,6 +447,38 @@ async function syncIncomingMessageToCrm(params: {
             const firstStage = pipeline?.stages?.[0];
             if (!pipeline || !firstStage) return;
 
+            // Roleta Automática de Leads (100% opcional — só ativa se ligada pelo gestor)
+            let rouletteAssignedUserId: string | null = null;
+            let rouletteAssignedName: string | null = null;
+            if (crmCfg.leadRouletteEnabled && crmCfg.leadRouletteAgentIds.length > 0) {
+                try {
+                    const validUsers = await prisma.user.findMany({
+                        where: { id: { in: crmCfg.leadRouletteAgentIds } },
+                        select: { id: true, name: true, email: true },
+                    });
+                    const validMap = new Map(validUsers.map((u) => [u.id, u]));
+                    const orderedActive = crmCfg.leadRouletteAgentIds.filter((uid) => validMap.has(uid));
+                    if (orderedActive.length > 0) {
+                        const nextIdx = (crmCfg.leadRouletteLastIndex + 1) % orderedActive.length;
+                        const chosenId = orderedActive[nextIdx];
+                        const chosenUser = validMap.get(chosenId);
+                        rouletteAssignedUserId = chosenId;
+                        rouletteAssignedName = chosenUser?.name || chosenUser?.email || "Consultor";
+
+                        const rawCfg = ((session as any)?.config || {}) as Record<string, any>;
+                        const nextCrm = { ...(rawCfg.crm || {}), leadRouletteLastIndex: nextIdx };
+                        await prisma.session
+                            .update({
+                                where: { id: session.id },
+                                data: { config: { ...rawCfg, crm: nextCrm } as any },
+                            })
+                            .catch(() => undefined);
+                    }
+                } catch (err) {
+                    logger.warn("AutoReply", "Falha ao calcular roleta de leads", err);
+                }
+            }
+
             const createdDeal = await prisma.deal.create({
                 data: {
                     pipelineId: pipeline.id,
@@ -455,6 +487,7 @@ async function syncIncomingMessageToCrm(params: {
                     contactJid: resolvedPhoneJid,
                     contactName: pushName || null,
                     contactPhone: cleanPhone,
+                    assignedUserId: rouletteAssignedUserId,
                     title: pushName
                         ? `Lead - ${pushName}`
                         : cleanPhone
@@ -466,13 +499,37 @@ async function syncIncomingMessageToCrm(params: {
                 },
             });
 
+            if (rouletteAssignedUserId) {
+                // Atribui o ticket da conversa ao mesmo consultor sorteado
+                await prisma.conversationTicket
+                    .updateMany({
+                        where: { sessionId: session.id, contactJid: { in: candidates }, assignedUserId: null },
+                        data: { assignedUserId: rouletteAssignedUserId },
+                    })
+                    .catch(() => undefined);
+
+                const sessRow = await prisma.session
+                    .findUnique({ where: { id: session.id }, select: { sessionId: true } })
+                    .catch(() => null);
+                const chatHref = `/dashboard/chat?sessionId=${encodeURIComponent(sessRow?.sessionId || session.id)}&jid=${encodeURIComponent(resolvedPhoneJid)}`;
+                notifyUserInApp({
+                    userId: rouletteAssignedUserId,
+                    title: `⚡ Novo lead na sua fila (Roleta)`,
+                    message: `${createdDeal.title} foi atribuído automaticamente para você. Clique em "Ver" para atender.`,
+                    type: "CRM_ROULETTE_ASSIGNED",
+                    href: chatHref,
+                }).catch(() => undefined);
+            }
+
             await prisma.dealAuditLog
                 .create({
                     data: {
                         dealId: createdDeal.id,
                         actorName: "MarcFlow WhatsApp",
                         action: "CREATED",
-                        summary: `Lead capturado automaticamente na etapa "${firstStage.name}" ao enviar mensagem no WhatsApp.`,
+                        summary: rouletteAssignedName
+                            ? `Lead capturado automaticamente na etapa "${firstStage.name}" e atribuído pela Roleta de Leads para ${rouletteAssignedName}.`
+                            : `Lead capturado automaticamente na etapa "${firstStage.name}" ao enviar mensagem no WhatsApp.`,
                     },
                 })
                 .catch(() => undefined);

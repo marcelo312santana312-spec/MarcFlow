@@ -16,6 +16,19 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.14.4",
+        date: "2026-12-24",
+        title: "Roleta Automática de Leads (Opcional) com Pausa por Folga/Férias",
+        summary: "Nova opção configurável no CRM para distribuir automaticamente novos leads em rodízio justo entre os consultores ativos, com pausa individual para folga ou férias.",
+        items: [
+            {
+                category: "feature",
+                title: "Roleta Automática de Leads (desligada por padrão — opcional)",
+                description: "Em CRM → Automações WhatsApp ↔ CRM, ative a Roleta de Leads e escolha quais consultores participam do rodízio (pausando em 1 clique quem estiver de folga/férias). Cada novo lead já cai atribuído com notificação imediata para o consultor.",
+            },
+        ],
+    },
+    {
         version: "v2.14.3",
         date: "2026-12-24",
         title: "Experiência Mobile — Visão Lista no CRM & PWA Instalável no Celular",

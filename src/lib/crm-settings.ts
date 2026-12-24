@@ -10,6 +10,9 @@ export interface CrmAutomationSettings {
     weeklyReportDay: number; // 0=Dom ... 5=Sex, 6=Sáb
     weeklyReportHour: number; // 0..23
     weeklyReportLastSentWeek: string | null;
+    leadRouletteEnabled: boolean;
+    leadRouletteAgentIds: string[];
+    leadRouletteLastIndex: number;
 }
 
 export const DEFAULT_FOLLOWUP_TEMPLATES: [string, string, string] = [
@@ -52,5 +55,13 @@ export function redactCrmSettings(raw?: Record<string, unknown> | null): CrmAuto
             typeof src.weeklyReportLastSentWeek === "string" && src.weeklyReportLastSentWeek
                 ? src.weeklyReportLastSentWeek
                 : null,
+        leadRouletteEnabled: Boolean(src.leadRouletteEnabled),
+        leadRouletteAgentIds: Array.isArray(src.leadRouletteAgentIds)
+            ? src.leadRouletteAgentIds.filter((id): id is string => typeof id === "string" && id.trim().length > 0)
+            : [],
+        leadRouletteLastIndex:
+            typeof src.leadRouletteLastIndex === "number" && Number.isFinite(src.leadRouletteLastIndex)
+                ? Math.floor(src.leadRouletteLastIndex)
+                : -1,
     };
 }
