@@ -26,12 +26,14 @@ async function loadAudioBuffer(mediaUrl: string): Promise<{ buffer: Buffer; mime
 
     // Local relative URL (ex.: /api/media/... ou /uploads/... ou /media/...)
     if (clean.startsWith("/")) {
+        const baseName = path.basename(clean.split("?")[0]);
         const candidatePaths = [
+            path.join(process.cwd(), "data", "media", baseName),
+            path.join(process.cwd(), "public", "media", baseName),
+            path.join(process.cwd(), "uploads", baseName),
             path.join(process.cwd(), "public", clean.replace(/^\/+/, "")),
-            path.join(process.cwd(), clean.replace(/^\/+/, "")),
             path.join(process.cwd(), "data", clean.replace(/^\/+/, "")),
-            path.join(process.cwd(), "public", "media", path.basename(clean.split("?")[0])),
-            path.join(process.cwd(), "uploads", path.basename(clean.split("?")[0])),
+            path.join(process.cwd(), clean.replace(/^\/+/, "")),
         ];
         for (const p of candidatePaths) {
             try {

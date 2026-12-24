@@ -136,10 +136,12 @@ export async function POST(
 
         const io = (global as any).io;
         if (io) {
-            io.to(session.sessionId).emit("message.upsert", {
-                sessionId: session.sessionId,
-                message: createdNote,
-            });
+            io.to(session.sessionId).emit("message.update", [
+                {
+                    ...createdNote,
+                    timestamp: createdNote.timestamp.toISOString(),
+                },
+            ]);
         }
 
         // 4. Notifica em tempo real o novo responsável

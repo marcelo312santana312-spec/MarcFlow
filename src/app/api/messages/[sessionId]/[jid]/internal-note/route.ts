@@ -58,13 +58,15 @@ export async function POST(
             },
         });
 
-        // Emite no Socket.IO da sessão para atualizar outros atendentes sem enviar nada ao WhatsApp
+        // Emite no Socket.IO da sessão (formato message.update esperado pelo Chat) sem enviar nada ao WhatsApp
         const io = (global as any).io;
         if (io) {
-            io.to(session.sessionId).emit("message.upsert", {
-                sessionId: session.sessionId,
-                message: created,
-            });
+            io.to(session.sessionId).emit("message.update", [
+                {
+                    ...created,
+                    timestamp: created.timestamp.toISOString(),
+                },
+            ]);
         }
 
         return NextResponse.json(
