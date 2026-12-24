@@ -98,6 +98,57 @@ export const DEFAULT_AFFILIATE_TEMPLATES: AffiliateReplyTemplates = {
     replyWhenUnavailable: true,
 };
 
+export interface AffiliateGroupMirrorSettings {
+    enabled: boolean;
+    sourceGroupJids: string[];
+    targetGroupJids: string[];
+    maxPerDay: number;
+    minIntervalMinutes: number;
+    startHour: string;
+    endHour: string;
+    footerText: string;
+    onlyWithMedia: boolean;
+}
+
+export const DEFAULT_GROUP_MIRROR_SETTINGS: AffiliateGroupMirrorSettings = {
+    enabled: false,
+    sourceGroupJids: [],
+    targetGroupJids: [],
+    maxPerDay: 10,
+    minIntervalMinutes: 30,
+    startHour: "08:00",
+    endHour: "22:00",
+    footerText: "",
+    onlyWithMedia: false,
+};
+
+export function resolveGroupMirrorSettings(
+    stored?: StoredAffiliateSettings | null
+): AffiliateGroupMirrorSettings {
+    const raw = stored?.groupMirror;
+    const cleanJids = (arr: unknown): string[] =>
+        Array.isArray(arr)
+            ? Array.from(new Set(arr.map((j) => String(j || "").trim()).filter((j) => j.endsWith("@g.us"))))
+            : [];
+    const hhmm = (v: unknown, fallback: string) =>
+        typeof v === "string" && /^([01]\d|2[0-3]):([0-5]\d)$/.test(v.trim()) ? v.trim() : fallback;
+
+    return {
+        enabled: Boolean(raw?.enabled),
+        sourceGroupJids: cleanJids(raw?.sourceGroupJids),
+        targetGroupJids: cleanJids(raw?.targetGroupJids),
+        maxPerDay: Math.min(100, Math.max(1, Number(raw?.maxPerDay) || DEFAULT_GROUP_MIRROR_SETTINGS.maxPerDay)),
+        minIntervalMinutes: Math.min(
+            360,
+            Math.max(0, Number(raw?.minIntervalMinutes ?? DEFAULT_GROUP_MIRROR_SETTINGS.minIntervalMinutes))
+        ),
+        startHour: hhmm(raw?.startHour, DEFAULT_GROUP_MIRROR_SETTINGS.startHour),
+        endHour: hhmm(raw?.endHour, DEFAULT_GROUP_MIRROR_SETTINGS.endHour),
+        footerText: typeof raw?.footerText === "string" ? raw.footerText.slice(0, 500) : "",
+        onlyWithMedia: Boolean(raw?.onlyWithMedia),
+    };
+}
+
 export interface StoredAffiliateSettings {
     enabled?: boolean;
     shopee?: {
@@ -113,6 +164,7 @@ export interface StoredAffiliateSettings {
         tag?: string;
     };
     templates?: Partial<AffiliateReplyTemplates>;
+    groupMirror?: Partial<AffiliateGroupMirrorSettings>;
 }
 
 /**

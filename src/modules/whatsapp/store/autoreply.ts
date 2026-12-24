@@ -12,6 +12,7 @@ import { buildCelebrationChatContext } from "@/modules/celebration/chat-context"
 import { tryHandleAdminInstagramWhatsappCommand } from "@/modules/instagram/whatsapp-approval";
 import {
     getPlatformIntegrationStatus,
+    handleGroupOfferMirror,
     hasCandidateUrlsInText,
     processIncomingAffiliateMessage,
     resolveAffiliateEnv,
@@ -182,7 +183,18 @@ async function handleAffiliateMessageForSocket(params: {
 
     const fromMe = Boolean(msg?.key?.fromMe);
     const isGroup = remoteJid.endsWith("@g.us");
-    if (isGroup) return { handled: false };
+    if (isGroup) {
+        if (!fromMe) {
+            await handleGroupOfferMirror({
+                sock,
+                sessionId,
+                msg,
+                affiliateSettings,
+                onBotSentId: (id) => botSentMessageIds.add(id),
+            }).catch((err) => logger.warn("AffiliateMirror", `[${sessionId}] Falha no espelhamento de grupo:`, err));
+        }
+        return { handled: false };
+    }
     if (fromMe && !allowSelfChat) return { handled: false };
 
     const text = extractAffiliateTextFromMessage(msg);

@@ -6,6 +6,7 @@ export * from "./url-validator";
 export * from "./generators";
 export * from "./processor";
 export * from "./public-portal";
+export * from "./group-mirror";
 
 /**
  * Verifica a autenticidade da assinatura HMAC-SHA256 (`X-Webhook-Signature: sha256=<hex>`)

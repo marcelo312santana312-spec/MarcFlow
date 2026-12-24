@@ -5,11 +5,13 @@ import { encryptSecret, maskSecretValue } from "@/lib/crypto-secrets";
 import { waManager } from "@/modules/whatsapp/manager";
 import { ensureAffiliateSocketBound } from "@/modules/whatsapp/store/autoreply";
 import {
+    getGroupMirrorRuntimeStats,
     getPlatformIntegrationStatus,
     IdempotencyStore,
     processIncomingAffiliateMessage,
     resolveAffiliateEnv,
     resolveAffiliateTemplates,
+    resolveGroupMirrorSettings,
     sanitizePortalSlug,
     StoredAffiliateSettings,
 } from "@/modules/affiliate";
@@ -159,6 +161,8 @@ export async function GET(
                     configured: mlStatus.configured,
                 },
                 templates,
+                groupMirror: resolveGroupMirrorSettings(stored),
+                groupMirrorStats: getGroupMirrorRuntimeStats(sessionId),
             },
         });
     } catch (err: any) {
@@ -250,6 +254,10 @@ export async function PUT(
                 ...resolveAffiliateTemplates(prevAffiliate),
                 ...(body.templates || {}),
             },
+            groupMirror:
+                body.groupMirror && typeof body.groupMirror === "object"
+                    ? resolveGroupMirrorSettings({ groupMirror: body.groupMirror })
+                    : prevAffiliate.groupMirror,
         };
 
         const updatedConfig = {

@@ -143,6 +143,7 @@ interface IgAccountOption {
 const PRESET_TIMES: Array<{ label: string; times: string[]; max: number }> = [
     { label: "3x ao dia (09:00, 12:30, 19:00)", times: ["09:00", "12:30", "19:00"], max: 3 },
     { label: "5x picos comerciais (08:30, 11:30, 14:30, 18:30, 20:30)", times: ["08:30", "11:30", "14:30", "18:30", "20:30"], max: 5 },
+    { label: "10x ofertas/dia (08:30 às 21:00)", times: ["08:30", "09:45", "11:00", "12:15", "13:30", "15:00", "16:30", "18:00", "19:30", "21:00"], max: 10 },
     { label: "2x leve (12:00, 20:00)", times: ["12:00", "20:00"], max: 2 },
 ];
 

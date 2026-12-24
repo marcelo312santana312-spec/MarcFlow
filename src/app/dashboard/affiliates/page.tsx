@@ -60,6 +60,7 @@ import {
     AffiliatePublicPortalCard,
     type AffiliatePortalState,
 } from "@/components/affiliate/public-portal-card";
+import { AffiliateGroupMirrorCard } from "@/components/affiliate/group-mirror-card";
 
 interface ConversionRecord {
     id: string;
@@ -552,6 +553,9 @@ export default function AffiliatesPage() {
                         saving={saving}
                     />
                 )}
+
+                {/* Captador Automático de Ofertas de Grupos (Espelho de Promoções) */}
+                {sessionId && <AffiliateGroupMirrorCard sessionId={sessionId} />}
 
                 {/* Histórico Recente de Conversões */}
                 <Card>

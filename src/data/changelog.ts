@@ -16,6 +16,24 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.14.8",
+        date: "2026-12-24",
+        title: "Grupos de Promoções: Captador Automático de Ofertas + Preset 10x/dia",
+        summary: "Novo Captador/Espelho Automático de Ofertas Shopee & Mercado Livre entre grupos com limite diário, horário comercial e anti-duplicadas, mais preset 10 ofertas/dia na Máquina de Postagem.",
+        items: [
+            {
+                category: "feature",
+                title: "Captador Automático de Ofertas de Grupos (Afiliados)",
+                description: "Em Afiliados (/dashboard/affiliates), escolha grupos de origem e seu grupo de destino: o sistema converte links Shopee e Mercado Livre para o seu link de afiliado e reposta mantendo foto/vídeo, respeitando limite diário (ex.: 10/dia), intervalo mínimo, horário comercial e filtro anti-duplicadas de 24h.",
+            },
+            {
+                category: "improvement",
+                title: "Preset '10x ofertas/dia' na Máquina de Postagem",
+                description: "Novo atalho pronto de 10 horários comerciais (08:30 às 21:00) em 1 clique na Máquina de Postagem (/dashboard/autopilot).",
+            },
+        ],
+    },
+    {
         version: "v2.14.7",
         date: "2026-12-24",
         title: "Máquina de Postagem: Agendamento por Semana Toda, Mês Todo & Dias da Semana",
