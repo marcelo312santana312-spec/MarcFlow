@@ -41,7 +41,8 @@ import {
     Cake,
     MessageSquareHeart,
     Palette,
-    Headphones
+    Headphones,
+    ShieldCheck
 } from "lucide-react";
 import { useSidebar } from "./sidebar-context";
 import { getSupportWhatsAppUrl } from "@/lib/support-config";
@@ -96,6 +97,7 @@ export const navGroups: NavGroup[] = [
             { href: "/dashboard/branding", label: "Identidade Visual", icon: Palette, allowedRoles: ["OWNER", "SUPERADMIN"] },
             { href: "/dashboard/plans", label: "Planos & Assinatura", icon: CreditCard, allowedRoles: ["OWNER", "SUPERADMIN"] },
             { href: "/dashboard/sessions/access", label: "Acesso às Sessões", icon: UserPlus, allowedRoles: ["OWNER", "SUPERADMIN"] },
+            { href: "/dashboard/audit", label: "Auditoria & Lixeira", icon: ShieldCheck, allowedRoles: ["OWNER", "SUPERADMIN"] },
             { href: "/dashboard/help", label: "Central de Ajuda", icon: BookOpen },
             {
                 href: getSupportWhatsAppUrl("Olá! Preciso de suporte no MarcFlow."),

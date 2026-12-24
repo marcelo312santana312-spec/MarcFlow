@@ -10,7 +10,7 @@ export async function GET(request: NextRequest, { params }: P) {
     const r = await resolveSession(request, sessionId);
     if (r instanceof NextResponse) return r;
     const flows = await prisma.flow.findMany({
-        where: { sessionId: r.session.id },
+        where: { sessionId: r.session.id, deletedAt: null },
         select: { id: true, name: true, status: true, publishedAt: true, createdAt: true, updatedAt: true, triggers: true },
         orderBy: { updatedAt: "desc" },
     });

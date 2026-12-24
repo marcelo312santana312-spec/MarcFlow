@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { canAccessSession, getAuthenticatedUser } from "@/lib/api-auth";
 import { normalizeBrPhoneDigits } from "@/lib/jid-utils";
 import { getTeamOwnerId } from "../../_helpers";
+import { recordSystemAudit } from "@/lib/system-audit";
 import { z } from "zod";
 import {
     canAccessDealRecord,
@@ -373,8 +374,20 @@ export async function DELETE(
         }
 
         const forcePurge = new URL(req.url).searchParams.get("force") === "true";
+        const ownerId = await getTeamOwnerId(user.id);
+        const actorName = user.name || user.email;
         if (forcePurge && existing.archivedAt && !isStaffRole(user.role)) {
             await prisma.deal.delete({ where: { id } });
+            await recordSystemAudit({
+                ownerId,
+                actorId: user.id,
+                actorName,
+                action: "DEAL_PURGED",
+                resourceType: "DEAL",
+                resourceId: id,
+                resourceName: existing.title,
+                summary: `Card "${existing.title}" excluído permanentemente por ${actorName}.`,
+            });
             return NextResponse.json({
                 status: true,
                 message: "Negócio excluído permanentemente",
@@ -387,13 +400,25 @@ export async function DELETE(
             include: DEAL_INCLUDE,
         });
 
-        await recordDealAudit({
-            dealId: id,
-            userId: user.id,
-            actorName: user.name || user.email,
-            action: "ARCHIVED",
-            summary: `Negócio "${existing.title}" arquivado com histórico preservado.`,
-        });
+        await Promise.all([
+            recordDealAudit({
+                dealId: id,
+                userId: user.id,
+                actorName,
+                action: "ARCHIVED",
+                summary: `Negócio "${existing.title}" arquivado com histórico preservado.`,
+            }),
+            recordSystemAudit({
+                ownerId,
+                actorId: user.id,
+                actorName,
+                action: "DEAL_ARCHIVED",
+                resourceType: "DEAL",
+                resourceId: id,
+                resourceName: existing.title,
+                summary: `Card "${existing.title}" arquivado/enviado à Lixeira por ${actorName}.`,
+            }),
+        ]);
 
         return NextResponse.json({
             status: true,

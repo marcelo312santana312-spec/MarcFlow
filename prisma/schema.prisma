@@ -469,6 +469,7 @@ model Flow {
   draftRevision    Int        @default(0)
   publishedGraph   Json?
   publishedAt      DateTime?
+  deletedAt        DateTime?
   createdAt        DateTime   @default(now())
   updatedAt        DateTime   @updatedAt
 
@@ -950,6 +951,23 @@ model SalesGoal {
 
   @@unique([ownerId, userId, monthKey])
   @@index([ownerId, monthKey])
+}
+
+model SystemAuditLog {
+  id           String   @id @default(cuid())
+  ownerId      String
+  actorId      String?
+  actorName    String
+  action       String   // FLOW_DELETED, FLOW_RESTORED, FLOW_PURGED, SESSION_DISCONNECTED, SESSION_DELETED, DEAL_ARCHIVED, DEAL_RESTORED, PERMISSION_CHANGED
+  resourceType String   // FLOW, SESSION, DEAL, TEAM, SETTINGS
+  resourceId   String?
+  resourceName String?
+  summary      String   @db.Text
+  metadata     Json?
+  createdAt    DateTime @default(now())
+
+  @@index([ownerId, createdAt])
+  @@index([ownerId, resourceType])
 }
 
 model ConversationTicket {

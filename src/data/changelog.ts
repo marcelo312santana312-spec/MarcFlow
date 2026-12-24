@@ -16,6 +16,24 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.14.5",
+        date: "2026-12-24",
+        title: "Auditoria Global de Ações Sensíveis & Lixeira para Fluxos e Cards",
+        summary: "Nova tela 'Auditoria & Lixeira' para gestores rastrearem exclusões/arquivamentos e restaurarem fluxos ou cards do CRM em 1 clique.",
+        items: [
+            {
+                category: "feature",
+                title: "Lixeira segura para Fluxos (soft-delete + restauração em 1 clique)",
+                description: "Excluir um fluxo agora move o fluxo pausado para a Lixeira preservando blocos e gatilhos, permitindo restaurar em 1 clique ou excluir definitivamente.",
+            },
+            {
+                category: "feature",
+                title: "Tela 'Auditoria & Lixeira' (/dashboard/audit)",
+                description: "Centraliza o log global de ações sensíveis (quem excluiu, arquivou ou restaurou) junto com a Lixeira de Fluxos e a Lixeira de Cards do CRM.",
+            },
+        ],
+    },
+    {
         version: "v2.14.4",
         date: "2026-12-24",
         title: "Roleta Automática de Leads (Opcional) com Pausa por Folga/Férias",

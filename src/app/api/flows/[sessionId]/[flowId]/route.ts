@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { ok, fail, resolveFlow } from "@/lib/flow-api";
+import { getTeamOwnerId } from "@/app/api/crm/_helpers";
+import { recordSystemAudit } from "@/lib/system-audit";
 
 type P = { params: Promise<{ sessionId: string; flowId: string }> };
 const TRIGGER_TYPES = ["KEYWORD", "FIRST_MESSAGE", "ANY_MESSAGE"];
@@ -59,9 +61,42 @@ export async function DELETE(request: NextRequest, { params }: P) {
     const { sessionId, flowId } = await params;
     const r = await resolveFlow(request, sessionId, flowId);
     if (r instanceof NextResponse) return r;
-    await prisma.$transaction([
-        prisma.flowNodeStat.deleteMany({ where: { flowId } }),
-        prisma.flow.delete({ where: { id: flowId } }),
-    ]);
-    return ok(null, "Fluxo excluído");
+
+    const permanent = new URL(request.url).searchParams.get("permanent") === "true";
+    const ownerId = await getTeamOwnerId(r.user.id);
+    const actorName = r.user.name || r.user.email || "Usuário";
+
+    if (permanent) {
+        await prisma.$transaction([
+            prisma.flowNodeStat.deleteMany({ where: { flowId } }),
+            prisma.flow.delete({ where: { id: flowId } }),
+        ]);
+        await recordSystemAudit({
+            ownerId,
+            actorId: r.user.id,
+            actorName,
+            action: "FLOW_PURGED",
+            resourceType: "FLOW",
+            resourceId: flowId,
+            resourceName: r.flow.name,
+            summary: `Fluxo "${r.flow.name}" excluído permanentemente da lixeira por ${actorName}.`,
+        });
+        return ok(null, "Fluxo excluído permanentemente");
+    }
+
+    await prisma.flow.update({
+        where: { id: flowId },
+        data: { deletedAt: new Date(), status: "PAUSED" },
+    });
+    await recordSystemAudit({
+        ownerId,
+        actorId: r.user.id,
+        actorName,
+        action: "FLOW_DELETED",
+        resourceType: "FLOW",
+        resourceId: flowId,
+        resourceName: r.flow.name,
+        summary: `Fluxo "${r.flow.name}" movido para a Lixeira por ${actorName} (pode ser restaurado em Auditoria & Lixeira).`,
+    });
+    return ok(null, "Fluxo movido para a Lixeira");
 }
