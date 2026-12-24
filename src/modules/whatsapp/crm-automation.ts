@@ -299,6 +299,97 @@ async function processWeeklyExecutiveReports(now: Date, tz: string) {
     }
 }
 
+async function processAutoRenewals(now: Date) {
+    const pipelines = await prisma.pipeline.findMany({
+        where: {
+            autoRenewalEnabled: true,
+            autoRenewalTargetStageId: { not: null },
+        },
+        select: {
+            id: true,
+            name: true,
+            autoRenewalAfterDays: true,
+            autoRenewalTargetStageId: true,
+            autoRenewalFollowUpDays: true,
+            stages: { select: { id: true, name: true } },
+        },
+    });
+
+    for (const pl of pipelines) {
+        const targetStage = pl.stages.find((s) => s.id === pl.autoRenewalTargetStageId);
+        if (!targetStage) continue;
+
+        const afterDays = Math.max(1, pl.autoRenewalAfterDays || 30);
+        const followUpDays = Math.max(1, pl.autoRenewalFollowUpDays || 330);
+        const cutoff = new Date(now.getTime() - afterDays * 24 * 3600_000);
+
+        const wonDeals = await prisma.deal.findMany({
+            where: {
+                pipelineId: pl.id,
+                status: "WON",
+                archivedAt: null,
+                renewalMovedAt: null,
+                stageId: { not: targetStage.id },
+                updatedAt: { lte: cutoff },
+            },
+            include: {
+                session: { select: { userId: true } },
+            },
+            take: 25,
+        });
+
+        for (const deal of wonDeals) {
+            const baseDate = deal.updatedAt || deal.createdAt;
+            let nextFollowUp = new Date(baseDate.getTime() + followUpDays * 24 * 3600_000);
+            if (nextFollowUp.getTime() <= now.getTime()) {
+                nextFollowUp = new Date(now.getTime() + 24 * 3600_000);
+            }
+
+            try {
+                await Promise.all([
+                    prisma.deal.update({
+                        where: { id: deal.id },
+                        data: {
+                            stageId: targetStage.id,
+                            status: "OPEN",
+                            followUpAt: nextFollowUp,
+                            followUpCount: 0,
+                            renewalMovedAt: now,
+                        },
+                    }),
+                    prisma.dealNote.create({
+                        data: {
+                            dealId: deal.id,
+                            authorName: "MarcFlow Pós-Venda",
+                            content: `🔄 Card movido automaticamente para "${targetStage.name}" após ${afterDays} dias do fechamento. Follow-up de renovação agendado para ${nextFollowUp.toLocaleDateString("pt-BR")}.`,
+                        },
+                    }),
+                    prisma.dealAuditLog.create({
+                        data: {
+                            dealId: deal.id,
+                            actorName: "MarcFlow Pós-Venda",
+                            action: "AUTO_RENEWAL_MOVED",
+                            summary: `Movido automaticamente para "${targetStage.name}" (${afterDays}d pós-fechamento) com follow-up em ${nextFollowUp.toLocaleDateString("pt-BR")}.`,
+                        },
+                    }),
+                ]);
+
+                const notifyUserId = deal.assignedUserId || deal.session.userId;
+                await notifyUserInApp({
+                    userId: notifyUserId,
+                    title: `🔄 Renovação agendada: ${deal.title}`,
+                    message: `Card movido para "${targetStage.name}" com follow-up em ${nextFollowUp.toLocaleDateString("pt-BR")}.`,
+                    type: "CRM_RENEWAL",
+                    href: "/dashboard/crm",
+                });
+                logger.info("CrmAutomation", `Deal ${deal.id} movido automaticamente para renovação (${targetStage.name})`);
+            } catch (err) {
+                logger.error("CrmAutomation", `Falha ao mover deal ${deal.id} para renovação`, err);
+            }
+        }
+    }
+}
+
 export async function runCrmAutomationsTick(): Promise<void> {
     if (crmTickRunning) return;
     crmTickRunning = true;
@@ -306,6 +397,7 @@ export async function runCrmAutomationsTick(): Promise<void> {
         const now = new Date();
         const tz = await getSystemTz();
         await processDealFollowUps(now);
+        await processAutoRenewals(now);
         await processAppointmentReminders(now, tz);
         await processWeeklyExecutiveReports(now, tz);
     } catch (err) {

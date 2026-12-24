@@ -821,9 +821,14 @@ model Subscription {
 model Pipeline {
   id        String   @id @default(cuid())
   userId    String
-  name      String
-  isDefault Boolean  @default(false)
-  createdAt DateTime @default(now())
+  name                       String
+  isDefault                  Boolean  @default(false)
+  autoRenewalEnabled         Boolean  @default(false)
+  autoRenewalAfterDays       Int      @default(30)
+  autoRenewalTargetStageId   String?
+  autoRenewalFollowUpDays    Int      @default(330)
+  hideLostFromStaffAfterDays Int      @default(0)
+  createdAt                  DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -871,6 +876,7 @@ model Deal {
   followUpAt           DateTime?
   followUpCount        Int       @default(0)
   lastInteractionAt    DateTime  @default(now())
+  renewalMovedAt       DateTime?
   archivedAt           DateTime?
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
@@ -930,6 +936,20 @@ model DealAuditLog {
   user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([dealId, createdAt])
+}
+
+model SalesGoal {
+  id               String   @id @default(cuid())
+  ownerId          String
+  userId           String
+  monthKey         String   // "YYYY-MM"
+  targetValueCents Int      @default(0)
+  targetDealsCount Int      @default(0)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([ownerId, userId, monthKey])
+  @@index([ownerId, monthKey])
 }
 
 model ConversationTicket {

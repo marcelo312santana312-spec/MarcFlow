@@ -131,11 +131,30 @@ export async function GET(req: NextRequest) {
             }
         }
 
-        const deals = await prisma.deal.findMany({
+        const rawDeals = await prisma.deal.findMany({
             where,
             orderBy: [{ updatedAt: "desc" }],
             include: DEAL_INCLUDE,
         });
+
+        // Regra de carteira: ocultar cards PERDIDOS do consultor (STAFF) após X dias configurados no funil
+        let deals = rawDeals;
+        if (isStaffRole(user.role) && rawDeals.some((d) => d.status === "LOST")) {
+            const plIds = [...new Set(rawDeals.map((d) => d.pipelineId))];
+            const pls = await prisma.pipeline.findMany({
+                where: { id: { in: plIds } },
+                select: { id: true, hideLostFromStaffAfterDays: true },
+            });
+            const hideMap = new Map(pls.map((p) => [p.id, p.hideLostFromStaffAfterDays || 0]));
+            const nowMs = Date.now();
+            deals = rawDeals.filter((d) => {
+                if (d.status !== "LOST") return true;
+                const maxDays = hideMap.get(d.pipelineId) || 0;
+                if (maxDays <= 0) return true;
+                const ageMs = nowMs - new Date(d.updatedAt).getTime();
+                return ageMs <= maxDays * 24 * 3600_000;
+            });
+        }
 
         // Resolve @lid contacts to real phone numbers in batch for display
         const lidBySession = new Map<string, string[]>();

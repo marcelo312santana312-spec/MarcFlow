@@ -20,6 +20,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CrmExecutiveKpiCard } from "./crm-executive-kpi-card";
+import { CrmSalesGoalsCard } from "./crm-sales-goals-card";
 import { CrmPortfolioReport } from "./crm-portfolio-report";
 import {
     AlertTriangle,
@@ -311,6 +312,12 @@ export function CrmAnalyticsDashboard({
                 pipelineId={currentPipeline?.id}
                 sessionFilter={sessionFilter}
                 agentFilter={agentFilter}
+            />
+
+            {/* Metas Mensais por Consultor & Termômetro */}
+            <CrmSalesGoalsCard
+                pipelineId={currentPipeline?.id}
+                sessionFilter={sessionFilter}
             />
 
             {/* Relatório Completo de Carteira & Jornada dos Leads (Lead a Lead + Excel 3 abas) */}

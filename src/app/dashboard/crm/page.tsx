@@ -98,6 +98,11 @@ interface Pipeline {
     id: string;
     name: string;
     isDefault: boolean;
+    autoRenewalEnabled?: boolean;
+    autoRenewalAfterDays?: number;
+    autoRenewalTargetStageId?: string | null;
+    autoRenewalFollowUpDays?: number;
+    hideLostFromStaffAfterDays?: number;
     stages: PipelineStage[];
 }
 
@@ -271,6 +276,11 @@ export default function CrmPage() {
     const [pipelineForm, setPipelineForm] = useState<{
         id?: string;
         name: string;
+        autoRenewalEnabled: boolean;
+        autoRenewalAfterDays: number;
+        autoRenewalTargetStageId: string;
+        autoRenewalFollowUpDays: number;
+        hideLostFromStaffAfterDays: number;
         stages: Array<{
             id?: string;
             name: string;
@@ -280,7 +290,15 @@ export default function CrmPage() {
             adminOnly: boolean;
             autoMessage: string;
         }>;
-    }>({ name: "", stages: [] });
+    }>({
+        name: "",
+        autoRenewalEnabled: false,
+        autoRenewalAfterDays: 30,
+        autoRenewalTargetStageId: "",
+        autoRenewalFollowUpDays: 330,
+        hideLostFromStaffAfterDays: 0,
+        stages: [],
+    });
     const [savingPipeline, setSavingPipeline] = useState(false);
 
     // CRM Automation Settings Modal
@@ -899,6 +917,11 @@ export default function CrmPage() {
         if (createNew || !currentPipeline) {
             setPipelineForm({
                 name: "",
+                autoRenewalEnabled: false,
+                autoRenewalAfterDays: 30,
+                autoRenewalTargetStageId: "",
+                autoRenewalFollowUpDays: 330,
+                hideLostFromStaffAfterDays: 0,
                 stages: [
                     { name: "Novo Lead", color: "#3B82F6", isWon: false, isLost: false, adminOnly: false, autoMessage: "" },
                     { name: "Em Atendimento", color: "#F59E0B", isWon: false, isLost: false, adminOnly: false, autoMessage: "" },
@@ -911,6 +934,11 @@ export default function CrmPage() {
             setPipelineForm({
                 id: currentPipeline.id,
                 name: currentPipeline.name,
+                autoRenewalEnabled: Boolean(currentPipeline.autoRenewalEnabled),
+                autoRenewalAfterDays: Number(currentPipeline.autoRenewalAfterDays) || 30,
+                autoRenewalTargetStageId: currentPipeline.autoRenewalTargetStageId || "",
+                autoRenewalFollowUpDays: Number(currentPipeline.autoRenewalFollowUpDays) || 330,
+                hideLostFromStaffAfterDays: Number(currentPipeline.hideLostFromStaffAfterDays) || 0,
                 stages: currentPipeline.stages.map((s) => ({
                     id: s.id,
                     name: s.name,
@@ -940,6 +968,11 @@ export default function CrmPage() {
                     id: pipelineForm.id,
                     name: pipelineForm.name.trim(),
                     isDefault: pipelineForm.id ? currentPipeline?.isDefault : pipelines.length === 0,
+                    autoRenewalEnabled: pipelineForm.autoRenewalEnabled,
+                    autoRenewalAfterDays: Math.max(1, Number(pipelineForm.autoRenewalAfterDays) || 30),
+                    autoRenewalTargetStageId: pipelineForm.autoRenewalTargetStageId || null,
+                    autoRenewalFollowUpDays: Math.max(1, Number(pipelineForm.autoRenewalFollowUpDays) || 330),
+                    hideLostFromStaffAfterDays: Math.max(0, Number(pipelineForm.hideLostFromStaffAfterDays) || 0),
                     stages: pipelineForm.stages.map((s, idx) => ({
                         ...(s.id ? { id: s.id } : {}),
                         name: s.name.trim() || `Etapa ${idx + 1}`,
@@ -3398,6 +3431,133 @@ export default function CrmPage() {
                                 </div>
                             ))}
                         </div>
+
+                        {/* Regras Automáticas de Pós-Venda, Renovação & Carteira */}
+                        <div className="space-y-3 rounded-xl border border-indigo-500/30 bg-indigo-500/5 p-3.5">
+                            <div className="flex items-center justify-between gap-2">
+                                <div>
+                                    <p className="text-sm font-semibold">🔄 Regras Automáticas de Pós-Venda, Renovação & Carteira</p>
+                                    <p className="text-xs text-muted-foreground">
+                                        Mova vendas ganhas automaticamente para a coluna de Renovação/Retorno e controle por quanto tempo consultores visualizam cards Perdidos.
+                                    </p>
+                                </div>
+                                <Switch
+                                    checked={pipelineForm.autoRenewalEnabled}
+                                    onCheckedChange={(checked) =>
+                                        setPipelineForm({ ...pipelineForm, autoRenewalEnabled: checked })
+                                    }
+                                />
+                            </div>
+
+                            {pipelineForm.autoRenewalEnabled && (
+                                <div className="grid gap-3 sm:grid-cols-3 pt-1">
+                                    <div className="space-y-1">
+                                        <Label className="text-xs">Mover ganho após (dias)</Label>
+                                        <Input
+                                            type="number"
+                                            min={1}
+                                            max={730}
+                                            className="h-8 text-xs bg-background"
+                                            value={pipelineForm.autoRenewalAfterDays}
+                                            onChange={(e) =>
+                                                setPipelineForm({
+                                                    ...pipelineForm,
+                                                    autoRenewalAfterDays: Number(e.target.value) || 30,
+                                                })
+                                            }
+                                        />
+                                        <p className="text-[10px] text-muted-foreground">Ex.: 30 dias após fechar</p>
+                                    </div>
+                                    <div className="space-y-1">
+                                        <Label className="text-xs">Coluna de destino</Label>
+                                        <Select
+                                            value={pipelineForm.autoRenewalTargetStageId || "NONE"}
+                                            onValueChange={(v) =>
+                                                setPipelineForm({
+                                                    ...pipelineForm,
+                                                    autoRenewalTargetStageId: v === "NONE" ? "" : v,
+                                                })
+                                            }
+                                        >
+                                            <SelectTrigger className="h-8 text-xs bg-background">
+                                                <SelectValue placeholder="Selecione a coluna..." />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                <SelectItem value="NONE">Selecione a etapa...</SelectItem>
+                                                {pipelineForm.stages
+                                                    .filter((s) => Boolean(s.id))
+                                                    .map((s) => (
+                                                        <SelectItem key={s.id} value={s.id!}>
+                                                            {s.name}
+                                                        </SelectItem>
+                                                    ))}
+                                            </SelectContent>
+                                        </Select>
+                                        <p className="text-[10px] text-muted-foreground">Ex.: RENOVAÇÕES</p>
+                                    </div>
+                                    <div className="space-y-1">
+                                        <Label className="text-xs">Follow-up em (dias após venda)</Label>
+                                        <Input
+                                            type="number"
+                                            min={1}
+                                            max={1095}
+                                            className="h-8 text-xs bg-background"
+                                            value={pipelineForm.autoRenewalFollowUpDays}
+                                            onChange={(e) =>
+                                                setPipelineForm({
+                                                    ...pipelineForm,
+                                                    autoRenewalFollowUpDays: Number(e.target.value) || 330,
+                                                })
+                                            }
+                                        />
+                                        <div className="flex flex-wrap gap-1 pt-0.5">
+                                            {[
+                                                { label: "20d", days: 20 },
+                                                { label: "180d", days: 180 },
+                                                { label: "330d (11m)", days: 330 },
+                                            ].map((chip) => (
+                                                <button
+                                                    key={chip.days}
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setPipelineForm({ ...pipelineForm, autoRenewalFollowUpDays: chip.days })
+                                                    }
+                                                    className="rounded border px-1.5 py-0 text-[10px] text-muted-foreground hover:bg-muted hover:text-foreground"
+                                                >
+                                                    {chip.label}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            <div className="border-t border-indigo-500/20 pt-2.5 flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                    <p className="text-xs font-medium">Visibilidade de cards Perdidos para Consultores</p>
+                                    <p className="text-[11px] text-muted-foreground">
+                                        Após X dias como Perdido, o card sai da visão do consultor e fica visível apenas para a Área Central / Gestão (0 = sempre visível).
+                                    </p>
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                    <Input
+                                        type="number"
+                                        min={0}
+                                        max={365}
+                                        className="h-8 w-20 text-xs bg-background text-center"
+                                        value={pipelineForm.hideLostFromStaffAfterDays}
+                                        onChange={(e) =>
+                                            setPipelineForm({
+                                                ...pipelineForm,
+                                                hideLostFromStaffAfterDays: Math.max(0, Number(e.target.value) || 0),
+                                            })
+                                        }
+                                    />
+                                    <span className="text-xs text-muted-foreground">dias</span>
+                                </div>
+                            </div>
+                        </div>
+
                         <DialogFooter>
                             <Button type="button" variant="outline" onClick={() => setPipelineModalOpen(false)}>
                                 Cancelar

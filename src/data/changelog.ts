@@ -16,6 +16,24 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.14.0",
+        date: "2026-12-23",
+        title: "Regras Automáticas de Pós-Venda/Renovação & Metas Mensais por Consultor",
+        summary: "Motor automático para mover vendas ganhas para Renovação/Retorno com follow-up programado, regra de visibilidade de cards Perdidos para consultores e Termômetro de Metas Mensais com projeção no Dashboard do CRM.",
+        items: [
+            {
+                category: "feature",
+                title: "Regras Automáticas de Pós-Venda, Renovação & Carteira por Funil",
+                description: "Em CRM → Editar Funil, configure mover automaticamente cards ganhos após X dias (ex.: 30d) para a etapa de Renovações com follow-up em 11 meses (330d) ou outro ciclo, além de ocultar cards Perdidos dos consultores após X dias mantendo-os visíveis apenas para a área central.",
+            },
+            {
+                category: "feature",
+                title: "Metas Mensais por Consultor + Termômetro & Projeção no Dashboard",
+                description: "Defina metas mensais em R$ e/ou quantidade de fechamentos por consultor, acompanhe barras de progresso da equipe e individuais, selo 'Meta batida 🏆' e projeção automática de fechamento do mês.",
+            },
+        ],
+    },
+    {
         version: "v2.13.9",
         date: "2026-12-23",
         title: "Roteador Multi-IA com Fallback Automático (Créditos Grátis)",

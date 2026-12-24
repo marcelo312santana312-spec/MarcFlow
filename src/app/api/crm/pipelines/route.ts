@@ -23,6 +23,11 @@ const upsertPipelineSchema = z.object({
     id: z.string().optional(),
     name: z.string().min(1),
     isDefault: z.boolean().optional().default(false),
+    autoRenewalEnabled: z.boolean().optional(),
+    autoRenewalAfterDays: z.number().int().min(1).max(730).optional(),
+    autoRenewalTargetStageId: z.string().nullable().optional(),
+    autoRenewalFollowUpDays: z.number().int().min(1).max(1095).optional(),
+    hideLostFromStaffAfterDays: z.number().int().min(0).max(365).optional(),
     stages: z.array(stageInputSchema).optional(),
 });
 
@@ -83,7 +88,17 @@ export async function POST(req: NextRequest) {
         }
 
         const ownerId = await getTeamOwnerId(user.id);
-        const { id, name, isDefault, stages } = parsed.data;
+        const {
+            id,
+            name,
+            isDefault,
+            autoRenewalEnabled,
+            autoRenewalAfterDays,
+            autoRenewalTargetStageId,
+            autoRenewalFollowUpDays,
+            hideLostFromStaffAfterDays,
+            stages,
+        } = parsed.data;
 
         if (isDefault) {
             await prisma.pipeline.updateMany({
@@ -107,7 +122,15 @@ export async function POST(req: NextRequest) {
 
             await prisma.pipeline.update({
                 where: { id },
-                data: { name, isDefault },
+                data: {
+                    name,
+                    isDefault,
+                    ...(autoRenewalEnabled !== undefined && { autoRenewalEnabled }),
+                    ...(autoRenewalAfterDays !== undefined && { autoRenewalAfterDays }),
+                    ...(autoRenewalTargetStageId !== undefined && { autoRenewalTargetStageId: autoRenewalTargetStageId || null }),
+                    ...(autoRenewalFollowUpDays !== undefined && { autoRenewalFollowUpDays }),
+                    ...(hideLostFromStaffAfterDays !== undefined && { hideLostFromStaffAfterDays }),
+                },
             });
 
             if (stages && stages.length > 0) {
