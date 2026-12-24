@@ -1170,6 +1170,12 @@ export function ChatWindow({ sessionId, jid, name, onBack, returnTo }: ChatWindo
                                                         onClick={() => handleDownload(msg.mediaUrl!, `VIDEO-${msg.keyId}.mp4`)}><Download className="h-4 w-4" /></Button>
                                                 </div>
                                             )}
+                                            {msg.type === 'AUDIO' && !msg.mediaUrl && (
+                                                <div className="flex items-center gap-1.5 text-xs italic opacity-75 py-1">
+                                                    <Music className="h-3.5 w-3.5 shrink-0" />
+                                                    <span>Áudio recebido (mídia não disponível)</span>
+                                                </div>
+                                            )}
                                             {msg.type === 'AUDIO' && msg.mediaUrl && (
                                                 <div className="space-y-1.5">
                                                     <AudioPlayer src={msg.mediaUrl} fromMe={msg.fromMe}

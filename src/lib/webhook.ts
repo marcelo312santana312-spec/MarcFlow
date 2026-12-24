@@ -421,10 +421,11 @@ export async function downloadAndSaveMedia(message: WAMessage, sessionId: string
             return null;
         }
 
-        const messageType = Object.keys(messageContent)[0];
+        const MEDIA_TYPES = ['imageMessage', 'videoMessage', 'audioMessage', 'documentMessage', 'stickerMessage'];
+        const messageType = Object.keys(messageContent).find((k) => MEDIA_TYPES.includes(k));
 
-        if (!['imageMessage', 'videoMessage', 'audioMessage', 'documentMessage', 'stickerMessage'].includes(messageType)) {
-            logger.debug("Media", `Message type ${messageType} is not a downloadable media.`);
+        if (!messageType) {
+            logger.debug("Media", `Message keys [${Object.keys(messageContent).join(', ')}] contain no downloadable media.`);
             return null;
         }
 
