@@ -72,16 +72,16 @@ export default async function DashboardPage() {
         if (sessionCuidIds.length > 0) {
             const [openAgg, wonAgg, totalDeals, ticketsCount, fCount, arCount, aiCount] = await Promise.all([
                 prisma.deal.aggregate({
-                    where: { sessionId: { in: sessionCuidIds }, status: "OPEN" },
+                    where: { sessionId: { in: sessionCuidIds }, status: "OPEN", archivedAt: null },
                     _sum: { valueCents: true },
                 }),
                 prisma.deal.aggregate({
-                    where: { sessionId: { in: sessionCuidIds }, status: "WON" },
+                    where: { sessionId: { in: sessionCuidIds }, status: "WON", archivedAt: null },
                     _sum: { valueCents: true },
                     _count: { id: true },
                 }),
                 prisma.deal.count({
-                    where: { sessionId: { in: sessionCuidIds } },
+                    where: { sessionId: { in: sessionCuidIds }, archivedAt: null },
                 }),
                 prisma.conversationTicket.count({
                     where: {

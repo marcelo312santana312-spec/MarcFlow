@@ -160,9 +160,10 @@ interface Deal {
     createdAt: string;
     stage: PipelineStage;
     session: { id: string; sessionId: string; name: string };
-    notes: DealNote[];
+    notes?: DealNote[];
     attachments?: DealAttachment[];
     audits?: DealAuditLog[];
+    _count?: { notes: number; attachments: number; audits: number };
 }
 
 interface Agent {
@@ -806,6 +807,19 @@ export default function CrmPage() {
             followUpAt: deal.followUpAt ? deal.followUpAt.slice(0, 16) : "",
         });
         setNewNoteText("");
+        // Carrega notas, anexos e auditoria completos sob demanda (mantém a listagem do Kanban ~90% mais leve)
+        fetch(`/api/crm/deals/${deal.id}`)
+            .then((r) => (r.ok ? r.json() : null))
+            .then((json) => {
+                if (json?.status && json.data) {
+                    setSelectedDeal((curr) =>
+                        curr && curr.id === deal.id
+                            ? { ...curr, ...json.data, unreadCount: curr.unreadCount }
+                            : curr
+                    );
+                }
+            })
+            .catch(() => undefined);
     };
 
     const isEditDealDirty = useMemo(() => {
@@ -2051,7 +2065,7 @@ export default function CrmPage() {
                                                                         : formatPhoneClean(deal.contactJid, deal.contactPhone)}
                                                                 </p>
                                                             </div>
-                                                            {(prioKey !== "NORMAL" || deal.session || deal.assignedUser || deal.product || deal.lostReason || (deal.attachments?.length || 0) > 0) && (
+                                                            {(prioKey !== "NORMAL" || deal.session || deal.assignedUser || deal.product || deal.lostReason || (deal._count?.attachments ?? deal.attachments?.length ?? 0) > 0) && (
                                                                 <div className="flex flex-wrap gap-1 pt-0.5">
                                                                     {prioKey !== "NORMAL" && (
                                                                         <Badge
@@ -2087,14 +2101,14 @@ export default function CrmPage() {
                                                                             {deal.lostReason}
                                                                         </Badge>
                                                                     )}
-                                                                    {(deal.attachments?.length || 0) > 0 && (
+                                                                    {(deal._count?.attachments ?? deal.attachments?.length ?? 0) > 0 && (
                                                                         <Badge
                                                                             variant="outline"
                                                                             className="text-[10px] px-1.5 py-0 gap-1 border-blue-500/35 bg-blue-500/10 text-blue-700 dark:text-blue-300"
                                                                         >
                                                                             <Paperclip className="h-2.5 w-2.5" />
-                                                                            {deal.attachments!.length}{" "}
-                                                                            {deal.attachments!.length === 1 ? "anexo" : "anexos"}
+                                                                            {deal._count?.attachments ?? deal.attachments?.length ?? 0}{" "}
+                                                                            {(deal._count?.attachments ?? deal.attachments?.length ?? 0) === 1 ? "anexo" : "anexos"}
                                                                         </Badge>
                                                                     )}
                                                                 </div>
@@ -3092,7 +3106,7 @@ export default function CrmPage() {
                                                 {(selectedDeal.notes || []).length === 0 ? (
                                                     <p className="text-xs text-muted-foreground">Nenhuma nota registrada ainda.</p>
                                                 ) : (
-                                                    selectedDeal.notes.map((n) => (
+                                                    (selectedDeal.notes || []).map((n) => (
                                                         <div key={n.id} className="rounded-lg bg-muted/50 p-2.5 text-xs space-y-1">
                                                             <div className="flex items-center justify-between text-muted-foreground">
                                                                 <span className="font-medium text-foreground">

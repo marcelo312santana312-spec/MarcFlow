@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
 import { Bot, ArrowRight, Loader2 } from "lucide-react";
+import { MarcFlowLogo } from "@/components/brand/marcflow-logo";
 import Link from 'next/link';
 
 const formSchema = z.object({
@@ -97,9 +98,7 @@ function LoginForm() {
 
       <div className="relative z-10 w-full max-w-md p-4 animate-in fade-in zoom-in-95 duration-500">
         <div className="flex flex-col items-center mb-8">
-          <div className="relative flex h-16 w-16 mb-4 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-400 to-primary text-white shadow-lg shadow-primary/30">
-            <Bot className="h-8 w-8" />
-          </div>
+          <MarcFlowLogo className="h-16 w-16 mb-4 shadow-lg shadow-emerald-950/30 rounded-2xl" />
           <h1 className="text-3xl font-bold tracking-tight text-foreground">Bem-vindo de volta</h1>
           <p className="text-muted-foreground mt-2">Entre na sua conta do MarcFlow</p>
         </div>

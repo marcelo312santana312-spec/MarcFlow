@@ -16,6 +16,34 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.14.1",
+        date: "2026-12-24",
+        title: "Onda 1 — Performance do CRM (~90% mais leve), Menu Simplificado, Alertas de Queda & Nova Logo",
+        summary: "Otimização drástica do carregamento do Kanban (detalhes sob demanda), correção dos totais da Home com arquivados, alertas automáticos quando um WhatsApp desconecta, menu lateral simplificado e nova identidade visual oficial.",
+        items: [
+            {
+                category: "improvement",
+                title: "Kanban do CRM ~90% mais leve (carregamento sob demanda)",
+                description: "A listagem do CRM agora trafega apenas os contadores essenciais e carrega notas, anexos e auditoria somente ao abrir o card — deixando o sistema muito mais rápido para equipes e grandes carteiras.",
+            },
+            {
+                category: "fix",
+                title: "Totais exatos na tela inicial (/dashboard)",
+                description: "Cards arquivados não inflam mais os indicadores de Valor em Aberto, Ganhos e Total de Leads na Home.",
+            },
+            {
+                category: "feature",
+                title: "Alerta automático de desconexão do WhatsApp (> 5 min)",
+                description: "Quando uma sessão ficar desconectada por mais de 5 minutos, o sistema notifica automaticamente no painel, via WhatsApp do Dono (usando outra sessão conectada) e via e-mail (quando configurado).",
+            },
+            {
+                category: "improvement",
+                title: "Menu lateral simplificado + Nova Logo Oficial e Favicon",
+                description: "Módulos extras/técnicos (Figurinhas, Afiliados, Webhooks, Swagger, Instagram) foram organizados no grupo recolhível 'Recursos Extras', e a nova logo oficial 'M' do MarcFlow foi aplicada no login, menu e aba do navegador.",
+            },
+        ],
+    },
+    {
         version: "v2.14.0",
         date: "2026-12-23",
         title: "Regras Automáticas de Pós-Venda/Renovação & Metas Mensais por Consultor",

@@ -78,39 +78,24 @@ export const navGroups: NavGroup[] = [
         ],
     },
     {
-        label: "Canais & Campanhas",
+        label: "WhatsApp & Automação",
         items: [
             { href: "/dashboard/sessions", label: "Conexões WhatsApp", icon: QrCode, allowedRoles: ["OWNER", "SUPERADMIN"] },
-            { href: "/dashboard/instagram", label: "Instagram (Posts & Stories)", icon: Instagram, allowedRoles: ["OWNER", "SUPERADMIN"] },
-            { href: "/dashboard/autopilot", label: "Máquina de Vendas (Auto-Post)", icon: Rocket, allowedRoles: ["OWNER", "SUPERADMIN"] },
-            { href: "/dashboard/celebrations", label: "Aniversários & Forms IA", icon: Cake, allowedRoles: ["OWNER", "SUPERADMIN"] },
-            { href: "/dashboard/broadcast", label: "Disparos em Massa", icon: Megaphone, allowedRoles: ["OWNER", "SUPERADMIN"] },
-            { href: "/dashboard/labels", label: "Etiquetas", icon: Tag, allowedRoles: ["OWNER", "SUPERADMIN"] },
-            { href: "/dashboard/groups", label: "Grupos", icon: Users, allowedRoles: ["OWNER", "SUPERADMIN"] },
-            { href: "/dashboard/archive", label: "Exportar Conversas", icon: DatabaseBackup, allowedRoles: ["OWNER", "SUPERADMIN"] },
-        ],
-    },
-    {
-        label: "Automação & IA",
-        items: [
-            { href: "/dashboard/ai-studio", label: "Estúdio IA", icon: Sparkles, allowedRoles: ["OWNER", "SUPERADMIN"] },
             { href: "/dashboard/flows", label: "Fluxos de Conversa", icon: Workflow, allowedRoles: ["OWNER", "SUPERADMIN"] },
             { href: "/dashboard/autoreply", label: "Resposta Automática", icon: MessageCircleReply, allowedRoles: ["OWNER", "SUPERADMIN"] },
-            { href: "/dashboard/bot-settings", label: "Configurações do Bot", icon: Bot, allowedRoles: ["OWNER", "SUPERADMIN"] },
+            { href: "/dashboard/bot-settings", label: "Configurações do Bot & IA", icon: Bot, allowedRoles: ["OWNER", "SUPERADMIN"] },
+            { href: "/dashboard/broadcast", label: "Disparos em Massa", icon: Megaphone, allowedRoles: ["OWNER", "SUPERADMIN"] },
             { href: "/dashboard/scheduler", label: "Agendador", icon: CalendarClock, allowedRoles: ["OWNER", "SUPERADMIN"] },
-            { href: "/dashboard/affiliates", label: "Links de Afiliados", icon: ShoppingBag, allowedRoles: ["OWNER", "SUPERADMIN"] },
-            { href: "/dashboard/profile", label: "Perfil do WhatsApp", icon: UserCircle, allowedRoles: ["OWNER", "SUPERADMIN"] },
-            { href: "/dashboard/sticker", label: "Criador de Figurinhas", icon: ImageIcon, allowedRoles: ["OWNER", "SUPERADMIN"] },
+            { href: "/dashboard/labels", label: "Etiquetas", icon: Tag, allowedRoles: ["OWNER", "SUPERADMIN"] },
         ],
     },
     {
-        label: "Empresa & Planos",
+        label: "Empresa & Suporte",
         items: [
             { href: "/dashboard/team", label: "Equipe & Atendentes", icon: Users, allowedRoles: ["OWNER", "SUPERADMIN"] },
             { href: "/dashboard/branding", label: "Identidade Visual", icon: Palette, allowedRoles: ["OWNER", "SUPERADMIN"] },
             { href: "/dashboard/plans", label: "Planos & Assinatura", icon: CreditCard, allowedRoles: ["OWNER", "SUPERADMIN"] },
             { href: "/dashboard/sessions/access", label: "Acesso às Sessões", icon: UserPlus, allowedRoles: ["OWNER", "SUPERADMIN"] },
-            { href: "/dashboard/media", label: "Gerenciador de Mídia", icon: HardDrive, allowedRoles: ["OWNER", "SUPERADMIN"] },
             { href: "/dashboard/help", label: "Central de Ajuda", icon: BookOpen },
             {
                 href: getSupportWhatsAppUrl("Olá! Preciso de suporte no MarcFlow."),
@@ -123,13 +108,28 @@ export const navGroups: NavGroup[] = [
         ],
     },
     {
-        label: "Desenvolvedor & Sistema",
+        label: "Recursos Extras",
         items: [
-            { href: "/dashboard/admin", label: "Gestão SaaS (Clientes)", icon: Crown, superadminOnly: true },
-            { href: "/dashboard/feedback", label: "Dúvidas & Sugestões", icon: MessageSquareHeart, superadminOnly: true },
+            { href: "/dashboard/ai-studio", label: "Estúdio IA", icon: Sparkles, allowedRoles: ["OWNER", "SUPERADMIN"] },
+            { href: "/dashboard/groups", label: "Grupos", icon: Users, allowedRoles: ["OWNER", "SUPERADMIN"] },
+            { href: "/dashboard/archive", label: "Exportar Conversas", icon: DatabaseBackup, allowedRoles: ["OWNER", "SUPERADMIN"] },
+            { href: "/dashboard/media", label: "Gerenciador de Mídia", icon: HardDrive, allowedRoles: ["OWNER", "SUPERADMIN"] },
+            { href: "/dashboard/profile", label: "Perfil do WhatsApp", icon: UserCircle, allowedRoles: ["OWNER", "SUPERADMIN"] },
+            { href: "/dashboard/instagram", label: "Instagram (Posts & Stories)", icon: Instagram, allowedRoles: ["OWNER", "SUPERADMIN"] },
+            { href: "/dashboard/autopilot", label: "Máquina de Vendas (Auto-Post)", icon: Rocket, allowedRoles: ["OWNER", "SUPERADMIN"] },
+            { href: "/dashboard/celebrations", label: "Aniversários & Forms IA", icon: Cake, allowedRoles: ["OWNER", "SUPERADMIN"] },
+            { href: "/dashboard/affiliates", label: "Links de Afiliados", icon: ShoppingBag, allowedRoles: ["OWNER", "SUPERADMIN"] },
+            { href: "/dashboard/sticker", label: "Criador de Figurinhas", icon: ImageIcon, allowedRoles: ["OWNER", "SUPERADMIN"] },
             { href: "/dashboard/webhooks", label: "Webhooks & API", icon: Webhook, allowedRoles: ["OWNER", "SUPERADMIN"] },
             { href: "/docs", label: "Documentação da API", icon: FileText, allowedRoles: ["OWNER", "SUPERADMIN"] },
             { href: "/swagger", label: "Swagger UI", icon: Code, external: true, allowedRoles: ["OWNER", "SUPERADMIN"] },
+        ],
+    },
+    {
+        label: "Administração SaaS",
+        items: [
+            { href: "/dashboard/admin", label: "Gestão SaaS (Clientes)", icon: Crown, superadminOnly: true },
+            { href: "/dashboard/feedback", label: "Dúvidas & Sugestões", icon: MessageSquareHeart, superadminOnly: true },
             { href: "/dashboard/users", label: "Usuários do Sistema", icon: Users, superadminOnly: true },
             { href: "/dashboard/system-monitor", label: "Monitor do Sistema", icon: Activity, superadminOnly: true },
             { href: "/dashboard/notifications", label: "Notificações", icon: Bell, superadminOnly: true },
@@ -144,7 +144,9 @@ export function SidebarNav() {
     // @ts-ignore
     const userRole = session?.user?.role;
 
-    const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+    const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({
+        "Recursos Extras": true,
+    });
     const [mounted, setMounted] = useState(false);
 
     useEffect(() => {
@@ -152,7 +154,7 @@ export function SidebarNav() {
         try {
             const saved = localStorage.getItem("marcflow_collapsed_groups");
             if (saved) {
-                setCollapsedGroups(JSON.parse(saved));
+                setCollapsedGroups({ "Recursos Extras": true, ...JSON.parse(saved) });
             }
         } catch {}
     }, []);

@@ -9,6 +9,10 @@ import { waManager } from "./manager";
 
 let crmTickRunning = false;
 const notifiedDueAppointments = new Set<string>();
+const sessionDisconnectedSince = new Map<string, number>();
+const sessionDisconnectAlertedAt = new Map<string, number>();
+const DISCONNECT_ALERT_GRACE_MS = 5 * 60_000;     // 5 min desconectada antes de alertar
+const DISCONNECT_ALERT_COOLDOWN_MS = 4 * 3600_000; // no máximo 1 alerta a cada 4h por sessão
 
 export async function notifyUserInApp(params: {
     userId: string;
@@ -390,6 +394,111 @@ async function processAutoRenewals(now: Date) {
     }
 }
 
+async function processDisconnectedSessionAlerts(now: Date) {
+    const [sessions, credsRows] = await Promise.all([
+        prisma.session.findMany({
+            select: {
+                id: true,
+                sessionId: true,
+                name: true,
+                status: true,
+                userId: true,
+                config: true,
+                user: { select: { email: true, name: true } },
+            },
+        }),
+        prisma.authState.findMany({
+            where: { id: "creds" },
+            select: { sessionId: true },
+        }),
+    ]);
+
+    const sessionsWithCreds = new Set(credsRows.map((r) => r.sessionId));
+    const nowMs = now.getTime();
+    const connectedByUser = new Map<string, string[]>();
+    for (const s of sessions) {
+        const inst = waManager.getInstance(s.sessionId);
+        const liveConnected = inst?.status === "CONNECTED" && Boolean(inst.socket);
+        if (liveConnected) {
+            sessionDisconnectedSince.delete(s.id);
+            const list = connectedByUser.get(s.userId) || [];
+            list.push(s.sessionId);
+            connectedByUser.set(s.userId, list);
+        }
+    }
+
+    for (const s of sessions) {
+        // Ignora sessões que nunca tiveram QR escaneado (sem credenciais salvas)
+        if (!sessionsWithCreds.has(s.sessionId) && !sessionsWithCreds.has(s.id)) continue;
+
+        const inst = waManager.getInstance(s.sessionId);
+        const liveConnected = inst?.status === "CONNECTED" && Boolean(inst.socket);
+        if (liveConnected) continue;
+
+        const since = sessionDisconnectedSince.get(s.id);
+        if (!since) {
+            sessionDisconnectedSince.set(s.id, nowMs);
+            continue;
+        }
+        if (nowMs - since < DISCONNECT_ALERT_GRACE_MS) continue;
+
+        const lastAlerted = sessionDisconnectAlertedAt.get(s.id) || 0;
+        if (nowMs - lastAlerted < DISCONNECT_ALERT_COOLDOWN_MS) continue;
+
+        sessionDisconnectAlertedAt.set(s.id, nowMs);
+        const sessionLabel = s.name || s.sessionId;
+        const reconnectUrl = `${process.env.NEXT_PUBLIC_APP_URL || "https://marcflow.marctech.me"}/dashboard/sessions`;
+
+        // 1. Notificação in-app
+        await notifyUserInApp({
+            userId: s.userId,
+            title: `⚠️ WhatsApp desconectado: ${sessionLabel}`,
+            message: `A sessão "${sessionLabel}" está desconectada há mais de 5 minutos. Clique para reconectar o QR Code.`,
+            type: "SESSION_DISCONNECTED",
+            href: "/dashboard/sessions",
+        });
+
+        // 2. Alerta externo via WhatsApp do Dono (usando outra sessão conectada da mesma conta, se disponível)
+        const crmCfg = redactCrmSettings((s.config as any)?.crm);
+        const ownerPhoneDigits = (crmCfg.weeklyReportPhone || "").replace(/\D/g, "");
+        const otherConnected = (connectedByUser.get(s.userId) || []).find((slug) => slug !== s.sessionId);
+        if (ownerPhoneDigits.length >= 10 && otherConnected) {
+            const otherInst = waManager.getInstance(otherConnected);
+            if (otherInst?.socket && otherInst.status === "CONNECTED") {
+                const targetDigits = ownerPhoneDigits.startsWith("55") ? ownerPhoneDigits : `55${ownerPhoneDigits}`;
+                const alertMsg =
+                    `⚠️ *MarcFlow — Alerta de Desconexão*\n\n` +
+                    `A sessão *${sessionLabel}* está desconectada há mais de 5 minutos.\n\n` +
+                    `👉 Acesse para reconectar o QR Code:\n${reconnectUrl}`;
+                await (otherInst.socket as WASocket)
+                    .sendMessage(`${targetDigits}@s.whatsapp.net`, { text: alertMsg })
+                    .catch((e) => logger.warn("CrmAutomation", `Falha ao enviar alerta WhatsApp de desconexão: ${e}`));
+            }
+        }
+
+        // 3. Alerta externo por E-mail via Resend (se RESEND_API_KEY estiver configurada no ambiente)
+        const resendKey = (process.env.RESEND_API_KEY || "").trim();
+        const fromEmail = (process.env.ALERT_FROM_EMAIL || "MarcFlow Alertas <alertas@marctech.me>").trim();
+        if (resendKey && s.user?.email) {
+            fetch("https://api.resend.com/emails", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    Authorization: `Bearer ${resendKey}`,
+                },
+                body: JSON.stringify({
+                    from: fromEmail,
+                    to: [s.user.email],
+                    subject: `⚠️ MarcFlow: WhatsApp "${sessionLabel}" desconectado`,
+                    html: `<p>Olá ${s.user.name || ""},</p><p>A sessão do WhatsApp <strong>${sessionLabel}</strong> está desconectada há mais de 5 minutos.</p><p><a href="${reconnectUrl}">Clique aqui para reconectar o QR Code</a> e manter seus atendimentos funcionando.</p>`,
+                }),
+            }).catch((e) => logger.warn("CrmAutomation", `Falha ao enviar e-mail de desconexão: ${e}`));
+        }
+
+        logger.warn("CrmAutomation", `Alerta de desconexão disparado para sessão ${sessionLabel} (${s.sessionId})`);
+    }
+}
+
 export async function runCrmAutomationsTick(): Promise<void> {
     if (crmTickRunning) return;
     crmTickRunning = true;
@@ -398,6 +507,7 @@ export async function runCrmAutomationsTick(): Promise<void> {
         const tz = await getSystemTz();
         await processDealFollowUps(now);
         await processAutoRenewals(now);
+        await processDisconnectedSessionAlerts(now);
         await processAppointmentReminders(now, tz);
         await processWeeklyExecutiveReports(now, tz);
     } catch (err) {

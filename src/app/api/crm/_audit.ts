@@ -14,6 +14,24 @@ export const DEAL_INCLUDE = {
     audits: { orderBy: { createdAt: "desc" as const }, take: 40 },
 };
 
+/**
+ * Versão leve para listagem do Kanban (evita trafegar centenas de notas/anexos/auditorias a cada 25s).
+ * Os detalhes completos são carregados sob demanda via GET /api/crm/deals/[id] ao abrir o card.
+ */
+export const DEAL_LIST_INCLUDE = {
+    stage: true,
+    session: { select: { id: true, sessionId: true, name: true } },
+    assignedUser: { select: { id: true, name: true, email: true, role: true } },
+    product: { select: { id: true, name: true, priceCents: true, stockQty: true } },
+    _count: {
+        select: {
+            notes: true,
+            attachments: true,
+            audits: true,
+        },
+    },
+};
+
 export function formatCentsBRL(cents: number): string {
     return (cents / 100).toLocaleString("pt-BR", {
         style: "currency",

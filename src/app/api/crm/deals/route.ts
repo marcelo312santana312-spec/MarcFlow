@@ -14,6 +14,7 @@ import {
 } from "../_helpers";
 import {
     DEAL_INCLUDE,
+    DEAL_LIST_INCLUDE,
     formatCentsBRL,
     isStaffRole,
     recordDealAudit,
@@ -134,7 +135,7 @@ export async function GET(req: NextRequest) {
         const rawDeals = await prisma.deal.findMany({
             where,
             orderBy: [{ updatedAt: "desc" }],
-            include: DEAL_INCLUDE,
+            include: DEAL_LIST_INCLUDE,
         });
 
         // Regra de carteira: ocultar cards PERDIDOS do consultor (STAFF) após X dias configurados no funil
