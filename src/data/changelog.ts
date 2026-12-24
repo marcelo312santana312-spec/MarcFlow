@@ -16,6 +16,29 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.14.7",
+        date: "2026-12-24",
+        title: "Máquina de Postagem: Agendamento por Semana Toda, Mês Todo & Dias da Semana",
+        summary: "Agora é possível escolher os dias da semana, editar automações existentes e programar em 1 clique todas as postagens para a semana toda (7 dias) ou mês todo (30 dias).",
+        items: [
+            {
+                category: "feature",
+                title: "Agendar Semana Toda (7d) ou Mês Todo (30d) em 1 clique",
+                description: "Na Máquina de Postagem (/dashboard/autopilot), tanto ao criar/editar quanto diretamente no card da automação, você escolhe programar para 2 dias, Semana toda (7 dias) ou Mês todo (30 dias).",
+            },
+            {
+                category: "feature",
+                title: "Seletor de Dias da Semana + Edição de Regras",
+                description: "Escolha exatamente quais dias da semana postar (Todos os dias, Seg a Sex, Seg/Qua/Sex, Fins de semana ou personalizado) e edite qualquer automação já criada sem precisar recriá-la.",
+            },
+            {
+                category: "improvement",
+                title: "Chat Mobile & Compositor Otimizados",
+                description: "Menu de 3 pontos na caixa de conversa, cabeçalho mobile limpo (nome completo visível), tela cheia no celular e ocultação do botão flutuante na tela de Conversas.",
+            },
+        ],
+    },
+    {
         version: "v2.14.6",
         date: "2026-12-24",
         title: "Arquivar Conversas e Grupos no Chat (Estilo WhatsApp)",

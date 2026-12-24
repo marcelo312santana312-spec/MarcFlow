@@ -24,6 +24,8 @@ import {
     Loader2,
     KeyRound,
     CalendarClock,
+    CalendarDays,
+    Pencil,
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -144,6 +146,37 @@ const PRESET_TIMES: Array<{ label: string; times: string[]; max: number }> = [
     { label: "2x leve (12:00, 20:00)", times: ["12:00", "20:00"], max: 2 },
 ];
 
+const WEEKDAYS_LIST = [
+    { day: 0, short: "Dom" },
+    { day: 1, short: "Seg" },
+    { day: 2, short: "Ter" },
+    { day: 3, short: "Qua" },
+    { day: 4, short: "Qui" },
+    { day: 5, short: "Sex" },
+    { day: 6, short: "Sáb" },
+];
+
+const DAY_PRESETS: Array<{ label: string; days: number[] }> = [
+    { label: "Todos os dias", days: [0, 1, 2, 3, 4, 5, 6] },
+    { label: "Seg a Sex", days: [1, 2, 3, 4, 5] },
+    { label: "Seg, Qua e Sex", days: [1, 3, 5] },
+    { label: "Fins de semana", days: [0, 6] },
+];
+
+const HORIZON_PRESETS: Array<{ label: string; desc: string; daysAhead: number }> = [
+    { label: "Hoje e amanhã", desc: "Próximos 2 dias", daysAhead: 1 },
+    { label: "Semana toda", desc: "Próximos 7 dias", daysAhead: 6 },
+    { label: "Mês todo", desc: "Próximos 30 dias", daysAhead: 29 },
+];
+
+function formatDaysOfWeek(days?: number[] | null): string {
+    if (!Array.isArray(days) || days.length === 0 || days.length === 7) return "Todos os dias";
+    const sorted = [...new Set(days)].sort((a, b) => a - b);
+    if (sorted.join(",") === "1,2,3,4,5") return "Seg a Sex";
+    if (sorted.join(",") === "0,6") return "Fins de semana";
+    return sorted.map((d) => WEEKDAYS_LIST.find((w) => w.day === d)?.short || String(d)).join(", ");
+}
+
 const CHANNEL_LABEL: Record<string, string> = {
     WA_STATUS: "Status WhatsApp",
     WA_GROUP: "Grupo WhatsApp",
@@ -194,8 +227,9 @@ export default function AutoPilotPage() {
     const [uploadingItem, setUploadingItem] = useState(false);
     const fileRef = useRef<HTMLInputElement | null>(null);
 
-    // Modal: Nova Regra Automática
+    // Modal: Nova / Editar Regra Automática
     const [ruleModalOpen, setRuleModalOpen] = useState(false);
+    const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
     const [ruleForm, setRuleForm] = useState({
         libraryId: "",
         name: "",
@@ -205,6 +239,8 @@ export default function AutoPilotPage() {
         instagramAccountIds: [] as string[],
         instagramPostTypes: ["STORY", "FEED", "REELS"] as Array<"STORY" | "FEED" | "REELS">,
         scheduleTimesText: "09:00, 12:30, 19:00",
+        daysOfWeek: [0, 1, 2, 3, 4, 5, 6] as number[],
+        daysAhead: 6,
         maxPostsPerDay: "3",
         recycleOld: true,
         convertAffiliateLinks: true,
@@ -472,6 +508,7 @@ export default function AutoPilotPage() {
     function openNewRuleModal(defaultLibraryId?: string) {
         const libId = defaultLibraryId || availableLibraries[0]?.id || "";
         const selectedLib = availableLibraries.find((l) => l.id === libId);
+        setEditingRuleId(null);
         setRuleForm({
             libraryId: libId,
             name: selectedLib ? `Auto-Post ${selectedLib.name}` : "Minha Máquina de Vendas",
@@ -481,6 +518,8 @@ export default function AutoPilotPage() {
             instagramAccountIds: igAccounts.length > 0 ? [igAccounts[0].id] : [],
             instagramPostTypes: ["STORY", "FEED", "REELS"],
             scheduleTimesText: "09:00, 12:30, 19:00",
+            daysOfWeek: [0, 1, 2, 3, 4, 5, 6],
+            daysAhead: 6,
             maxPostsPerDay: "3",
             recycleOld: true,
             convertAffiliateLinks: true,
@@ -488,6 +527,33 @@ export default function AutoPilotPage() {
             resellerWhatsapp: "",
             resellerCoupon: "",
             captionTemplate: "",
+            runNow: true,
+        });
+        setRuleModalOpen(true);
+    }
+
+    function openEditRuleModal(rule: AutoPostRuleRow) {
+        setEditingRuleId(rule.id);
+        setRuleForm({
+            libraryId: rule.libraryId,
+            name: rule.name,
+            whatsappSessionId: rule.whatsappSessionId || "",
+            postWhatsappStatus: Boolean(rule.postWhatsappStatus),
+            whatsappGroupJids: Array.isArray(rule.whatsappGroupJids) ? rule.whatsappGroupJids : [],
+            instagramAccountIds: Array.isArray(rule.instagramAccountIds) ? rule.instagramAccountIds : [],
+            instagramPostTypes: (Array.isArray(rule.instagramPostTypes) && rule.instagramPostTypes.length > 0
+                ? rule.instagramPostTypes
+                : ["STORY", "FEED", "REELS"]) as Array<"STORY" | "FEED" | "REELS">,
+            scheduleTimesText: Array.isArray(rule.scheduleTimes) ? rule.scheduleTimes.join(", ") : "09:00, 12:30, 19:00",
+            daysOfWeek: Array.isArray(rule.daysOfWeek) && rule.daysOfWeek.length > 0 ? rule.daysOfWeek : [0, 1, 2, 3, 4, 5, 6],
+            daysAhead: 6,
+            maxPostsPerDay: String(rule.maxPostsPerDay || 3),
+            recycleOld: Boolean(rule.recycleOld),
+            convertAffiliateLinks: Boolean(rule.convertAffiliateLinks),
+            resellerLink: rule.resellerLink || "",
+            resellerWhatsapp: rule.resellerWhatsapp || "",
+            resellerCoupon: rule.resellerCoupon || "",
+            captionTemplate: rule.captionTemplate || "",
             runNow: true,
         });
         setRuleModalOpen(true);
@@ -504,9 +570,57 @@ export default function AutoPilotPage() {
             toast.error("Informe pelo menos um horário válido no formato HH:MM (ex: 09:00, 12:30).");
             return;
         }
+        if (ruleForm.daysOfWeek.length === 0) {
+            toast.error("Selecione pelo menos um dia da semana.");
+            return;
+        }
 
         setSavingRule(true);
         try {
+            if (editingRuleId) {
+                const res = await fetch(`/api/autopilot/rules/${editingRuleId}`, {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        name: ruleForm.name,
+                        whatsappSessionId: ruleForm.whatsappSessionId || null,
+                        postWhatsappStatus: ruleForm.postWhatsappStatus,
+                        whatsappGroupJids: ruleForm.whatsappGroupJids,
+                        instagramAccountIds: ruleForm.instagramAccountIds,
+                        instagramPostTypes: ruleForm.instagramPostTypes,
+                        scheduleTimes: times,
+                        daysOfWeek: ruleForm.daysOfWeek,
+                        maxPostsPerDay: Math.max(1, Number(ruleForm.maxPostsPerDay) || 3),
+                        recycleOld: ruleForm.recycleOld,
+                        convertAffiliateLinks: ruleForm.convertAffiliateLinks,
+                        resellerLink: ruleForm.resellerLink || null,
+                        resellerWhatsapp: ruleForm.resellerWhatsapp || null,
+                        resellerCoupon: ruleForm.resellerCoupon || null,
+                        captionTemplate: ruleForm.captionTemplate || null,
+                    }),
+                });
+                const json = await res.json();
+                if (!res.ok || !json.status) {
+                    toast.error(json.error || "Não foi possível atualizar a automação.");
+                    return;
+                }
+                if (ruleForm.runNow) {
+                    const runRes = await fetch(`/api/autopilot/rules/${editingRuleId}/run`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ daysAhead: ruleForm.daysAhead }),
+                    });
+                    const runJson = await runRes.json().catch(() => null);
+                    toast.success(runJson?.message || "Automação atualizada e agendada!");
+                } else {
+                    toast.success("Automação atualizada!");
+                }
+                setRuleModalOpen(false);
+                setEditingRuleId(null);
+                await loadAll();
+                return;
+            }
+
             const res = await fetch("/api/autopilot/rules", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
@@ -519,7 +633,8 @@ export default function AutoPilotPage() {
                     instagramAccountIds: ruleForm.instagramAccountIds,
                     instagramPostTypes: ruleForm.instagramPostTypes,
                     scheduleTimes: times,
-                    daysOfWeek: [0, 1, 2, 3, 4, 5, 6],
+                    daysOfWeek: ruleForm.daysOfWeek,
+                    daysAhead: ruleForm.daysAhead,
                     maxPostsPerDay: Math.max(1, Number(ruleForm.maxPostsPerDay) || 3),
                     recycleOld: ruleForm.recycleOld,
                     convertAffiliateLinks: ruleForm.convertAffiliateLinks,
@@ -539,16 +654,20 @@ export default function AutoPilotPage() {
             setRuleModalOpen(false);
             await loadAll();
         } catch {
-            toast.error("Erro ao criar automação.");
+            toast.error("Erro ao salvar automação.");
         } finally {
             setSavingRule(false);
         }
     }
 
-    async function handleRunRuleNow(ruleId: string) {
+    async function handleRunRuleNow(ruleId: string, daysAhead = 6) {
         setBusyId(ruleId);
         try {
-            const res = await fetch(`/api/autopilot/rules/${ruleId}/run`, { method: "POST" });
+            const res = await fetch(`/api/autopilot/rules/${ruleId}/run`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ daysAhead }),
+            });
             const json = await res.json();
             if (json.status) {
                 toast.success(json.message || "Fila preenchida!");
@@ -741,20 +860,41 @@ export default function AutoPilotPage() {
                                                     )}
                                                 </div>
                                                 <CardDescription className="mt-1">
-                                                    Repositório: <strong>{rule.library.name}</strong> ({rule.library._count?.items ?? 0} mídias) • Horários:{" "}
+                                                    Repositório: <strong>{rule.library.name}</strong> ({rule.library._count?.items ?? 0} mídias) •{" "}
+                                                    <strong>{formatDaysOfWeek(rule.daysOfWeek)}</strong> • Horários:{" "}
                                                     <span className="font-mono">{times.join(", ")}</span> (até {rule.maxPostsPerDay}/dia)
                                                 </CardDescription>
                                             </div>
 
-                                            <div className="flex flex-wrap items-center gap-2">
+                                            <div className="flex flex-wrap items-center gap-1.5">
                                                 <Button
                                                     size="sm"
                                                     variant="outline"
                                                     disabled={busy}
-                                                    onClick={() => void handleRunRuleNow(rule.id)}
+                                                    onClick={() => void handleRunRuleNow(rule.id, 6)}
+                                                    title="Programar todas as postagens para os próximos 7 dias"
                                                 >
                                                     {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" /> : <Play className="h-3.5 w-3.5 mr-1.5" />}
-                                                    Agendar próximos horários
+                                                    Agendar Semana (7d)
+                                                </Button>
+                                                <Button
+                                                    size="sm"
+                                                    variant="secondary"
+                                                    disabled={busy}
+                                                    onClick={() => void handleRunRuleNow(rule.id, 29)}
+                                                    title="Programar todas as postagens para os próximos 30 dias"
+                                                >
+                                                    <CalendarDays className="h-3.5 w-3.5 mr-1.5" />
+                                                    Agendar Mês (30d)
+                                                </Button>
+                                                <Button
+                                                    size="icon"
+                                                    variant="ghost"
+                                                    title="Editar horários e dias da semana"
+                                                    disabled={busy}
+                                                    onClick={() => openEditRuleModal(rule)}
+                                                >
+                                                    <Pencil className="h-4 w-4" />
                                                 </Button>
                                                 <Switch
                                                     checked={rule.isActive}
@@ -797,18 +937,18 @@ export default function AutoPilotPage() {
                                                 )}
                                             </div>
 
-                                            {/* Últimas postagens geradas */}
+                                            {/* Próximas postagens geradas */}
                                             <div>
                                                 <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">
-                                                    Últimas postagens programadas ({rule.dispatches.length})
+                                                    Postagens programadas ({rule.dispatches.length})
                                                 </p>
                                                 {rule.dispatches.length === 0 ? (
                                                     <p className="text-xs text-muted-foreground">
-                                                        Clique em <strong>Agendar próximos horários</strong> ou adicione mídias no repositório para preencher a fila.
+                                                        Clique em <strong>Agendar Semana (7d)</strong> ou <strong>Agendar Mês (30d)</strong> para preencher a fila automaticamente.
                                                     </p>
                                                 ) : (
                                                     <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                                                        {rule.dispatches.slice(0, 6).map((d) => (
+                                                        {rule.dispatches.slice(0, 9).map((d) => (
                                                             <div key={d.id} className="rounded-lg border p-2.5 text-xs space-y-1 bg-muted/20">
                                                                 <div className="flex items-center justify-between gap-2">
                                                                     <span className="font-semibold truncate">{d.item?.title || "Mídia"}</span>
@@ -1193,13 +1333,15 @@ export default function AutoPilotPage() {
                 </DialogContent>
             </Dialog>
 
-            {/* Modal: Nova Máquina de Postagem (Regra) */}
-            <Dialog open={ruleModalOpen} onOpenChange={setRuleModalOpen}>
+            {/* Modal: Nova / Editar Máquina de Postagem (Regra) */}
+            <Dialog open={ruleModalOpen} onOpenChange={(o) => { setRuleModalOpen(o); if (!o) setEditingRuleId(null); }}>
                 <DialogContent className="sm:max-w-2xl max-h-[88vh] overflow-y-auto">
                     <DialogHeader>
-                        <DialogTitle>Configurar Máquina de Postagem Automática</DialogTitle>
+                        <DialogTitle>
+                            {editingRuleId ? "Editar Máquina de Postagem Automática" : "Configurar Máquina de Postagem Automática"}
+                        </DialogTitle>
                         <DialogDescription>
-                            Escolha o repositório, onde postar (WhatsApp e/ou Instagram), os melhores horários e seus dados de afiliado/revendedor.
+                            Escolha o repositório, os canais (WhatsApp e/ou Instagram), os dias da semana, os horários e o período (semana toda ou mês todo).
                         </DialogDescription>
                     </DialogHeader>
                     <form onSubmit={handleCreateRule} className="space-y-5">
@@ -1208,6 +1350,7 @@ export default function AutoPilotPage() {
                                 <Label>Repositório de origem</Label>
                                 <Select
                                     value={ruleForm.libraryId}
+                                    disabled={Boolean(editingRuleId)}
                                     onValueChange={(v) => setRuleForm((p) => ({ ...p, libraryId: v }))}
                                 >
                                     <SelectTrigger>
@@ -1372,50 +1515,133 @@ export default function AutoPilotPage() {
                             )}
                         </div>
 
-                        {/* Melhores Horários */}
-                        <div className="rounded-lg border p-3.5 space-y-3">
+                        {/* Dias da Semana, Horários e Período */}
+                        <div className="rounded-lg border p-3.5 space-y-4">
                             <p className="text-sm font-semibold flex items-center gap-2">
-                                <Clock className="h-4 w-4 text-primary" />
-                                Melhores Horários Automáticos
+                                <CalendarDays className="h-4 w-4 text-primary" />
+                                Dias da Semana, Horários & Período de Agendamento
                             </p>
-                            <div className="flex flex-wrap gap-1.5">
-                                {PRESET_TIMES.map((preset) => (
-                                    <Button
-                                        key={preset.label}
-                                        type="button"
-                                        size="sm"
-                                        variant="outline"
-                                        className="h-7 text-xs"
-                                        onClick={() =>
-                                            setRuleForm((p) => ({
-                                                ...p,
-                                                scheduleTimesText: preset.times.join(", "),
-                                                maxPostsPerDay: String(preset.max),
-                                            }))
-                                        }
-                                    >
-                                        {preset.label}
-                                    </Button>
-                                ))}
-                            </div>
-                            <div className="grid sm:grid-cols-3 gap-3">
-                                <div className="sm:col-span-2 space-y-1">
-                                    <Label className="text-xs">Horários (HH:MM separados por vírgula)</Label>
-                                    <Input
-                                        value={ruleForm.scheduleTimesText}
-                                        onChange={(e) => setRuleForm((p) => ({ ...p, scheduleTimesText: e.target.value }))}
-                                        placeholder="09:00, 12:30, 18:30"
-                                    />
+
+                            {/* Dias da Semana */}
+                            <div className="space-y-2">
+                                <div className="flex items-center justify-between flex-wrap gap-1.5">
+                                    <Label className="text-xs font-semibold">Dias da semana que vai postar</Label>
+                                    <div className="flex flex-wrap gap-1">
+                                        {DAY_PRESETS.map((dp) => {
+                                            const active =
+                                                dp.days.length === ruleForm.daysOfWeek.length &&
+                                                dp.days.every((d) => ruleForm.daysOfWeek.includes(d));
+                                            return (
+                                                <Button
+                                                    key={dp.label}
+                                                    type="button"
+                                                    size="sm"
+                                                    variant={active ? "default" : "outline"}
+                                                    className="h-6 px-2 text-[11px]"
+                                                    onClick={() => setRuleForm((p) => ({ ...p, daysOfWeek: dp.days }))}
+                                                >
+                                                    {dp.label}
+                                                </Button>
+                                            );
+                                        })}
+                                    </div>
                                 </div>
-                                <div className="space-y-1">
-                                    <Label className="text-xs">Máx. por dia</Label>
-                                    <Input
-                                        type="number"
-                                        min="1"
-                                        max="20"
-                                        value={ruleForm.maxPostsPerDay}
-                                        onChange={(e) => setRuleForm((p) => ({ ...p, maxPostsPerDay: e.target.value }))}
-                                    />
+                                <div className="flex flex-wrap gap-1.5">
+                                    {WEEKDAYS_LIST.map((w) => {
+                                        const selected = ruleForm.daysOfWeek.includes(w.day);
+                                        return (
+                                            <button
+                                                key={w.day}
+                                                type="button"
+                                                onClick={() =>
+                                                    setRuleForm((p) => {
+                                                        const exists = p.daysOfWeek.includes(w.day);
+                                                        const next = exists
+                                                            ? p.daysOfWeek.filter((d) => d !== w.day)
+                                                            : [...p.daysOfWeek, w.day].sort((a, b) => a - b);
+                                                        return { ...p, daysOfWeek: next.length ? next : p.daysOfWeek };
+                                                    })
+                                                }
+                                                className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                                                    selected
+                                                        ? "border-primary bg-primary text-primary-foreground"
+                                                        : "border-border bg-background text-muted-foreground hover:text-foreground"
+                                                }`}
+                                            >
+                                                {w.short}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+
+                            {/* Período de agendamento imediato (Semana toda / Mês todo) */}
+                            <div className="space-y-2 pt-2 border-t">
+                                <Label className="text-xs font-semibold">Quantos dias já deixar agendados agora?</Label>
+                                <div className="grid grid-cols-3 gap-2">
+                                    {HORIZON_PRESETS.map((hp) => {
+                                        const active = ruleForm.daysAhead === hp.daysAhead;
+                                        return (
+                                            <button
+                                                key={hp.daysAhead}
+                                                type="button"
+                                                onClick={() => setRuleForm((p) => ({ ...p, daysAhead: hp.daysAhead, runNow: true }))}
+                                                className={`rounded-lg border p-2.5 text-left transition-all cursor-pointer ${
+                                                    active
+                                                        ? "border-primary bg-primary/10 text-primary shadow-xs"
+                                                        : "border-border bg-background hover:bg-muted/50"
+                                                }`}
+                                            >
+                                                <div className="text-xs font-bold">{hp.label}</div>
+                                                <div className="text-[11px] text-muted-foreground">{hp.desc}</div>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+
+                            {/* Horários */}
+                            <div className="space-y-2 pt-2 border-t">
+                                <Label className="text-xs font-semibold">Melhores Horários Automáticos</Label>
+                                <div className="flex flex-wrap gap-1.5">
+                                    {PRESET_TIMES.map((preset) => (
+                                        <Button
+                                            key={preset.label}
+                                            type="button"
+                                            size="sm"
+                                            variant="outline"
+                                            className="h-7 text-xs"
+                                            onClick={() =>
+                                                setRuleForm((p) => ({
+                                                    ...p,
+                                                    scheduleTimesText: preset.times.join(", "),
+                                                    maxPostsPerDay: String(preset.max),
+                                                }))
+                                            }
+                                        >
+                                            {preset.label}
+                                        </Button>
+                                    ))}
+                                </div>
+                                <div className="grid sm:grid-cols-3 gap-3">
+                                    <div className="sm:col-span-2 space-y-1">
+                                        <Label className="text-xs">Horários (HH:MM separados por vírgula)</Label>
+                                        <Input
+                                            value={ruleForm.scheduleTimesText}
+                                            onChange={(e) => setRuleForm((p) => ({ ...p, scheduleTimesText: e.target.value }))}
+                                            placeholder="09:00, 12:30, 18:30"
+                                        />
+                                    </div>
+                                    <div className="space-y-1">
+                                        <Label className="text-xs">Máx. por dia</Label>
+                                        <Input
+                                            type="number"
+                                            min="1"
+                                            max="20"
+                                            value={ruleForm.maxPostsPerDay}
+                                            onChange={(e) => setRuleForm((p) => ({ ...p, maxPostsPerDay: e.target.value }))}
+                                        />
+                                    </div>
                                 </div>
                             </div>
                             <label className="flex items-center gap-2 text-xs cursor-pointer">
@@ -1423,7 +1649,7 @@ export default function AutoPilotPage() {
                                     checked={ruleForm.recycleOld}
                                     onCheckedChange={(c) => setRuleForm((p) => ({ ...p, recycleOld: Boolean(c) }))}
                                 />
-                                Reciclar mídias antigas quando não houver arquivos novos no dia (mantém o perfil ativo)
+                                Reciclar mídias antigas quando não houver arquivos novos no dia (mantém a semana/mês inteiro preenchido)
                             </label>
                         </div>
 
@@ -1489,7 +1715,9 @@ export default function AutoPilotPage() {
                             </Button>
                             <Button type="submit" disabled={savingRule}>
                                 {savingRule ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Rocket className="h-4 w-4 mr-2" />}
-                                Salvar e Agendar
+                                {editingRuleId
+                                    ? `Salvar e Agendar (${ruleForm.daysAhead >= 28 ? "Mês todo" : ruleForm.daysAhead >= 6 ? "Semana toda" : "2 dias"})`
+                                    : `Salvar e Agendar (${ruleForm.daysAhead >= 28 ? "Mês todo" : ruleForm.daysAhead >= 6 ? "Semana toda" : "2 dias"})`}
                             </Button>
                         </DialogFooter>
                     </form>

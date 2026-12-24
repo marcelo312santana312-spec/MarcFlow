@@ -231,7 +231,10 @@ export async function syncLibraryFromDrive(libraryId: string): Promise<{ added: 
  * Executa uma regra de Auto-Postagem: escolhe próximos itens da biblioteca,
  * personaliza legendas/links de afiliado e agenda no WhatsApp e/ou Instagram.
  */
-export async function runAutoPostRule(ruleId: string): Promise<{ scheduledDispatches: number; slotsFilled: number }> {
+export async function runAutoPostRule(
+    ruleId: string,
+    options?: { daysAhead?: number }
+): Promise<{ scheduledDispatches: number; slotsFilled: number }> {
     const rule = await prisma.autoPostRule.findUnique({
         where: { id: ruleId },
         include: { library: true },
@@ -262,6 +265,8 @@ export async function runAutoPostRule(ruleId: string): Promise<{ scheduledDispat
         select: { scheduledAt: true },
     });
 
+    const safeDaysAhead = Math.min(31, Math.max(0, Math.floor(options?.daysAhead ?? 1)));
+
     const slots = computeUpcomingSlots({
         scheduleTimes: normalizeScheduleTimes(rule.scheduleTimes),
         daysOfWeek: normalizeDaysOfWeek(rule.daysOfWeek),
@@ -269,7 +274,7 @@ export async function runAutoPostRule(ruleId: string): Promise<{ scheduledDispat
         timezone: tz,
         existingSlotTimestamps: recentDispatches.map((d) => d.scheduledAt.getTime()),
         now,
-        daysAhead: 1,
+        daysAhead: safeDaysAhead,
     });
 
     if (slots.length === 0) {

@@ -25,6 +25,7 @@ const createRuleSchema = z.object({
     resellerCoupon: z.string().max(40).optional().nullable(),
     captionTemplate: z.string().max(2200).optional().nullable(),
     runNow: z.boolean().default(false),
+    daysAhead: z.number().int().min(0).max(31).default(6),
 });
 
 export async function GET(request: NextRequest) {
@@ -51,8 +52,9 @@ export async function GET(request: NextRequest) {
                 },
             },
             dispatches: {
-                orderBy: { createdAt: "desc" },
-                take: 15,
+                orderBy: { scheduledAt: "asc" },
+                where: { scheduledAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) } },
+                take: 30,
                 include: {
                     item: { select: { id: true, title: true, mediaType: true, filename: true } },
                 },
@@ -150,7 +152,7 @@ export async function POST(request: NextRequest) {
 
     let runResult: { scheduledDispatches: number; slotsFilled: number } | null = null;
     if (data.runNow && data.isActive) {
-        runResult = await runAutoPostRule(created.id).catch(() => null);
+        runResult = await runAutoPostRule(created.id, { daysAhead: data.daysAhead }).catch(() => null);
     }
 
     return NextResponse.json(
