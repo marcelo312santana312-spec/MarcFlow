@@ -183,18 +183,7 @@ async function handleAffiliateMessageForSocket(params: {
 
     const fromMe = Boolean(msg?.key?.fromMe);
     const isGroup = remoteJid.endsWith("@g.us");
-    if (isGroup) {
-        if (!fromMe) {
-            await handleGroupOfferMirror({
-                sock,
-                sessionId,
-                msg,
-                affiliateSettings,
-                onBotSentId: (id) => botSentMessageIds.add(id),
-            }).catch((err) => logger.warn("AffiliateMirror", `[${sessionId}] Falha no espelhamento de grupo:`, err));
-        }
-        return { handled: false };
-    }
+    if (isGroup) return { handled: false };
     if (fromMe && !allowSelfChat) return { handled: false };
 
     const text = extractAffiliateTextFromMessage(msg);
@@ -830,6 +819,19 @@ export async function bindAutoReply(sock: WASocket, sessionId: string) {
                     sock,
                     pushName: msg.pushName,
                 }).catch((err) => logger.warn("CrmSync", "Falha ao sincronizar DM com CRM", err));
+            }
+
+            // Captador Automático de Ofertas de Grupos (Espelho de Promoções Shopee/ML)
+            // Executa mesmo se o Bot/Auto-Reply estiver desativado ou em modo OWNER!
+            if (isGroup && !fromMe) {
+                const affSettings = ((session as any)?.config?.affiliate as StoredAffiliateSettings) || null;
+                await handleGroupOfferMirror({
+                    sock,
+                    sessionId,
+                    msg,
+                    affiliateSettings: affSettings,
+                    onBotSentId: (id) => botSentMessageIds.add(id),
+                }).catch((err) => logger.warn("AffiliateMirror", `[${sessionId}] Falha no espelhamento de grupo:`, err));
             }
 
             if (!botEnabled) continue;

@@ -123,14 +123,17 @@ export async function handleGroupOfferMirror(params: {
     if (msgId && rt.processedMsgIds.has(msgId)) return { mirrored: false, reason: "duplicate_msg" };
 
     if (!isWithinAllowedHours(mirror.startHour, mirror.endHour)) {
+        logger.info("AffiliateMirror", `[${sessionId}] Oferta de ${remoteJid} ignorada: fora do horário (${mirror.startHour}–${mirror.endHour})`);
         return { mirrored: false, reason: "outside_hours" };
     }
     if (rt.sentToday >= mirror.maxPerDay) {
+        logger.info("AffiliateMirror", `[${sessionId}] Oferta de ${remoteJid} ignorada: limite diário atingido (${rt.sentToday}/${mirror.maxPerDay})`);
         return { mirrored: false, reason: "daily_limit" };
     }
     const now = Date.now();
     if (mirror.minIntervalMinutes > 0 && rt.lastSentAtMs > 0) {
         if (now - rt.lastSentAtMs < mirror.minIntervalMinutes * 60_000) {
+            logger.info("AffiliateMirror", `[${sessionId}] Oferta de ${remoteJid} ignorada: aguardando intervalo mínimo de ${mirror.minIntervalMinutes} min`);
             return { mirrored: false, reason: "interval_cooldown" };
         }
     }
@@ -216,6 +219,7 @@ export async function handleGroupOfferMirror(params: {
     }
 
     if (convertedCount === 0) {
+        logger.info("AffiliateMirror", `[${sessionId}] Mensagem de ${remoteJid} tinha ${candidateUrls.length} link(s), mas nenhum foi convertido em afiliado.`);
         return { mirrored: false, reason: "no_converted_links" };
     }
 
