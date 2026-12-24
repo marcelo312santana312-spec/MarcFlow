@@ -16,6 +16,24 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.14.3",
+        date: "2026-12-24",
+        title: "Experiência Mobile — Visão Lista no CRM & PWA Instalável no Celular",
+        summary: "O CRM agora alterna automaticamente para uma Visão Lista limpa no celular (com chips por etapa e botões grandes de Chat/Mover) e o MarcFlow virou um PWA instalável com ícone oficial na tela inicial.",
+        items: [
+            {
+                category: "feature",
+                title: "Visão Lista Mobile automática no CRM (Kanban | Lista)",
+                description: "Em telas de celular, o CRM abre automaticamente em lista limpa com filtros horizontais por etapa e ações fáceis com o polegar (Mover etapa, Detalhes e Chat). No computador, dá para alternar entre Kanban e Lista em 1 clique.",
+            },
+            {
+                category: "feature",
+                title: "PWA Instalável (Ícone oficial na tela inicial do celular)",
+                description: "Adicionado manifest.webmanifest, ícones 192px/512px/Apple Touch e Service Worker seguro para instalar o MarcFlow como aplicativo em tela cheia no Android e iPhone.",
+            },
+        ],
+    },
+    {
         version: "v2.14.2",
         date: "2026-12-24",
         title: "Upgrades de Produtividade no Chat (Notas Internas, Atalho /, Transcrição IA & Transferência)",

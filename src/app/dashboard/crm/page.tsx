@@ -80,6 +80,8 @@ import {
     Upload,
     FileText,
     ExternalLink,
+    List,
+    LayoutGrid,
 } from "lucide-react";
 
 interface PipelineStage {
@@ -261,6 +263,15 @@ export default function CrmPage() {
     const [dealOwnerFilter, setDealOwnerFilter] = useState<string>("ALL");
     const [dealPriorityFilter, setDealPriorityFilter] = useState<string>("ALL");
     const [radarFilter, setRadarFilter] = useState<"ALL" | "UNREAD" | "STALLED" | "OVERDUE" | "HOT">("ALL");
+    const [crmViewMode, setCrmViewMode] = useState<"kanban" | "list">("kanban");
+    const [mobileStageFilter, setMobileStageFilter] = useState<string>("ALL");
+
+    // Alterna automaticamente para Visão Lista limpa em celulares (< 768px)
+    useEffect(() => {
+        if (typeof window !== "undefined" && window.innerWidth < 768) {
+            setCrmViewMode("list");
+        }
+    }, []);
     const [stalledHours, setStalledHours] = useState<number>(48);
     const [dealSort, setDealSort] = useState<"FOLLOWUP_ASC" | "PRIORITY_DESC" | "UPDATED_DESC" | "CREATED_DESC" | "VALUE_DESC">("FOLLOWUP_ASC");
     const [sessionFilter, setSessionFilter] = useState<string>("ALL");
@@ -1915,24 +1926,227 @@ export default function CrmPage() {
                                 </Button>
                             )}
                         </div>
-                        {!isStaff && (
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                className="h-7 gap-1.5 px-2.5 text-xs"
-                                onClick={openCrmAutoModal}
-                            >
-                                <Send className="h-3.5 w-3.5 text-emerald-600" />
-                                Relatório Semanal no WhatsApp
-                            </Button>
-                        )}
+                        <div className="flex flex-wrap items-center gap-2">
+                            <div className="inline-flex items-center rounded-md border bg-background p-0.5">
+                                <button
+                                    type="button"
+                                    onClick={() => setCrmViewMode("kanban")}
+                                    className={`inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-colors ${
+                                        crmViewMode === "kanban"
+                                            ? "bg-primary text-primary-foreground"
+                                            : "text-muted-foreground hover:text-foreground"
+                                    }`}
+                                    title="Visualização em colunas Kanban"
+                                >
+                                    <LayoutGrid className="h-3.5 w-3.5" />
+                                    Kanban
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setCrmViewMode("list")}
+                                    className={`inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-colors ${
+                                        crmViewMode === "list"
+                                            ? "bg-primary text-primary-foreground"
+                                            : "text-muted-foreground hover:text-foreground"
+                                    }`}
+                                    title="Visualização em Lista (ideal para celular)"
+                                >
+                                    <List className="h-3.5 w-3.5" />
+                                    Lista
+                                </button>
+                            </div>
+                            {!isStaff && (
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    className="h-7 gap-1.5 px-2.5 text-xs"
+                                    onClick={openCrmAutoModal}
+                                >
+                                    <Send className="h-3.5 w-3.5 text-emerald-600" />
+                                    Relatório Semanal no WhatsApp
+                                </Button>
+                            )}
+                        </div>
                     </div>
 
                     {loading ? (
                         <div className="flex items-center justify-center py-20 text-muted-foreground gap-2">
                             <Loader2 className="h-5 w-5 animate-spin" />
                             Carregando funil...
+                        </div>
+                    ) : crmViewMode === "list" ? (
+                        <div className="space-y-3">
+                            {/* Chips horizontais de etapas para navegação rápida no celular */}
+                            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                                <button
+                                    type="button"
+                                    onClick={() => setMobileStageFilter("ALL")}
+                                    className={`shrink-0 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                                        mobileStageFilter === "ALL"
+                                            ? "bg-primary text-primary-foreground border-primary"
+                                            : "bg-card text-muted-foreground hover:text-foreground"
+                                    }`}
+                                >
+                                    Todas ({filteredDeals.length})
+                                </button>
+                                {(currentPipeline?.stages || []).map((st) => {
+                                    const cnt = filteredDeals.filter((d) => d.stageId === st.id).length;
+                                    return (
+                                        <button
+                                            key={st.id}
+                                            type="button"
+                                            onClick={() => setMobileStageFilter(st.id)}
+                                            className={`shrink-0 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                                                mobileStageFilter === st.id
+                                                    ? "bg-primary text-primary-foreground border-primary"
+                                                    : "bg-card text-muted-foreground hover:text-foreground"
+                                            }`}
+                                        >
+                                            <span
+                                                className="h-2 w-2 rounded-full"
+                                                style={{ backgroundColor: st.color || "#64748b" }}
+                                            />
+                                            {st.name} ({cnt})
+                                        </button>
+                                    );
+                                })}
+                            </div>
+
+                            {(() => {
+                                const listDeals =
+                                    mobileStageFilter === "ALL"
+                                        ? filteredDeals
+                                        : filteredDeals.filter((d) => d.stageId === mobileStageFilter);
+                                if (listDeals.length === 0) {
+                                    return (
+                                        <div className="rounded-xl border border-dashed py-12 text-center text-sm text-muted-foreground">
+                                            Nenhum negócio encontrado nesta etapa.
+                                        </div>
+                                    );
+                                }
+                                return (
+                                    <div className="space-y-2.5">
+                                        {listDeals.map((deal) => {
+                                            const unread = deal.unreadCount || 0;
+                                            const attCount = deal._count?.attachments ?? deal.attachments?.length ?? 0;
+                                            return (
+                                                <div
+                                                    key={deal.id}
+                                                    className={`rounded-xl border bg-card p-3.5 shadow-sm space-y-2.5 ${
+                                                        unread > 0
+                                                            ? "ring-1 ring-emerald-500/60 border-emerald-500/60 bg-emerald-500/[0.03]"
+                                                            : ""
+                                                    }`}
+                                                >
+                                                    {unread > 0 && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                setDeals((prev) =>
+                                                                    prev.map((item) =>
+                                                                        item.id === deal.id ? { ...item, unreadCount: 0 } : item
+                                                                    )
+                                                                );
+                                                                openChat(deal.session.sessionId, deal.contactJid);
+                                                            }}
+                                                            className="flex w-full items-center justify-between rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
+                                                        >
+                                                            <span>💬 {unread === 1 ? "1 nova mensagem" : `${unread} novas mensagens`}</span>
+                                                            <span className="underline">Responder</span>
+                                                        </button>
+                                                    )}
+                                                    <div className="cursor-pointer space-y-1" onClick={() => openDealDetails(deal)}>
+                                                        <div className="flex items-start justify-between gap-2">
+                                                            <p className="font-semibold text-sm leading-snug">{deal.title}</p>
+                                                            <span className="shrink-0 text-sm font-bold text-emerald-600">
+                                                                {formatBRL(deal.valueCents)}
+                                                            </span>
+                                                        </div>
+                                                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                                                            {deal.contactName && <span className="font-medium text-foreground/80">{deal.contactName}</span>}
+                                                            <span className="font-mono">
+                                                                {deal.contactJid.endsWith("@manual") && !deal.contactPhone
+                                                                    ? "Sem WhatsApp"
+                                                                    : formatPhoneClean(deal.contactJid, deal.contactPhone)}
+                                                            </span>
+                                                        </div>
+                                                        <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                                                            <Badge variant="outline" className="text-[10px] gap-1">
+                                                                <span
+                                                                    className="h-2 w-2 rounded-full"
+                                                                    style={{ backgroundColor: deal.stage?.color || "#64748b" }}
+                                                                />
+                                                                {deal.stage?.name}
+                                                            </Badge>
+                                                            {deal.assignedUser && (
+                                                                <Badge variant="secondary" className="text-[10px]">
+                                                                    {deal.assignedUser.name || deal.assignedUser.email}
+                                                                </Badge>
+                                                            )}
+                                                            {attCount > 0 && (
+                                                                <Badge variant="outline" className="text-[10px] gap-1 border-blue-500/35 text-blue-700 dark:text-blue-300">
+                                                                    <Paperclip className="h-2.5 w-2.5" />
+                                                                    {attCount}
+                                                                </Badge>
+                                                            )}
+                                                            {deal.followUpAt && (
+                                                                <Badge variant="outline" className="text-[10px] text-amber-600 border-amber-500/40">
+                                                                    ⏰ {new Date(deal.followUpAt).toLocaleDateString("pt-BR")}
+                                                                </Badge>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                    <div className="flex items-center justify-between gap-2 border-t pt-2.5">
+                                                        {!deal.archivedAt ? (
+                                                            <Select
+                                                                value={deal.stageId}
+                                                                onValueChange={(val) => handleMoveDealStage(deal.id, val)}
+                                                            >
+                                                                <SelectTrigger className="h-8 text-xs flex-1 max-w-[200px]">
+                                                                    <SelectValue />
+                                                                </SelectTrigger>
+                                                                <SelectContent>
+                                                                    {(currentPipeline?.stages || []).map((s) => (
+                                                                        <SelectItem key={s.id} value={s.id} className="text-xs">
+                                                                            {s.name}
+                                                                        </SelectItem>
+                                                                    ))}
+                                                                </SelectContent>
+                                                            </Select>
+                                                        ) : (
+                                                            <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => handleRestoreDeal(deal.id)}>
+                                                                <RotateCcw className="h-3.5 w-3.5 mr-1" />
+                                                                Restaurar
+                                                            </Button>
+                                                        )}
+                                                        <div className="flex items-center gap-1.5">
+                                                            <Button
+                                                                type="button"
+                                                                size="sm"
+                                                                variant="outline"
+                                                                className="h-8 text-xs"
+                                                                onClick={() => openDealDetails(deal)}
+                                                            >
+                                                                Detalhes
+                                                            </Button>
+                                                            <Button
+                                                                type="button"
+                                                                size="sm"
+                                                                className="h-8 text-xs gap-1 bg-emerald-600 hover:bg-emerald-700 text-white"
+                                                                onClick={() => openChat(deal.session.sessionId, deal.contactJid)}
+                                                            >
+                                                                <MessageSquare className="h-3.5 w-3.5" />
+                                                                Chat
+                                                            </Button>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                );
+                            })()}
                         </div>
                     ) : (
                         <div className="space-y-2">

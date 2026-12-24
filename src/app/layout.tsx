@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/providers";
 import { TopLoader } from "@/components/ui/top-loader";
+import { PwaRegister } from "@/components/pwa/pwa-register";
 import { prisma } from "@/lib/prisma";
 
 const geistSans = Geist({
@@ -85,9 +86,14 @@ export async function generateMetadata(): Promise<Metadata> {
     other: {
       "mobile-web-app-capable": "yes",
       "apple-mobile-web-app-capable": "yes",
-      "apple-mobile-web-app-status-bar-style": "default",
+      "apple-mobile-web-app-status-bar-style": "black-translucent",
       "apple-mobile-web-app-title": appName,
     },
+    icons: {
+      icon: "/icon.png",
+      apple: "/apple-touch-icon.png",
+    },
+    manifest: "/manifest.webmanifest",
   };
 }
 
@@ -116,6 +122,7 @@ export default function RootLayout({
         <Providers>
           <TopLoader />
           {children}
+          <PwaRegister />
         </Providers>
       </body>
     </html>
