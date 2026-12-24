@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Send, Paperclip, ArrowLeft, FileText, Image as ImageIcon, Music, Video, Download, ArrowDown, CornerUpLeft, Copy, Trash2, Info, X, Search, Phone, MoreVertical, Smile, Mic, Check, CheckCheck, Clock, UserRound, RefreshCw, MailOpen, Zap, Briefcase, QrCode, Bot, Loader2, Plus, StickyNote, Eye, ExternalLink, Lock, Sparkles, ArrowRightLeft } from "lucide-react";
+import { Send, Paperclip, ArrowLeft, FileText, Image as ImageIcon, Music, Video, Download, ArrowDown, CornerUpLeft, Copy, Trash2, Info, X, Search, MoreVertical, Smile, Mic, Check, CheckCheck, Clock, UserRound, RefreshCw, MailOpen, Zap, Briefcase, QrCode, Bot, Loader2, Plus, StickyNote, Eye, ExternalLink, Lock, Sparkles, ArrowRightLeft } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -991,8 +991,6 @@ export function ChatWindow({ sessionId, jid, name, onBack, returnTo }: ChatWindo
                         </Button>
                     )}
                     <HeaderBtn title="Buscar na conversa" active={searchOpen} onClick={() => { setSearchOpen(o => !o); setSearchQuery(""); setServerSearchResults(null); }}><Search className="h-5 w-5" /></HeaderBtn>
-                    <HeaderBtn title="Chamadas não são suportadas pela conexão do WhatsApp Web" disabled><Phone className="h-5 w-5" /></HeaderBtn>
-                    <HeaderBtn title="Chamadas de vídeo não são suportadas pela conexão do WhatsApp Web" disabled><Video className="h-5 w-5" /></HeaderBtn>
                     <Popover>
                         <PopoverTrigger asChild>
                             <button type="button" title="Mais opções" className="flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"><MoreVertical className="h-5 w-5" /></button>
