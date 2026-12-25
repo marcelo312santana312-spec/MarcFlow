@@ -488,7 +488,51 @@ export async function validateAndResolveCandidateUrl(
 
     // Validação final do destino como produto elegível
     if (platform === "mercadolivre") {
-        const check = verifyMercadoLivreProductUrl(currentUrl);
+        let check = verifyMercadoLivreProductUrl(currentUrl);
+        // Caso especial: links curtos meli.la de outros afiliados apontam para /social/<perfil>?ref=...
+        // Se houver um produto único MLB na página /social/, extrai automaticamente (funciona no privado, grupos e site público)
+        if (
+            !check.isProduct &&
+            currentUrl.pathname.toLowerCase().startsWith("/social/") &&
+            !deps.fetchFn
+        ) {
+            try {
+                const socialRes = await fetchFn(currentUrl.toString(), {
+                    method: "GET",
+                    redirect: "follow",
+                    credentials: "omit",
+                    headers: {
+                        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                        "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8",
+                        "User-Agent":
+                            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+                    },
+                    signal: AbortSignal.timeout(7000),
+                });
+                if (socialRes.ok) {
+                    const html = (await socialRes.text()).slice(0, 350_000);
+                    const extracted =
+                        html.match(/https:\/\/www\.mercadolivre\.com\.br\/[^"'\\\s<>]+\/p\/(MLB\d{6,14})/i)?.[0] ||
+                        html.match(/https:\/\/produto\.mercadolivre\.com\.br\/(MLB-?\d{6,14})[^"'\\\s<>]*/i)?.[0] ||
+                        (() => {
+                            const id = html.match(/\b(MLB\d{8,14})\b/)?.[1];
+                            return id ? `https://www.mercadolivre.com.br/p/${id.toUpperCase()}` : null;
+                        })();
+                    if (extracted) {
+                        const nextParsed = parseAndValidateUrlStructure(extracted);
+                        if (nextParsed.ok && nextParsed.url) {
+                            const nextCheck = verifyMercadoLivreProductUrl(nextParsed.url);
+                            if (nextCheck.isProduct && nextCheck.canonicalProductUrl && nextCheck.productId) {
+                                currentUrl = nextParsed.url;
+                                check = nextCheck;
+                            }
+                        }
+                    }
+                }
+            } catch {
+                // fallback para comportamento padrão abaixo
+            }
+        }
         if (check.isProduct && check.canonicalProductUrl && check.productId) {
             return {
                 originalUrl: rawUrl,
