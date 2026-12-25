@@ -6,6 +6,7 @@ import { waManager } from "@/modules/whatsapp/manager";
 import { ensureAffiliateSocketBound } from "@/modules/whatsapp/store/autoreply";
 import {
     getGroupMirrorRuntimeStats,
+    getMlHunterRuntimeStats,
     getPlatformIntegrationStatus,
     getShopeeHunterRuntimeStats,
     IdempotencyStore,
@@ -13,6 +14,7 @@ import {
     resolveAffiliateEnv,
     resolveAffiliateTemplates,
     resolveGroupMirrorSettings,
+    resolveMlHunterSettings,
     resolveShopeeHunterSettings,
     sanitizePortalSlug,
     StoredAffiliateSettings,
@@ -161,12 +163,17 @@ export async function GET(
                     hasToken: Boolean(mlTokenVal.trim()),
                     tokenPreview: maskSecret(mlTokenVal),
                     configured: mlStatus.configured,
+                    clientId: stored.mercadolivre?.clientId || "",
+                    hasClientSecret: Boolean(stored.mercadolivre?.clientSecret),
+                    clientSecretPreview: maskSecret(stored.mercadolivre?.clientSecret),
                 },
                 templates,
                 groupMirror: resolveGroupMirrorSettings(stored),
                 groupMirrorStats: getGroupMirrorRuntimeStats(sessionId),
                 shopeeHunter: resolveShopeeHunterSettings(stored),
                 shopeeHunterStats: getShopeeHunterRuntimeStats(sessionId),
+                mlHunter: resolveMlHunterSettings(stored),
+                mlHunterStats: getMlHunterRuntimeStats(sessionId),
             },
         });
     } catch (err: any) {
@@ -221,6 +228,13 @@ export async function PUT(
                   ? encryptSecret(prevAffiliate.mercadolivre.token) || undefined
                   : undefined;
 
+        const newMlClientSecret =
+            typeof body.mercadolivre?.clientSecret === "string" && body.mercadolivre.clientSecret.trim() !== ""
+                ? encryptSecret(body.mercadolivre.clientSecret.trim()) || undefined
+                : prevAffiliate.mercadolivre?.clientSecret
+                  ? encryptSecret(prevAffiliate.mercadolivre.clientSecret) || undefined
+                  : undefined;
+
         const updatedAffiliate: StoredAffiliateSettings = {
             enabled: body.enabled !== undefined ? Boolean(body.enabled) : prevAffiliate.enabled ?? true,
             shopee: {
@@ -253,6 +267,11 @@ export async function PUT(
                         ? body.mercadolivre.tag.trim()
                         : prevAffiliate.mercadolivre?.tag || "venddor17",
                 token: newMlToken,
+                clientId:
+                    typeof body.mercadolivre?.clientId === "string"
+                        ? body.mercadolivre.clientId.trim()
+                        : prevAffiliate.mercadolivre?.clientId,
+                clientSecret: newMlClientSecret,
             },
             templates: {
                 ...resolveAffiliateTemplates(prevAffiliate),
@@ -266,6 +285,10 @@ export async function PUT(
                 body.shopeeHunter && typeof body.shopeeHunter === "object"
                     ? resolveShopeeHunterSettings({ shopeeHunter: body.shopeeHunter })
                     : prevAffiliate.shopeeHunter,
+            mlHunter:
+                body.mlHunter && typeof body.mlHunter === "object"
+                    ? resolveMlHunterSettings({ mlHunter: body.mlHunter })
+                    : prevAffiliate.mlHunter,
         };
 
         const updatedConfig = {

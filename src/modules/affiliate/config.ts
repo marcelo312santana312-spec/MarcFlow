@@ -219,6 +219,54 @@ export function resolveShopeeHunterSettings(
     };
 }
 
+export interface MlOfferHunterSettings {
+    enabled: boolean;
+    targetGroupJids: string[];
+    categories: string[];
+    includeKeywords: string[];
+    excludeKeywords: string[];
+    scheduleTimes: string[];
+    minDiscountPercent: number;
+    footerText: string;
+}
+
+export const DEFAULT_ML_HUNTER_SETTINGS: MlOfferHunterSettings = {
+    enabled: false,
+    targetGroupJids: [],
+    categories: [],
+    includeKeywords: [],
+    excludeKeywords: [],
+    scheduleTimes: ["08:45", "10:15", "11:45", "13:15", "14:45", "16:15", "17:45", "19:15", "20:45", "21:30"],
+    minDiscountPercent: 15,
+    footerText: "",
+};
+
+export function resolveMlHunterSettings(
+    stored?: StoredAffiliateSettings | null
+): MlOfferHunterSettings {
+    const raw = stored?.mlHunter;
+    const rawTimes = Array.isArray(raw?.scheduleTimes)
+        ? raw.scheduleTimes
+              .map((t) => String(t || "").trim())
+              .filter((t) => /^([01]\d|2[0-3]):([0-5]\d)$/.test(t))
+        : [];
+    const scheduleTimes =
+        rawTimes.length > 0
+            ? Array.from(new Set(rawTimes)).sort()
+            : DEFAULT_ML_HUNTER_SETTINGS.scheduleTimes;
+
+    return {
+        enabled: Boolean(raw?.enabled),
+        targetGroupJids: sanitizeGroupJids(raw?.targetGroupJids),
+        categories: sanitizeCategories(raw?.categories),
+        includeKeywords: parseKeywordList(raw?.includeKeywords),
+        excludeKeywords: parseKeywordList(raw?.excludeKeywords),
+        scheduleTimes,
+        minDiscountPercent: Math.min(90, Math.max(0, Number(raw?.minDiscountPercent ?? 15))),
+        footerText: typeof raw?.footerText === "string" ? raw.footerText.slice(0, 500) : "",
+    };
+}
+
 export interface StoredAffiliateSettings {
     enabled?: boolean;
     shopee?: {
@@ -232,10 +280,13 @@ export interface StoredAffiliateSettings {
         apiUrl?: string;
         token?: string;
         tag?: string;
+        clientId?: string;
+        clientSecret?: string;
     };
     templates?: Partial<AffiliateReplyTemplates>;
     groupMirror?: Partial<AffiliateGroupMirrorSettings>;
     shopeeHunter?: Partial<ShopeeOfferHunterSettings>;
+    mlHunter?: Partial<MlOfferHunterSettings>;
 }
 
 /**

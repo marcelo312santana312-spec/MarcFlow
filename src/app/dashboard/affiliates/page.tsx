@@ -70,6 +70,7 @@ import {
 } from "@/components/affiliate/public-portal-card";
 import { AffiliateGroupMirrorCard } from "@/components/affiliate/group-mirror-card";
 import { ShopeeHunterCard } from "@/components/affiliate/shopee-hunter-card";
+import { MlHunterCard } from "@/components/affiliate/ml-hunter-card";
 
 interface ConversionRecord {
     id: string;
@@ -118,6 +119,7 @@ const DEFAULT_TEMPLATES: AffiliateTemplatesState = {
 
 type AffiliateSectionKey =
     | "hunter"
+    | "mlHunter"
     | "mirror"
     | "portal"
     | "history"
@@ -128,6 +130,7 @@ type AffiliateSectionKey =
 
 const ALL_SECTION_KEYS: AffiliateSectionKey[] = [
     "hunter",
+    "mlHunter",
     "mirror",
     "portal",
     "history",
@@ -189,6 +192,7 @@ export default function AffiliatesPage() {
 
     const [openSections, setOpenSections] = useState<Record<AffiliateSectionKey, boolean>>({
         hunter: false,
+        mlHunter: false,
         mirror: false,
         portal: false,
         history: false,
@@ -682,6 +686,20 @@ export default function AffiliatesPage() {
                         onToggle={() => toggleSection("hunter")}
                     >
                         <ShopeeHunterCard sessionId={sessionId} />
+                    </CollapsibleAffiliateSection>
+                )}
+
+                {/* Buscador Automático Direto na API do Mercado Livre (Sem grupo de origem) */}
+                {sessionId && (
+                    <CollapsibleAffiliateSection
+                        title="Buscador Automático de Ofertas Mercado Livre"
+                        subtitle="Garimpa sozinho na API oficial do Mercado Livre (Client ID + Secret) por categoria e posta com foto e seu link de afiliado."
+                        icon={ShoppingBag}
+                        iconClassName="text-yellow-600"
+                        open={openSections.mlHunter}
+                        onToggle={() => toggleSection("mlHunter")}
+                    >
+                        <MlHunterCard sessionId={sessionId} />
                     </CollapsibleAffiliateSection>
                 )}
 

@@ -16,6 +16,19 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.15.0",
+        date: "2026-12-25",
+        title: "Buscador Automático de Ofertas do Mercado Livre (API Oficial)",
+        summary: "Novo Buscador Automático direto na API oficial do Mercado Livre (Client ID + Client Secret) por categoria ou palavra-chave, gerando anúncios com foto, desconto e link de afiliado sem grupo de origem.",
+        items: [
+            {
+                category: "feature",
+                title: "Buscador Automático de Ofertas Mercado Livre (/dashboard/affiliates)",
+                description: "Autentica via OAuth oficial do Mercado Livre Developers (Client ID e Client Secret), busca ofertas com desconto real por categoria oficial (Farmácia/Beleza, Pet, Casa, Eletrônicos, Bebê, Moda, Esporte, Mercado, Ferramentas ou Todas), gera o link curto de afiliado e posta com foto oficial nos horários configurados.",
+            },
+        ],
+    },
+    {
         version: "v2.14.10",
         date: "2026-12-25",
         title: "Navegação Otimizada na Tela de Afiliados (Seções Recolhíveis)",

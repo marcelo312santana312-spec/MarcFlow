@@ -7,7 +7,7 @@ import path from "path";
 import fs from "fs/promises";
 import { startRun } from "@/modules/flows/engine";
 import { runCrmAutomationsTick } from "./crm-automation";
-import { runShopeeOfferHunterTick } from "@/modules/affiliate";
+import { runMlOfferHunterTick, runShopeeOfferHunterTick } from "@/modules/affiliate";
 import {
     generateWAMessage,
     generateMessageIDV2,
@@ -593,6 +593,7 @@ const checkScheduledMessages = async () => {
 
         await runCrmAutomationsTick();
         await runShopeeOfferHunterTick();
+        await runMlOfferHunterTick();
     } catch (e) {
         logger.error("Scheduler", "Erro no loop de agendamento:", e);
     }
