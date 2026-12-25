@@ -7,11 +7,13 @@ import { ensureAffiliateSocketBound } from "@/modules/whatsapp/store/autoreply";
 import {
     getGroupMirrorRuntimeStats,
     getPlatformIntegrationStatus,
+    getShopeeHunterRuntimeStats,
     IdempotencyStore,
     processIncomingAffiliateMessage,
     resolveAffiliateEnv,
     resolveAffiliateTemplates,
     resolveGroupMirrorSettings,
+    resolveShopeeHunterSettings,
     sanitizePortalSlug,
     StoredAffiliateSettings,
 } from "@/modules/affiliate";
@@ -163,6 +165,8 @@ export async function GET(
                 templates,
                 groupMirror: resolveGroupMirrorSettings(stored),
                 groupMirrorStats: getGroupMirrorRuntimeStats(sessionId),
+                shopeeHunter: resolveShopeeHunterSettings(stored),
+                shopeeHunterStats: getShopeeHunterRuntimeStats(sessionId),
             },
         });
     } catch (err: any) {
@@ -258,6 +262,10 @@ export async function PUT(
                 body.groupMirror && typeof body.groupMirror === "object"
                     ? resolveGroupMirrorSettings({ groupMirror: body.groupMirror })
                     : prevAffiliate.groupMirror,
+            shopeeHunter:
+                body.shopeeHunter && typeof body.shopeeHunter === "object"
+                    ? resolveShopeeHunterSettings({ shopeeHunter: body.shopeeHunter })
+                    : prevAffiliate.shopeeHunter,
         };
 
         const updatedConfig = {

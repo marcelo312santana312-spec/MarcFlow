@@ -9,6 +9,7 @@ import {
     resolveGroupMirrorSettings,
     type StoredAffiliateSettings,
 } from "./config";
+import { matchesOfferFilters } from "./categories";
 import { extractUrlsFromText, validateAndResolveCandidateUrl } from "./url-validator";
 import {
     createMercadoLivreAffiliateGenerator,
@@ -459,6 +460,18 @@ export async function handleGroupOfferMirror(params: {
     ).trim();
 
     if (!rawText) return { mirrored: false, reason: "no_text" };
+
+    // Aplica filtro de categoria / palavras-chave antes de converter ou gastar a cota diária
+    const filterCheck = matchesOfferFilters({
+        text: rawText,
+        categories: mirror.categories,
+        includeKeywords: mirror.includeKeywords,
+        excludeKeywords: mirror.excludeKeywords,
+    });
+    if (!filterCheck.matched) {
+        logger.info("AffiliateMirror", `[${sessionId}] Oferta de ${remoteJid} filtrada: ${filterCheck.reason}`);
+        return { mirrored: false, reason: "category_filtered" };
+    }
 
     const conv = await convertOfferTextLinks({
         text: rawText,

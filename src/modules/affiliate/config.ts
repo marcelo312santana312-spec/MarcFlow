@@ -98,6 +98,8 @@ export const DEFAULT_AFFILIATE_TEMPLATES: AffiliateReplyTemplates = {
     replyWhenUnavailable: true,
 };
 
+import { parseKeywordList } from "./categories";
+
 export interface AffiliateGroupMirrorSettings {
     enabled: boolean;
     sourceGroupJids: string[];
@@ -108,6 +110,9 @@ export interface AffiliateGroupMirrorSettings {
     endHour: string;
     footerText: string;
     onlyWithMedia: boolean;
+    categories: string[];
+    includeKeywords: string[];
+    excludeKeywords: string[];
 }
 
 export const DEFAULT_GROUP_MIRROR_SETTINGS: AffiliateGroupMirrorSettings = {
@@ -120,23 +125,58 @@ export const DEFAULT_GROUP_MIRROR_SETTINGS: AffiliateGroupMirrorSettings = {
     endHour: "22:00",
     footerText: "",
     onlyWithMedia: false,
+    categories: [],
+    includeKeywords: [],
+    excludeKeywords: [],
 };
+
+export interface ShopeeOfferHunterSettings {
+    enabled: boolean;
+    targetGroupJids: string[];
+    categories: string[];
+    includeKeywords: string[];
+    excludeKeywords: string[];
+    scheduleTimes: string[];
+    minDiscountPercent: number;
+    sortBy: "sales" | "commission";
+    footerText: string;
+}
+
+export const DEFAULT_SHOPEE_HUNTER_SETTINGS: ShopeeOfferHunterSettings = {
+    enabled: false,
+    targetGroupJids: [],
+    categories: [],
+    includeKeywords: [],
+    excludeKeywords: [],
+    scheduleTimes: ["08:30", "09:45", "11:00", "12:15", "13:30", "15:00", "16:30", "18:00", "19:30", "21:00"],
+    minDiscountPercent: 15,
+    sortBy: "sales",
+    footerText: "",
+};
+
+function sanitizeGroupJids(arr: unknown): string[] {
+    return Array.isArray(arr)
+        ? Array.from(new Set(arr.map((j) => String(j || "").trim()).filter((j) => j.endsWith("@g.us"))))
+        : [];
+}
+
+function sanitizeCategories(arr: unknown): string[] {
+    return Array.isArray(arr)
+        ? Array.from(new Set(arr.map((c) => String(c || "").trim().toLowerCase()).filter((c) => c && c !== "all")))
+        : [];
+}
 
 export function resolveGroupMirrorSettings(
     stored?: StoredAffiliateSettings | null
 ): AffiliateGroupMirrorSettings {
     const raw = stored?.groupMirror;
-    const cleanJids = (arr: unknown): string[] =>
-        Array.isArray(arr)
-            ? Array.from(new Set(arr.map((j) => String(j || "").trim()).filter((j) => j.endsWith("@g.us"))))
-            : [];
     const hhmm = (v: unknown, fallback: string) =>
         typeof v === "string" && /^([01]\d|2[0-3]):([0-5]\d)$/.test(v.trim()) ? v.trim() : fallback;
 
     return {
         enabled: Boolean(raw?.enabled),
-        sourceGroupJids: cleanJids(raw?.sourceGroupJids),
-        targetGroupJids: cleanJids(raw?.targetGroupJids),
+        sourceGroupJids: sanitizeGroupJids(raw?.sourceGroupJids),
+        targetGroupJids: sanitizeGroupJids(raw?.targetGroupJids),
         maxPerDay: Math.min(100, Math.max(1, Number(raw?.maxPerDay) || DEFAULT_GROUP_MIRROR_SETTINGS.maxPerDay)),
         minIntervalMinutes: Math.min(
             360,
@@ -146,6 +186,36 @@ export function resolveGroupMirrorSettings(
         endHour: hhmm(raw?.endHour, DEFAULT_GROUP_MIRROR_SETTINGS.endHour),
         footerText: typeof raw?.footerText === "string" ? raw.footerText.slice(0, 500) : "",
         onlyWithMedia: Boolean(raw?.onlyWithMedia),
+        categories: sanitizeCategories(raw?.categories),
+        includeKeywords: parseKeywordList(raw?.includeKeywords),
+        excludeKeywords: parseKeywordList(raw?.excludeKeywords),
+    };
+}
+
+export function resolveShopeeHunterSettings(
+    stored?: StoredAffiliateSettings | null
+): ShopeeOfferHunterSettings {
+    const raw = stored?.shopeeHunter;
+    const rawTimes = Array.isArray(raw?.scheduleTimes)
+        ? raw.scheduleTimes
+              .map((t) => String(t || "").trim())
+              .filter((t) => /^([01]\d|2[0-3]):([0-5]\d)$/.test(t))
+        : [];
+    const scheduleTimes =
+        rawTimes.length > 0
+            ? Array.from(new Set(rawTimes)).sort()
+            : DEFAULT_SHOPEE_HUNTER_SETTINGS.scheduleTimes;
+
+    return {
+        enabled: Boolean(raw?.enabled),
+        targetGroupJids: sanitizeGroupJids(raw?.targetGroupJids),
+        categories: sanitizeCategories(raw?.categories),
+        includeKeywords: parseKeywordList(raw?.includeKeywords),
+        excludeKeywords: parseKeywordList(raw?.excludeKeywords),
+        scheduleTimes,
+        minDiscountPercent: Math.min(90, Math.max(0, Number(raw?.minDiscountPercent ?? 15))),
+        sortBy: raw?.sortBy === "commission" ? "commission" : "sales",
+        footerText: typeof raw?.footerText === "string" ? raw.footerText.slice(0, 500) : "",
     };
 }
 
@@ -165,6 +235,7 @@ export interface StoredAffiliateSettings {
     };
     templates?: Partial<AffiliateReplyTemplates>;
     groupMirror?: Partial<AffiliateGroupMirrorSettings>;
+    shopeeHunter?: Partial<ShopeeOfferHunterSettings>;
 }
 
 /**

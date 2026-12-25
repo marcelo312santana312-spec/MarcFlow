@@ -16,6 +16,39 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.14.9",
+        date: "2026-12-25",
+        title: "Buscador Automático Shopee por Categoria, Fotos Oficiais & Sincronismo Real",
+        summary: "Novo Buscador Automático direto na API da Shopee por categoria (sem grupo de origem), filtro de categorias no Captador de Grupos, foto oficial dos produtos e indicador real de sincronismo.",
+        items: [
+            {
+                category: "feature",
+                title: "Buscador Automático de Ofertas Shopee por Categoria (sem grupo de origem)",
+                description: "Em Afiliados (/dashboard/affiliates), o MarcFlow agora garimpa sozinho direto na API oficial da Shopee os produtos mais vendidos ou de maior comissão na categoria escolhida (Farmácia/Beleza, Pet, Casa, Eletrônicos, Bebê, Moda, Esporte, Mercado, Ferramentas ou Todas), montando o anúncio com foto oficial, preço, % de desconto e seu link de afiliado.",
+            },
+            {
+                category: "feature",
+                title: "Filtro de Categorias + Palavras-chave e Foto Oficial no Captador de Grupos",
+                description: "Escolha quais categorias (ou palavras-chave incluídas/bloqueadas) entram no seu grupo de promoções, com captura automática da foto oficial (Shopee GraphQL e Mercado Livre) e botão 'Testar com última oferta'.",
+            },
+            {
+                category: "improvement",
+                title: "Links curtos meli.la (/social/) do Mercado Livre em todos os canais",
+                description: "Links curtos meli.la que apontam para páginas /social/ agora extraem o produto e convertem para o seu link de afiliado tanto nos grupos quanto no privado, chat 'Você' e Site Público.",
+            },
+            {
+                category: "improvement",
+                title: "Indicador real de sincronismo das sessões + botão Reconectar em 1 clique",
+                description: "Substituído o selo genérico 'Sincronismo OK' pelo tempo real da última mensagem recebida ('Recebendo · última msg há X min' ou 'Sem receber msgs há Xh'), com botão Reconectar em 1 clique sem precisar ler QR Code.",
+            },
+            {
+                category: "improvement",
+                title: "Menu mais enxuto (remoção do Criador de Figurinhas)",
+                description: "Removida a tela e os atalhos do Criador de Figurinhas para manter o painel mais limpo e focado em atendimento, CRM e vendas.",
+            },
+        ],
+    },
+    {
         version: "v2.14.8",
         date: "2026-12-24",
         title: "Grupos de Promoções: Captador Automático de Ofertas + Preset 10x/dia",

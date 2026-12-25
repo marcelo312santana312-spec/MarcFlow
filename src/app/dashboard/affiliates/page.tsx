@@ -61,6 +61,7 @@ import {
     type AffiliatePortalState,
 } from "@/components/affiliate/public-portal-card";
 import { AffiliateGroupMirrorCard } from "@/components/affiliate/group-mirror-card";
+import { ShopeeHunterCard } from "@/components/affiliate/shopee-hunter-card";
 
 interface ConversionRecord {
     id: string;
@@ -553,6 +554,9 @@ export default function AffiliatesPage() {
                         saving={saving}
                     />
                 )}
+
+                {/* Buscador Automático Direto na API da Shopee (Sem grupo de origem) */}
+                {sessionId && <ShopeeHunterCard sessionId={sessionId} />}
 
                 {/* Captador Automático de Ofertas de Grupos (Espelho de Promoções) */}
                 {sessionId && <AffiliateGroupMirrorCard sessionId={sessionId} />}

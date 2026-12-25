@@ -9,8 +9,9 @@ import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import { Repeat, Save, Search, Loader2, Users, ShieldCheck, Clock, Play, Send } from "lucide-react";
+import { Repeat, Save, Search, Loader2, Users, ShieldCheck, Clock, Play, Send, Tag } from "lucide-react";
 import { toast } from "sonner";
+import { OFFER_CATEGORIES } from "@/modules/affiliate/categories";
 
 interface GroupOption {
     jid: string;
@@ -27,6 +28,9 @@ interface GroupMirrorConfig {
     endHour: string;
     footerText: string;
     onlyWithMedia: boolean;
+    categories: string[];
+    includeKeywords: string[];
+    excludeKeywords: string[];
 }
 
 interface GroupMirrorStats {
@@ -45,6 +49,9 @@ const DEFAULT_CFG: GroupMirrorConfig = {
     endHour: "22:00",
     footerText: "",
     onlyWithMedia: false,
+    categories: [],
+    includeKeywords: [],
+    excludeKeywords: [],
 };
 
 export function AffiliateGroupMirrorCard({ sessionId }: { sessionId: string }) {
@@ -55,6 +62,8 @@ export function AffiliateGroupMirrorCard({ sessionId }: { sessionId: string }) {
     const [stats, setStats] = useState<GroupMirrorStats | null>(null);
     const [sourceSearch, setSourceSearch] = useState("");
     const [targetSearch, setTargetSearch] = useState("");
+    const [includeText, setIncludeText] = useState("");
+    const [excludeText, setExcludeText] = useState("");
     const [testing, setTesting] = useState(false);
     const [sendingTest, setSendingTest] = useState(false);
     const [testOutput, setTestOutput] = useState<{
@@ -78,7 +87,10 @@ export function AffiliateGroupMirrorCard({ sessionId }: { sessionId: string }) {
                 grpRes.json().catch(() => null),
             ]);
             if (affJson?.status && affJson.data?.groupMirror) {
-                setConfig({ ...DEFAULT_CFG, ...affJson.data.groupMirror });
+                const gm = { ...DEFAULT_CFG, ...affJson.data.groupMirror };
+                setConfig(gm);
+                setIncludeText((gm.includeKeywords || []).join(", "));
+                setExcludeText((gm.excludeKeywords || []).join(", "));
             }
             if (affJson?.status && affJson.data?.groupMirrorStats) {
                 setStats(affJson.data.groupMirrorStats);
@@ -116,10 +128,15 @@ export function AffiliateGroupMirrorCard({ sessionId }: { sessionId: string }) {
         }
         setSaving(true);
         try {
+            const payload = {
+                ...config,
+                includeKeywords: includeText.split(/[,;\n]+/).map((s) => s.trim()).filter(Boolean),
+                excludeKeywords: excludeText.split(/[,;\n]+/).map((s) => s.trim()).filter(Boolean),
+            };
             const res = await fetch(`/api/affiliates/${encodeURIComponent(sessionId)}`, {
                 method: "PUT",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ groupMirror: config }),
+                body: JSON.stringify({ groupMirror: payload }),
             });
             const json = await res.json();
             if (!res.ok || !json.status) {
@@ -337,6 +354,76 @@ export function AffiliateGroupMirrorCard({ sessionId }: { sessionId: string }) {
                                     value={config.endHour}
                                     onChange={(e) => setConfig((p) => ({ ...p, endHour: e.target.value }))}
                                 />
+                            </div>
+                        </div>
+
+                        {/* Filtro de Categorias e Palavras-chave */}
+                        <div className="space-y-2.5 rounded-lg border p-3 bg-background/80">
+                            <div className="flex items-center justify-between flex-wrap gap-2">
+                                <Label className="text-xs font-semibold flex items-center gap-1.5">
+                                    <Tag className="h-3.5 w-3.5 text-primary" />
+                                    Categorias permitidas neste grupo
+                                </Label>
+                                <span className="text-[11px] text-muted-foreground">
+                                    {config.categories.length === 0 ? "Todas as categorias" : `${config.categories.length} categoria(s) selecionada(s)`}
+                                </span>
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                                <button
+                                    type="button"
+                                    onClick={() => setConfig((p) => ({ ...p, categories: [] }))}
+                                    className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                                        config.categories.length === 0
+                                            ? "border-primary bg-primary text-primary-foreground"
+                                            : "border-border bg-background text-muted-foreground hover:text-foreground"
+                                    }`}
+                                >
+                                    ✨ Todas as categorias
+                                </button>
+                                {OFFER_CATEGORIES.map((cat) => {
+                                    const active = config.categories.includes(cat.id);
+                                    return (
+                                        <button
+                                            key={cat.id}
+                                            type="button"
+                                            onClick={() =>
+                                                setConfig((p) => ({
+                                                    ...p,
+                                                    categories: active
+                                                        ? p.categories.filter((c) => c !== cat.id)
+                                                        : [...p.categories, cat.id],
+                                                }))
+                                            }
+                                            className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                                                active
+                                                    ? "border-emerald-600 bg-emerald-600 text-white"
+                                                    : "border-border bg-background text-muted-foreground hover:text-foreground"
+                                            }`}
+                                        >
+                                            {cat.emoji} {cat.label}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                            <div className="grid sm:grid-cols-2 gap-2.5 pt-1">
+                                <div className="space-y-1">
+                                    <Label className="text-[11px] text-muted-foreground">Palavras-chave extras (opcional, separadas por vírgula)</Label>
+                                    <Input
+                                        value={includeText}
+                                        onChange={(e) => setIncludeText(e.target.value)}
+                                        placeholder="Ex.: protetor solar, vitamina, whey"
+                                        className="h-8 text-xs"
+                                    />
+                                </div>
+                                <div className="space-y-1">
+                                    <Label className="text-[11px] text-muted-foreground">Bloquear palavras (opcional — nunca posta se contiver)</Label>
+                                    <Input
+                                        value={excludeText}
+                                        onChange={(e) => setExcludeText(e.target.value)}
+                                        placeholder="Ex.: cerveja, bebida, infantil"
+                                        className="h-8 text-xs"
+                                    />
+                                </div>
                             </div>
                         </div>
 

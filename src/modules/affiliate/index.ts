@@ -1,12 +1,14 @@
 import crypto from "crypto";
 
 export * from "./config";
+export * from "./categories";
 export * from "./ssrf";
 export * from "./url-validator";
 export * from "./generators";
 export * from "./processor";
 export * from "./public-portal";
 export * from "./group-mirror";
+export * from "./shopee-hunter";
 
 /**
  * Verifica a autenticidade da assinatura HMAC-SHA256 (`X-Webhook-Signature: sha256=<hex>`)
