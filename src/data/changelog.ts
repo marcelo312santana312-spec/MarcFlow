@@ -26,6 +26,16 @@ export const CHANGELOG_RELEASES: ChangelogRelease[] = [
                 title: "Buscador Automático de Ofertas Mercado Livre (/dashboard/affiliates)",
                 description: "Autentica via OAuth oficial do Mercado Livre Developers (Client ID e Client Secret), busca ofertas com desconto real por categoria oficial (Farmácia/Beleza, Pet, Casa, Eletrônicos, Bebê, Moda, Esporte, Mercado, Ferramentas ou Todas), gera o link curto de afiliado e posta com foto oficial nos horários configurados.",
             },
+            {
+                category: "fix",
+                title: "Foto dos produtos do Mercado Livre no Captador de Grupos",
+                description: "Corrigida a captura de imagem de produtos do Mercado Livre via API oficial autenticada (OAuth), páginas /social/ e prévia original da mensagem — antes bloqueada pela API pública sem token.",
+            },
+            {
+                category: "improvement",
+                title: "Fotos de ofertas otimizadas para exibição imediata no WhatsApp",
+                description: "Todas as imagens de ofertas (Shopee e Mercado Livre) agora são convertidas automaticamente para JPEG leve (máx. 900px) com miniatura nítida (jpegThumbnail de 240px) e dimensões exatas, aparecendo prontas ao abrir o grupo sem borrado ou travamento.",
+            },
         ],
     },
     {

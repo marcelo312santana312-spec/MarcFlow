@@ -11,7 +11,7 @@ import {
 } from "./config";
 import { matchesOfferFilters } from "./categories";
 import { createMercadoLivreAffiliateGenerator } from "./generators";
-import { fetchProductImageBuffer } from "./group-mirror";
+import { fetchProductImageBuffer, prepareOfferImageForWhatsApp } from "./group-mirror";
 
 export interface MlProductOffer {
     itemId: string;
@@ -133,7 +133,7 @@ export function formatMlOfferMessage(offer: MlProductOffer, footerText?: string)
     return lines.join("\n");
 }
 
-async function getMlAccessToken(clientId: string, clientSecret: string): Promise<{ token: string | null; error?: string }> {
+export async function getMlAccessToken(clientId: string, clientSecret: string): Promise<{ token: string | null; error?: string }> {
     const cacheKey = `${clientId}:${clientSecret.slice(-6)}`;
     const cached = tokenCacheMap.get(cacheKey);
     if (cached && cached.expiresAtMs > Date.now() + 60_000) {
@@ -365,7 +365,8 @@ export async function dispatchHuntedMlOfferToGroups(params: {
     }
 
     const messageText = formatMlOfferMessage(offer, hunter.footerText);
-    const imgBuf = offer.imageUrl ? await fetchProductImageBuffer(offer.imageUrl) : null;
+    const rawImgBuf = offer.imageUrl ? await fetchProductImageBuffer(offer.imageUrl) : null;
+    const preparedImg = rawImgBuf ? await prepareOfferImageForWhatsApp(rawImgBuf) : null;
 
     let sentCount = 0;
     for (let i = 0; i < hunter.targetGroupJids.length; i++) {
@@ -374,8 +375,15 @@ export async function dispatchHuntedMlOfferToGroups(params: {
             await new Promise((r) => setTimeout(r, 3000 + Math.floor(Math.random() * 4000)));
         }
         try {
-            if (imgBuf) {
-                await sock.sendMessage(targetJid, { image: imgBuf, caption: messageText });
+            if (preparedImg) {
+                await sock.sendMessage(targetJid, {
+                    image: preparedImg.image,
+                    caption: messageText,
+                    mimetype: preparedImg.mimetype,
+                    jpegThumbnail: preparedImg.jpegThumbnail,
+                    width: preparedImg.width,
+                    height: preparedImg.height,
+                });
             } else {
                 await sock.sendMessage(targetJid, { text: messageText });
             }

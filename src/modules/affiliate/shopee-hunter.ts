@@ -10,7 +10,7 @@ import {
     type StoredAffiliateSettings,
 } from "./config";
 import { matchesOfferFilters } from "./categories";
-import { fetchProductImageBuffer } from "./group-mirror";
+import { fetchProductImageBuffer, prepareOfferImageForWhatsApp } from "./group-mirror";
 
 export interface ShopeeProductOffer {
     itemId: string;
@@ -258,7 +258,8 @@ export async function dispatchHuntedOfferToGroups(params: {
     }
 
     const messageText = formatShopeeOfferMessage(offer, hunter.footerText);
-    const imgBuf = offer.imageUrl ? await fetchProductImageBuffer(offer.imageUrl) : null;
+    const rawImgBuf = offer.imageUrl ? await fetchProductImageBuffer(offer.imageUrl) : null;
+    const preparedImg = rawImgBuf ? await prepareOfferImageForWhatsApp(rawImgBuf) : null;
 
     let sentCount = 0;
     for (let i = 0; i < hunter.targetGroupJids.length; i++) {
@@ -267,8 +268,15 @@ export async function dispatchHuntedOfferToGroups(params: {
             await new Promise((r) => setTimeout(r, 3000 + Math.floor(Math.random() * 4000)));
         }
         try {
-            if (imgBuf) {
-                await sock.sendMessage(targetJid, { image: imgBuf, caption: messageText });
+            if (preparedImg) {
+                await sock.sendMessage(targetJid, {
+                    image: preparedImg.image,
+                    caption: messageText,
+                    mimetype: preparedImg.mimetype,
+                    jpegThumbnail: preparedImg.jpegThumbnail,
+                    width: preparedImg.width,
+                    height: preparedImg.height,
+                });
             } else {
                 await sock.sendMessage(targetJid, { text: messageText });
             }

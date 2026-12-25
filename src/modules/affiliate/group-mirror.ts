@@ -1,9 +1,11 @@
 import crypto from "crypto";
+import sharp from "sharp";
 import type { WASocket } from "@whiskeysockets/baileys";
 import { downloadMediaMessage } from "@whiskeysockets/baileys";
 import moment from "moment-timezone";
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
+import { decryptSecret } from "@/lib/crypto-secrets";
 import {
     resolveAffiliateEnv,
     resolveGroupMirrorSettings,
@@ -166,8 +168,9 @@ export async function fetchProductImageUrl(params: {
     productId?: string | null;
     hintImageUrl?: string | null;
     env?: Record<string, string | undefined>;
+    affiliateSettings?: StoredAffiliateSettings | null;
 }): Promise<string | null> {
-    const { platform, productUrl, productId, hintImageUrl, env } = params;
+    const { platform, productUrl, productId, hintImageUrl, env, affiliateSettings } = params;
 
     // 1. Shopee: consulta oficial GraphQL productOfferV2(itemId) — retorna imageUrl em alta resolução
     if (platform === "shopee") {
@@ -208,17 +211,39 @@ export async function fetchProductImageUrl(params: {
         }
     }
 
-    // 2. Mercado Livre: tenta API pública de itens/produtos (rápida e em alta resolução)
+    // 2. Mercado Livre: consulta API oficial de itens/produtos (usa OAuth Bearer se configurado!)
     if (platform === "mercadolivre" && productId) {
         const cleanId = productId.replace(/-/g, "").toUpperCase();
+        const mlHeaders: Record<string, string> = {
+            "user-agent": BROWSER_UA,
+            accept: "application/json",
+        };
+        const mlClientId = String(
+            affiliateSettings?.mercadolivre?.clientId || process.env.MERCADOLIVRE_CLIENT_ID || ""
+        ).trim();
+        const mlRawSecret =
+            affiliateSettings?.mercadolivre?.clientSecret || process.env.MERCADOLIVRE_CLIENT_SECRET || "";
+        const mlClientSecret = mlRawSecret ? decryptSecret(mlRawSecret).trim() : "";
+        if (mlClientId && mlClientSecret) {
+            try {
+                const { getMlAccessToken } = await import("./ml-hunter");
+                const auth = await getMlAccessToken(mlClientId, mlClientSecret);
+                if (auth.token) {
+                    mlHeaders.Authorization = `Bearer ${auth.token}`;
+                }
+            } catch {
+                // segue sem token
+            }
+        }
+
         for (const apiUrl of [
             `https://api.mercadolibre.com/items/${cleanId}`,
             `https://api.mercadolibre.com/products/${cleanId}`,
         ]) {
             try {
                 const res = await fetch(apiUrl, {
-                    headers: { "user-agent": BROWSER_UA, accept: "application/json" },
-                    signal: AbortSignal.timeout(4500),
+                    headers: mlHeaders,
+                    signal: AbortSignal.timeout(5000),
                 });
                 if (!res.ok) continue;
                 const data: any = await res.json().catch(() => null);
@@ -236,9 +261,9 @@ export async function fetchProductImageUrl(params: {
         }
     }
 
-    // 2. Se já extraiu imagem da página /social/, usa ela
+    // 3. Se já extraiu imagem da página /social/ (ou hint do validador), usa ela
     if (hintImageUrl && hintImageUrl.startsWith("http")) {
-        return hintImageUrl;
+        return hintImageUrl.replace(/^http:\/\//i, "https://").replace(/-I\.jpg$/i, "-O.jpg");
     }
 
     // 3. Fallback universal (Shopee ou ML): extrai og:image da página do produto
@@ -266,6 +291,49 @@ export async function fetchProductImageUrl(params: {
         // silencioso
     }
     return null;
+}
+
+export interface PreparedWhatsAppImage {
+    image: Buffer;
+    mimetype: "image/jpeg";
+    jpegThumbnail?: string;
+    width?: number;
+    height?: number;
+}
+
+/**
+ * Converte qualquer imagem (WebP/PNG/JPEG) para JPEG leve (máx. 900px) e gera
+ * uma miniatura nítida (jpegThumbnail de 240px) + dimensões exatas.
+ * Isso evita que o WhatsApp exiba imagem borrada ou trave aguardando download manual.
+ */
+export async function prepareOfferImageForWhatsApp(rawBuffer: Buffer): Promise<PreparedWhatsAppImage> {
+    try {
+        const mainPipeline = sharp(rawBuffer)
+            .rotate()
+            .resize({ width: 900, height: 900, fit: "inside", withoutEnlargement: true })
+            .flatten({ background: { r: 255, g: 255, b: 255 } })
+            .jpeg({ quality: 82, progressive: false });
+
+        const { data: jpegBuffer, info } = await mainPipeline.toBuffer({ resolveWithObject: true });
+
+        const thumbBuffer = await sharp(jpegBuffer)
+            .resize({ width: 240, height: 240, fit: "inside", withoutEnlargement: true })
+            .jpeg({ quality: 68, progressive: false })
+            .toBuffer();
+
+        return {
+            image: jpegBuffer,
+            mimetype: "image/jpeg",
+            jpegThumbnail: thumbBuffer.toString("base64"),
+            width: info.width || undefined,
+            height: info.height || undefined,
+        };
+    } catch {
+        return {
+            image: rawBuffer,
+            mimetype: "image/jpeg",
+        };
+    }
 }
 
 export async function fetchProductImageBuffer(imageUrl: string): Promise<Buffer | null> {
@@ -338,7 +406,7 @@ export async function convertOfferTextLinks(params: {
         let productId = validation.productId || "";
 
         // Suporte especial a links /social/ do Mercado Livre (muito usados em grupos de ofertas)
-        let hintImageUrl: string | undefined;
+        let hintImageUrl: string | undefined = validation.hintImageUrl;
         if (
             platform === "mercadolivre" &&
             validation.kind !== "product" &&
@@ -348,7 +416,7 @@ export async function convertOfferTextLinks(params: {
             if (extracted) {
                 productUrl = extracted.productUrl;
                 productId = extracted.productId;
-                hintImageUrl = extracted.imageUrl;
+                hintImageUrl = extracted.imageUrl || hintImageUrl;
                 diagnostics.push(`${rawUrl}: produto extraído da página /social/ (${productId})`);
             } else {
                 diagnostics.push(`${rawUrl}: link aponta para vitrine /social/ do Mercado Livre sem produto único identificável`);
@@ -382,7 +450,14 @@ export async function convertOfferTextLinks(params: {
             updatedText = updatedText.split(rawUrl).join(gen.affiliateUrl);
             const imageUrl =
                 converted.length === 0
-                    ? await fetchProductImageUrl({ platform, productUrl, productId, hintImageUrl, env: effectiveEnv })
+                    ? await fetchProductImageUrl({
+                          platform,
+                          productUrl,
+                          productId,
+                          hintImageUrl,
+                          env: effectiveEnv,
+                          affiliateSettings,
+                      })
                     : null;
             converted.push({
                 rawUrl,
@@ -521,6 +596,28 @@ export async function handleGroupOfferMirror(params: {
         }
     }
 
+    // Fallback final: se a mensagem original tinha prévia de link (jpegThumbnail), aproveita a miniatura
+    if (!mediaBuffer && content.extendedTextMessage?.jpegThumbnail) {
+        try {
+            const rawThumb = content.extendedTextMessage.jpegThumbnail;
+            const thumbBuf = Buffer.isBuffer(rawThumb)
+                ? rawThumb
+                : rawThumb instanceof Uint8Array
+                  ? Buffer.from(rawThumb)
+                  : typeof rawThumb === "string"
+                    ? Buffer.from(rawThumb, "base64")
+                    : null;
+            if (thumbBuf && thumbBuf.length > 500) {
+                mediaBuffer = thumbBuf;
+                sendAsImage = true;
+            }
+        } catch {
+            // ignora
+        }
+    }
+
+    const preparedImage = mediaBuffer && sendAsImage ? await prepareOfferImageForWhatsApp(mediaBuffer) : null;
+
     if (msgId) rt.processedMsgIds.add(msgId);
     rt.sentToday += 1;
     rt.lastSentAtMs = Date.now();
@@ -537,8 +634,15 @@ export async function handleGroupOfferMirror(params: {
         }
         try {
             let sent: any;
-            if (mediaBuffer && sendAsImage) {
-                sent = await sock.sendMessage(targetJid, { image: mediaBuffer, caption: finalText });
+            if (preparedImage) {
+                sent = await sock.sendMessage(targetJid, {
+                    image: preparedImage.image,
+                    caption: finalText,
+                    mimetype: preparedImage.mimetype,
+                    jpegThumbnail: preparedImage.jpegThumbnail,
+                    width: preparedImage.width,
+                    height: preparedImage.height,
+                });
             } else if (mediaBuffer && sendAsVideo) {
                 sent = await sock.sendMessage(targetJid, { video: mediaBuffer, caption: finalText });
             } else {

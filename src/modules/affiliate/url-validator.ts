@@ -25,6 +25,7 @@ export interface ValidatedUrlResult {
     platform: AffiliatePlatform | "other" | "inconclusive";
     kind: UrlClassificationKind;
     productId?: string;
+    hintImageUrl?: string;
     reason?: string;
 }
 
@@ -489,6 +490,7 @@ export async function validateAndResolveCandidateUrl(
     // Validação final do destino como produto elegível
     if (platform === "mercadolivre") {
         let check = verifyMercadoLivreProductUrl(currentUrl);
+        let socialHintImageUrl: string | undefined;
         // Caso especial: links curtos meli.la de outros afiliados apontam para /social/<perfil>?ref=...
         // Se houver um produto único MLB na página /social/, extrai automaticamente (funciona no privado, grupos e site público)
         if (
@@ -511,6 +513,17 @@ export async function validateAndResolveCandidateUrl(
                 });
                 if (socialRes.ok) {
                     const html = (await socialRes.text()).slice(0, 350_000);
+                    const ogImgMatch =
+                        html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i) ||
+                        html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i) ||
+                        html.match(/https:\/\/http2\.mlstatic\.com\/D_[A-Za-z0-9_-]+\.(?:jpg|jpeg|webp|png)/i);
+                    const rawSocialImg = ogImgMatch ? (ogImgMatch[1] || ogImgMatch[0]) : undefined;
+                    if (rawSocialImg && rawSocialImg.startsWith("http")) {
+                        socialHintImageUrl = rawSocialImg
+                            .replace(/^http:\/\//i, "https://")
+                            .replace(/-I\.jpg$/i, "-O.jpg");
+                    }
+
                     const extracted =
                         html.match(/https:\/\/www\.mercadolivre\.com\.br\/[^"'\\\s<>]+\/p\/(MLB\d{6,14})/i)?.[0] ||
                         html.match(/https:\/\/produto\.mercadolivre\.com\.br\/(MLB-?\d{6,14})[^"'\\\s<>]*/i)?.[0] ||
@@ -541,6 +554,7 @@ export async function validateAndResolveCandidateUrl(
                 platform: "mercadolivre",
                 kind: "product",
                 productId: check.productId,
+                ...(socialHintImageUrl ? { hintImageUrl: socialHintImageUrl } : {}),
             };
         }
         return {
