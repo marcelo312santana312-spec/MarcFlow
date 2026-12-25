@@ -63,7 +63,6 @@ const navGroups: NavGroup[] = [
             { href: "/dashboard/autopilot", label: "Máquina de Vendas (Auto-Post)", icon: Rocket },
             { href: "/dashboard/celebrations", label: "Aniversários & Forms IA", icon: Cake },
             { href: "/dashboard/broadcast", label: "Transmissão", icon: Megaphone },
-            { href: "/dashboard/sticker", label: "Criador de figurinhas", icon: ImageIcon },
             { href: "/dashboard/archive", label: "Exportar conversas", icon: DatabaseBackup },
         ],
     },
