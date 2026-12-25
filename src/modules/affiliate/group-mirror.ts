@@ -100,7 +100,9 @@ function isWithinAllowedHours(startHour: string, endHour: string): boolean {
  * Tenta extrair a URL real do produto (MLB...) de páginas /social/ do Mercado Livre
  * (muito comuns em grupos de promoções que usam links curtos meli.la).
  */
-async function extractProductUrlFromMercadoLivreSocial(socialUrl: string): Promise<{ productUrl: string; productId: string } | null> {
+async function extractProductFromMercadoLivreSocial(
+    socialUrl: string
+): Promise<{ productUrl: string; productId: string; imageUrl?: string } | null> {
     try {
         const res = await fetch(socialUrl, {
             headers: {
@@ -113,23 +115,116 @@ async function extractProductUrlFromMercadoLivreSocial(socialUrl: string): Promi
         if (!res.ok) return null;
         const html = (await res.text()).slice(0, 350_000);
 
+        const ogImgMatch =
+            html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i) ||
+            html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i) ||
+            html.match(/https:\/\/http2\.mlstatic\.com\/D_[A-Za-z0-9_-]+\.(?:jpg|jpeg|webp|png)/i);
+        const imageUrl = ogImgMatch ? (ogImgMatch[1] || ogImgMatch[0]) : undefined;
+
         const catalogMatch = html.match(/https:\/\/www\.mercadolivre\.com\.br\/[^"'\\\s<>]+\/p\/(MLB\d{6,14})/i);
         if (catalogMatch) {
-            return { productUrl: catalogMatch[0], productId: catalogMatch[1].toUpperCase() };
+            return { productUrl: catalogMatch[0], productId: catalogMatch[1].toUpperCase(), imageUrl };
         }
         const itemMatch = html.match(/https:\/\/produto\.mercadolivre\.com\.br\/(MLB-?\d{6,14})[^"'\\\s<>]*/i);
         if (itemMatch) {
             return {
                 productUrl: itemMatch[0],
                 productId: itemMatch[1].replace(/-/g, "").toUpperCase(),
+                imageUrl,
             };
         }
         const mlbIdMatch = html.match(/\b(MLB\d{8,14})\b/);
         if (mlbIdMatch) {
             const id = mlbIdMatch[1].toUpperCase();
-            return { productUrl: `https://www.mercadolivre.com.br/p/${id}`, productId: id };
+            return { productUrl: `https://www.mercadolivre.com.br/p/${id}`, productId: id, imageUrl };
         }
         return null;
+    } catch {
+        return null;
+    }
+}
+
+export async function fetchProductImageUrl(params: {
+    platform: "shopee" | "mercadolivre";
+    productUrl: string;
+    productId?: string | null;
+    hintImageUrl?: string | null;
+}): Promise<string | null> {
+    const { platform, productUrl, productId, hintImageUrl } = params;
+
+    // 1. Mercado Livre: tenta API pública de itens/produtos (rápida e em alta resolução)
+    if (platform === "mercadolivre" && productId) {
+        const cleanId = productId.replace(/-/g, "").toUpperCase();
+        for (const apiUrl of [
+            `https://api.mercadolibre.com/items/${cleanId}`,
+            `https://api.mercadolibre.com/products/${cleanId}`,
+        ]) {
+            try {
+                const res = await fetch(apiUrl, {
+                    headers: { "user-agent": BROWSER_UA, accept: "application/json" },
+                    signal: AbortSignal.timeout(4500),
+                });
+                if (!res.ok) continue;
+                const data: any = await res.json().catch(() => null);
+                const pic =
+                    data?.pictures?.[0]?.secure_url ||
+                    data?.pictures?.[0]?.url ||
+                    data?.secure_thumbnail ||
+                    data?.thumbnail;
+                if (typeof pic === "string" && pic.startsWith("http")) {
+                    return pic.replace(/^http:\/\//i, "https://").replace(/-I\.jpg$/i, "-O.jpg");
+                }
+            } catch {
+                // tenta próximo
+            }
+        }
+    }
+
+    // 2. Se já extraiu imagem da página /social/, usa ela
+    if (hintImageUrl && hintImageUrl.startsWith("http")) {
+        return hintImageUrl;
+    }
+
+    // 3. Fallback universal (Shopee ou ML): extrai og:image da página do produto
+    try {
+        const res = await fetch(productUrl, {
+            headers: {
+                "user-agent": BROWSER_UA,
+                accept: "text/html,application/xhtml+xml",
+                "accept-language": "pt-BR,pt;q=0.9",
+            },
+            signal: AbortSignal.timeout(6000),
+        });
+        if (!res.ok) return null;
+        const html = (await res.text()).slice(0, 200_000);
+        const ogMatch =
+            html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i) ||
+            html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i) ||
+            html.match(/https:\/\/http2\.mlstatic\.com\/D_[A-Za-z0-9_-]+\.(?:jpg|jpeg|webp|png)/i) ||
+            html.match(/https:\/\/down-br\.img\.susercontent\.com\/file\/[A-Za-z0-9_.-]+/i);
+        const found = ogMatch ? (ogMatch[1] || ogMatch[0]) : null;
+        if (found && found.startsWith("http")) {
+            return found;
+        }
+    } catch {
+        // silencioso
+    }
+    return null;
+}
+
+export async function fetchProductImageBuffer(imageUrl: string): Promise<Buffer | null> {
+    if (!imageUrl || !imageUrl.startsWith("http")) return null;
+    try {
+        const res = await fetch(imageUrl, {
+            headers: { "user-agent": BROWSER_UA, accept: "image/*,*/*;q=0.8" },
+            signal: AbortSignal.timeout(8000),
+        });
+        if (!res.ok) return null;
+        const ct = (res.headers.get("content-type") || "").toLowerCase();
+        if (ct && !ct.startsWith("image/") && !ct.includes("octet-stream")) return null;
+        const ab = await res.arrayBuffer();
+        if (ab.byteLength === 0 || ab.byteLength > 8 * 1024 * 1024) return null;
+        return Buffer.from(ab);
     } catch {
         return null;
     }
@@ -142,6 +237,7 @@ export interface ConvertedOfferLink {
     affiliateUrl: string;
     productId: string | null;
     dedupeKey: string;
+    imageUrl?: string | null;
 }
 
 export async function convertOfferTextLinks(params: {
@@ -186,15 +282,17 @@ export async function convertOfferTextLinks(params: {
         let productId = validation.productId || "";
 
         // Suporte especial a links /social/ do Mercado Livre (muito usados em grupos de ofertas)
+        let hintImageUrl: string | undefined;
         if (
             platform === "mercadolivre" &&
             validation.kind !== "product" &&
             productUrl.toLowerCase().includes("/social/")
         ) {
-            const extracted = await extractProductUrlFromMercadoLivreSocial(productUrl);
+            const extracted = await extractProductFromMercadoLivreSocial(productUrl);
             if (extracted) {
                 productUrl = extracted.productUrl;
                 productId = extracted.productId;
+                hintImageUrl = extracted.imageUrl;
                 diagnostics.push(`${rawUrl}: produto extraído da página /social/ (${productId})`);
             } else {
                 diagnostics.push(`${rawUrl}: link aponta para vitrine /social/ do Mercado Livre sem produto único identificável`);
@@ -226,6 +324,10 @@ export async function convertOfferTextLinks(params: {
 
         if (gen?.ok && gen.affiliateUrl) {
             updatedText = updatedText.split(rawUrl).join(gen.affiliateUrl);
+            const imageUrl =
+                converted.length === 0
+                    ? await fetchProductImageUrl({ platform, productUrl, productId, hintImageUrl })
+                    : null;
             converted.push({
                 rawUrl,
                 platform,
@@ -233,8 +335,9 @@ export async function convertOfferTextLinks(params: {
                 affiliateUrl: gen.affiliateUrl,
                 productId: productId || null,
                 dedupeKey,
+                imageUrl,
             });
-            diagnostics.push(`${rawUrl}: convertido via ${platform} -> ${gen.affiliateUrl}`);
+            diagnostics.push(`${rawUrl}: convertido via ${platform} -> ${gen.affiliateUrl}${imageUrl ? " (com foto)" : ""}`);
         } else {
             diagnostics.push(`${rawUrl}: falha ao gerar link ${platform} (${gen?.reason || "erro"})`);
         }
@@ -324,6 +427,9 @@ export async function handleGroupOfferMirror(params: {
     }
 
     let mediaBuffer: Buffer | null = null;
+    let sendAsImage = hasImage;
+    const sendAsVideo = hasVideo;
+
     if (hasImage || hasVideo) {
         try {
             const downloaded = await downloadMediaMessage(msg as any, "buffer", {});
@@ -332,6 +438,18 @@ export async function handleGroupOfferMirror(params: {
             }
         } catch (mediaErr: any) {
             logger.warn("AffiliateMirror", `[${sessionId}] Falha ao baixar mídia, enviando como texto:`, mediaErr?.message || mediaErr);
+        }
+    }
+
+    // Se a oferta original veio só em texto (sem imagem), busca automaticamente a foto oficial do produto!
+    if (!mediaBuffer) {
+        const productImgUrl = conv.converted.find((c) => c.imageUrl)?.imageUrl;
+        if (productImgUrl) {
+            const downloadedProductImg = await fetchProductImageBuffer(productImgUrl);
+            if (downloadedProductImg) {
+                mediaBuffer = downloadedProductImg;
+                sendAsImage = true;
+            }
         }
     }
 
@@ -351,9 +469,9 @@ export async function handleGroupOfferMirror(params: {
         }
         try {
             let sent: any;
-            if (mediaBuffer && hasImage) {
+            if (mediaBuffer && sendAsImage) {
                 sent = await sock.sendMessage(targetJid, { image: mediaBuffer, caption: finalText });
-            } else if (mediaBuffer && hasVideo) {
+            } else if (mediaBuffer && sendAsVideo) {
                 sent = await sock.sendMessage(targetJid, { video: mediaBuffer, caption: finalText });
             } else {
                 sent = await sock.sendMessage(targetJid, { text: finalText });

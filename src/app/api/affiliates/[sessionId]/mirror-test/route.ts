@@ -4,6 +4,7 @@ import { getAuthenticatedUser, canAccessSession } from "@/lib/api-auth";
 import { waManager } from "@/modules/whatsapp/manager";
 import {
     convertOfferTextLinks,
+    fetchProductImageBuffer,
     resolveGroupMirrorSettings,
     type StoredAffiliateSettings,
 } from "@/modules/affiliate";
@@ -89,6 +90,8 @@ export async function POST(
             finalText = `${finalText.trim()}\n\n${mirror.footerText.trim()}`;
         }
 
+        const productImageUrl = bestConv.converted.find((c) => c.imageUrl)?.imageUrl || null;
+
         let sentCount = 0;
         if (sendToTarget && bestConv.converted.length > 0) {
             if (mirror.targetGroupJids.length === 0) {
@@ -104,8 +107,13 @@ export async function POST(
                     { status: 400 }
                 );
             }
+            const imgBuffer = productImageUrl ? await fetchProductImageBuffer(productImageUrl) : null;
             for (const targetJid of mirror.targetGroupJids) {
-                await sock.sendMessage(targetJid, { text: finalText });
+                if (imgBuffer) {
+                    await sock.sendMessage(targetJid, { image: imgBuffer, caption: finalText });
+                } else {
+                    await sock.sendMessage(targetJid, { text: finalText });
+                }
                 sentCount += 1;
             }
         }
@@ -118,6 +126,7 @@ export async function POST(
                 originalText: chosenMsg.content || "",
                 convertedText: finalText,
                 convertedLinks: bestConv.converted,
+                productImageUrl,
                 diagnostics: bestConv.diagnostics,
                 sentCount,
             },

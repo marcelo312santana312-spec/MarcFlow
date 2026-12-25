@@ -60,6 +60,7 @@ export function AffiliateGroupMirrorCard({ sessionId }: { sessionId: string }) {
     const [testOutput, setTestOutput] = useState<{
         convertedText: string;
         convertedLinks: Array<{ platform: string; rawUrl: string; affiliateUrl: string }>;
+        productImageUrl?: string | null;
         diagnostics: string[];
         sentCount: number;
     } | null>(null);
@@ -396,9 +397,19 @@ export function AffiliateGroupMirrorCard({ sessionId }: { sessionId: string }) {
                                     )}
                                 </div>
                                 {testOutput.convertedLinks.length > 0 && (
-                                    <pre className="whitespace-pre-wrap rounded border bg-background p-2.5 text-[11px] max-h-40 overflow-y-auto font-sans">
-                                        {testOutput.convertedText}
-                                    </pre>
+                                    <div className="flex flex-col sm:flex-row gap-3">
+                                        {testOutput.productImageUrl && (
+                                            // eslint-disable-next-line @next/next/no-img-element
+                                            <img
+                                                src={testOutput.productImageUrl}
+                                                alt="Foto do produto"
+                                                className="h-28 w-28 shrink-0 rounded-lg border bg-white object-contain p-1"
+                                            />
+                                        )}
+                                        <pre className="flex-1 whitespace-pre-wrap rounded border bg-background p-2.5 text-[11px] max-h-40 overflow-y-auto font-sans">
+                                            {testOutput.convertedText}
+                                        </pre>
+                                    </div>
                                 )}
                                 {testOutput.diagnostics.length > 0 && (
                                     <div className="space-y-0.5 text-[11px] text-muted-foreground">
