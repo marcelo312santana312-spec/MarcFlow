@@ -54,6 +54,14 @@ import {
     Filter,
     HelpCircle,
     BookOpen,
+    ChevronDown,
+    ChevronRight,
+    Globe,
+    Repeat,
+    KeyRound,
+    SlidersHorizontal,
+    ChevronsDownUp,
+    ChevronsUpDown,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -108,8 +116,100 @@ const DEFAULT_TEMPLATES: AffiliateTemplatesState = {
     replyWhenUnavailable: true,
 };
 
+type AffiliateSectionKey =
+    | "hunter"
+    | "mirror"
+    | "portal"
+    | "history"
+    | "credentials"
+    | "general"
+    | "templates"
+    | "simulator";
+
+const ALL_SECTION_KEYS: AffiliateSectionKey[] = [
+    "hunter",
+    "mirror",
+    "portal",
+    "history",
+    "credentials",
+    "general",
+    "templates",
+    "simulator",
+];
+
+function CollapsibleAffiliateSection({
+    title,
+    subtitle,
+    icon: Icon,
+    iconClassName,
+    badge,
+    open,
+    onToggle,
+    children,
+}: {
+    title: string;
+    subtitle: string;
+    icon: React.ComponentType<{ className?: string }>;
+    iconClassName?: string;
+    badge?: React.ReactNode;
+    open: boolean;
+    onToggle: () => void;
+    children: React.ReactNode;
+}) {
+    return (
+        <div className="rounded-xl border border-border/70 bg-card shadow-xs overflow-hidden">
+            <button
+                type="button"
+                onClick={onToggle}
+                className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left hover:bg-muted/40 transition-colors cursor-pointer"
+            >
+                <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-muted/60">
+                        <Icon className={`h-4.5 w-4.5 ${iconClassName || "text-primary"}`} />
+                    </div>
+                    <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-sm sm:text-base font-semibold text-foreground">{title}</span>
+                            {badge}
+                        </div>
+                        <p className="text-xs text-muted-foreground truncate">{subtitle}</p>
+                    </div>
+                </div>
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted-foreground">
+                    {open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                </span>
+            </button>
+            {open && <div className="border-t border-border/60 p-3 sm:p-4 bg-background/50">{children}</div>}
+        </div>
+    );
+}
+
 export default function AffiliatesPage() {
     const { sessionId } = useSessionProvider();
+
+    const [openSections, setOpenSections] = useState<Record<AffiliateSectionKey, boolean>>({
+        hunter: false,
+        mirror: false,
+        portal: false,
+        history: false,
+        credentials: false,
+        general: false,
+        templates: false,
+        simulator: false,
+    });
+
+    const toggleSection = (key: AffiliateSectionKey) =>
+        setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
+
+    const setAllSections = (open: boolean) =>
+        setOpenSections(
+            ALL_SECTION_KEYS.reduce((acc, k) => {
+                acc[k] = open;
+                return acc;
+            }, {} as Record<AffiliateSectionKey, boolean>)
+        );
+
+    const anySectionOpen = ALL_SECTION_KEYS.some((k) => openSections[k]);
 
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
@@ -543,26 +643,105 @@ export default function AffiliatesPage() {
                     </Card>
                 </div>
 
-                {/* Site Público Seguro de Conversão */}
-                {sessionId && (
-                    <AffiliatePublicPortalCard
-                        sessionId={sessionId}
-                        portal={portalState}
-                        configuredOnce={portalConfigured}
-                        onChange={setPortalState}
-                        onSavePortal={handleSave}
-                        saving={saving}
-                    />
-                )}
+                {/* Barra de controle rápido: Expandir / Recolher seções */}
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <p className="text-xs text-muted-foreground">
+                        Clique em qualquer funcionalidade abaixo para abrir ou recolher.
+                    </p>
+                    <div className="flex items-center gap-1.5">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-7 px-2.5 text-xs gap-1.5"
+                            onClick={() => setAllSections(!anySectionOpen)}
+                        >
+                            {anySectionOpen ? (
+                                <>
+                                    <ChevronsDownUp className="h-3.5 w-3.5" />
+                                    Recolher tudo
+                                </>
+                            ) : (
+                                <>
+                                    <ChevronsUpDown className="h-3.5 w-3.5" />
+                                    Expandir tudo
+                                </>
+                            )}
+                        </Button>
+                    </div>
+                </div>
 
                 {/* Buscador Automático Direto na API da Shopee (Sem grupo de origem) */}
-                {sessionId && <ShopeeHunterCard sessionId={sessionId} />}
+                {sessionId && (
+                    <CollapsibleAffiliateSection
+                        title="Buscador Automático de Ofertas Shopee"
+                        subtitle="Garimpa sozinho na API oficial da Shopee por categoria (Farmácia, Pet, Casa, Todas...) e posta com foto no seu grupo."
+                        icon={ShoppingBag}
+                        iconClassName="text-orange-500"
+                        open={openSections.hunter}
+                        onToggle={() => toggleSection("hunter")}
+                    >
+                        <ShopeeHunterCard sessionId={sessionId} />
+                    </CollapsibleAffiliateSection>
+                )}
 
                 {/* Captador Automático de Ofertas de Grupos (Espelho de Promoções) */}
-                {sessionId && <AffiliateGroupMirrorCard sessionId={sessionId} />}
+                {sessionId && (
+                    <CollapsibleAffiliateSection
+                        title="Captador Automático de Ofertas de Grupos"
+                        subtitle="Escuta ofertas Shopee e Mercado Livre em grupos de origem, troca para o seu link de afiliado e reposta com foto."
+                        icon={Repeat}
+                        iconClassName="text-emerald-600"
+                        open={openSections.mirror}
+                        onToggle={() => toggleSection("mirror")}
+                    >
+                        <AffiliateGroupMirrorCard sessionId={sessionId} />
+                    </CollapsibleAffiliateSection>
+                )}
+
+                {/* Site Público Seguro de Conversão */}
+                {sessionId && (
+                    <CollapsibleAffiliateSection
+                        title="Site Público de Conversão de Links"
+                        subtitle="Link público personalizado para clientes e equipe converterem produtos Shopee e Mercado Livre."
+                        icon={Globe}
+                        iconClassName="text-blue-600"
+                        badge={
+                            portalState.isActive ? (
+                                <Badge variant="outline" className="text-[11px] border-emerald-500/40 text-emerald-600">
+                                    Ativo
+                                </Badge>
+                            ) : undefined
+                        }
+                        open={openSections.portal}
+                        onToggle={() => toggleSection("portal")}
+                    >
+                        <AffiliatePublicPortalCard
+                            sessionId={sessionId}
+                            portal={portalState}
+                            configuredOnce={portalConfigured}
+                            onChange={setPortalState}
+                            onSavePortal={handleSave}
+                            saving={saving}
+                        />
+                    </CollapsibleAffiliateSection>
+                )}
 
                 {/* Histórico Recente de Conversões */}
-                <Card>
+                <CollapsibleAffiliateSection
+                    title="Histórico de Links Gerados"
+                    subtitle="Acompanhe todos os links convertidos por data, plataforma e status."
+                    icon={Clock}
+                    iconClassName="text-primary"
+                    badge={
+                        <Badge variant="secondary" className="text-[11px]">
+                            {stats.total} link(s)
+                        </Badge>
+                    }
+                    open={openSections.history}
+                    onToggle={() => toggleSection("history")}
+                >
+                <Card className="border-0 shadow-none">
                     <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4">
                         <div>
                             <div className="flex items-center gap-2">
@@ -919,65 +1098,31 @@ export default function AffiliatesPage() {
                         )}
                     </CardContent>
                 </Card>
-
-                {/* Chave Geral */}
-                <Card className="border-primary/30">
-                    <CardContent className="pt-6">
-                        <div className="flex items-center justify-between space-x-4">
-                            <div className="space-y-1">
-                                <Label htmlFor="affiliate-global-enabled" className="text-base font-semibold cursor-pointer">
-                                    Responder automaticamente com link de afiliado no privado
-                                </Label>
-                                <p className="text-xs text-muted-foreground">
-                                    Quando ativado, sempre que alguém enviar um link de produto da Shopee ou do Mercado Livre em conversa privada, o bot valida o produto e responde com o seu link de afiliado. Mensagens em grupos ou da própria conta são ignoradas.
-                                </p>
-                            </div>
-                            <Switch
-                                id="affiliate-global-enabled"
-                                checked={enabled}
-                                onCheckedChange={setEnabled}
-                            />
-                        </div>
-                    </CardContent>
-                </Card>
-
-                {/* Assistente de IA (Gemini) e Controle Direto */}
-                <Card className={`border transition-colors ${aiEnabled ? "border-amber-500/30 bg-amber-500/5" : "border-muted/50 bg-muted/10"}`}>
-                    <CardContent className="pt-6">
-                        <div className="flex items-center justify-between space-x-4">
-                            <div className="space-y-1">
-                                <div className="flex items-center gap-2">
-                                    <Bot className="h-5 w-5 text-primary" />
-                                    <Label htmlFor="ai-assistant-toggle" className="text-base font-semibold cursor-pointer">
-                                        Assistente de IA Geral (Google Gemini)
-                                    </Label>
-                                    {aiEnabled ? (
-                                        <Badge variant="outline" className="text-xs bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30">
-                                            Ativo no WhatsApp
-                                        </Badge>
-                                    ) : (
-                                        <Badge variant="secondary" className="text-xs">
-                                            Desativado
-                                        </Badge>
-                                    )}
-                                </div>
-                                <p className="text-xs text-muted-foreground">
-                                    {aiEnabled
-                                        ? "O atendimento por IA está ativo para dúvidas normais. Links de afiliados têm prioridade total e a IA nunca interfere quando alguém envia produtos."
-                                        : "O atendimento automático por IA está desativado. O WhatsApp responderá exclusivamente com links de afiliados e respostas automáticas cadastradas."}
-                                </p>
-                            </div>
-                            <Switch
-                                id="ai-assistant-toggle"
-                                checked={aiEnabled}
-                                disabled={togglingAi || loading || !sessionId}
-                                onCheckedChange={handleToggleAi}
-                            />
-                        </div>
-                    </CardContent>
-                </Card>
+                </CollapsibleAffiliateSection>
 
                 {/* Credenciais das Plataformas */}
+                <CollapsibleAffiliateSection
+                    title="Credenciais Shopee & Mercado Livre"
+                    subtitle="Configure App ID, Secret da Shopee, Tag e Cookie/Token do Mercado Livre."
+                    icon={KeyRound}
+                    iconClassName="text-amber-600"
+                    badge={
+                        <div className="flex items-center gap-1">
+                            {shopeeConfigured && (
+                                <Badge variant="outline" className="text-[10px] border-orange-500/40 text-orange-600">
+                                    Shopee OK
+                                </Badge>
+                            )}
+                            {mlConfigured && (
+                                <Badge variant="outline" className="text-[10px] border-yellow-500/40 text-yellow-700 dark:text-yellow-400">
+                                    ML OK
+                                </Badge>
+                            )}
+                        </div>
+                    }
+                    open={openSections.credentials}
+                    onToggle={() => toggleSection("credentials")}
+                >
                 <div className="grid lg:grid-cols-2 gap-6">
                     {/* Card Shopee */}
                     <Card>
@@ -1174,9 +1319,92 @@ export default function AffiliatesPage() {
                         </CardContent>
                     </Card>
                 </div>
+                </CollapsibleAffiliateSection>
+
+                {/* Chave Geral & Assistente de IA */}
+                <CollapsibleAffiliateSection
+                    title="Auto-resposta no Privado & Assistente de IA"
+                    subtitle="Ative/desative a resposta automática no WhatsApp privado e o Assistente de IA geral."
+                    icon={SlidersHorizontal}
+                    iconClassName="text-primary"
+                    badge={
+                        enabled ? (
+                            <Badge variant="outline" className="text-[10px] border-emerald-500/40 text-emerald-600">
+                                Privado ON
+                            </Badge>
+                        ) : undefined
+                    }
+                    open={openSections.general}
+                    onToggle={() => toggleSection("general")}
+                >
+                    <div className="space-y-4">
+                        <Card className="border-primary/30">
+                            <CardContent className="pt-6">
+                                <div className="flex items-center justify-between space-x-4">
+                                    <div className="space-y-1">
+                                        <Label htmlFor="affiliate-global-enabled" className="text-base font-semibold cursor-pointer">
+                                            Responder automaticamente com link de afiliado no privado
+                                        </Label>
+                                        <p className="text-xs text-muted-foreground">
+                                            Quando ativado, sempre que alguém enviar um link de produto da Shopee ou do Mercado Livre em conversa privada, o bot valida o produto e responde com o seu link de afiliado.
+                                        </p>
+                                    </div>
+                                    <Switch
+                                        id="affiliate-global-enabled"
+                                        checked={enabled}
+                                        onCheckedChange={setEnabled}
+                                    />
+                                </div>
+                            </CardContent>
+                        </Card>
+
+                        <Card className={`border transition-colors ${aiEnabled ? "border-amber-500/30 bg-amber-500/5" : "border-muted/50 bg-muted/10"}`}>
+                            <CardContent className="pt-6">
+                                <div className="flex items-center justify-between space-x-4">
+                                    <div className="space-y-1">
+                                        <div className="flex items-center gap-2">
+                                            <Bot className="h-5 w-5 text-primary" />
+                                            <Label htmlFor="ai-assistant-toggle" className="text-base font-semibold cursor-pointer">
+                                                Assistente de IA Geral
+                                            </Label>
+                                            {aiEnabled ? (
+                                                <Badge variant="outline" className="text-xs bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30">
+                                                    Ativo no WhatsApp
+                                                </Badge>
+                                            ) : (
+                                                <Badge variant="secondary" className="text-xs">
+                                                    Desativado
+                                                </Badge>
+                                            )}
+                                        </div>
+                                        <p className="text-xs text-muted-foreground">
+                                            {aiEnabled
+                                                ? "O atendimento por IA está ativo para dúvidas normais. Links de afiliados têm prioridade total."
+                                                : "O atendimento automático por IA está desativado. O WhatsApp responderá apenas com links de afiliados e fluxos."}
+                                        </p>
+                                    </div>
+                                    <Switch
+                                        id="ai-assistant-toggle"
+                                        checked={aiEnabled}
+                                        disabled={togglingAi || loading || !sessionId}
+                                        onCheckedChange={handleToggleAi}
+                                    />
+                                </div>
+                            </CardContent>
+                        </Card>
+                    </div>
+                </CollapsibleAffiliateSection>
 
                 {/* Personalização das Mensagens de Resposta */}
-                <Card>
+                <CollapsibleAffiliateSection
+                    title="Personalizar Mensagens de Resposta"
+                    subtitle="Edite o texto padrão enviado quando o bot converte 1 ou vários links no privado."
+                    icon={MessageSquareText}
+                    iconClassName="text-indigo-500"
+                    open={openSections.templates}
+                    onToggle={() => toggleSection("templates")}
+                >
+                <Card className="border-0 shadow-none">
                     <CardHeader>
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                             <div>
@@ -1356,9 +1584,18 @@ export default function AffiliatesPage() {
                         </div>
                     </CardContent>
                 </Card>
+                </CollapsibleAffiliateSection>
 
                 {/* Simulador / Testador ao Vivo */}
-                <Card className="border-primary/20">
+                <CollapsibleAffiliateSection
+                    title="Simulador / Testar Conversão de Link"
+                    subtitle="Cole qualquer link Shopee ou Mercado Livre para testar suas credenciais na hora."
+                    icon={Link2}
+                    iconClassName="text-primary"
+                    open={openSections.simulator}
+                    onToggle={() => toggleSection("simulator")}
+                >
+                <Card className="border-0 shadow-none">
                     <CardHeader>
                         <CardTitle className="flex items-center gap-2">
                             <Link2 className="h-5 w-5 text-primary" />
@@ -1421,6 +1658,7 @@ export default function AffiliatesPage() {
                         )}
                     </CardContent>
                 </Card>
+                </CollapsibleAffiliateSection>
 
                 {/* Modal de Instruções: Como obter o Token/Cookie do Mercado Livre */}
                 <Dialog open={mlGuideOpen} onOpenChange={setMlGuideOpen}>

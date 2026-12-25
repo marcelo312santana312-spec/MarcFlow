@@ -16,6 +16,19 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.14.10",
+        date: "2026-12-25",
+        title: "Navegação Otimizada na Tela de Afiliados (Seções Recolhíveis)",
+        summary: "Todas as funcionalidades da tela de Links de Afiliados agora ficam organizadas em blocos recolhíveis com botão 'Expandir / Recolher tudo' para uma navegação muito mais limpa e rápida.",
+        items: [
+            {
+                category: "improvement",
+                title: "Seções recolhíveis por funcionalidade em Afiliados (/dashboard/affiliates)",
+                description: "Buscador Shopee, Captador de Grupos, Site Público, Histórico, Credenciais, Auto-resposta, Templates e Simulador agora abrem e recolhem em 1 clique, com atalho 'Expandir tudo / Recolher tudo' no topo.",
+            },
+        ],
+    },
+    {
         version: "v2.14.9",
         date: "2026-12-25",
         title: "Buscador Automático Shopee por Categoria, Fotos Oficiais & Sincronismo Real",
