@@ -72,6 +72,7 @@ import { AffiliateGroupMirrorCard } from "@/components/affiliate/group-mirror-ca
 import { ShopeeHunterCard } from "@/components/affiliate/shopee-hunter-card";
 import { MlHunterCard } from "@/components/affiliate/ml-hunter-card";
 import { AffiliateClickAnalyticsCard } from "@/components/affiliate/click-analytics-card";
+import { AffiliateGroupEngagementCard } from "@/components/affiliate/group-engagement-card";
 
 interface ConversionRecord {
     id: string;
@@ -123,6 +124,7 @@ type AffiliateSectionKey =
     | "mlHunter"
     | "mirror"
     | "clicks"
+    | "engagement"
     | "portal"
     | "history"
     | "credentials"
@@ -135,6 +137,7 @@ const ALL_SECTION_KEYS: AffiliateSectionKey[] = [
     "mlHunter",
     "mirror",
     "clicks",
+    "engagement",
     "portal",
     "history",
     "credentials",
@@ -198,6 +201,7 @@ export default function AffiliatesPage() {
         mlHunter: false,
         mirror: false,
         clicks: false,
+        engagement: false,
         portal: false,
         history: false,
         credentials: false,
@@ -732,6 +736,24 @@ export default function AffiliatesPage() {
                         onToggle={() => toggleSection("clicks")}
                     >
                         <AffiliateClickAnalyticsCard sessionId={sessionId} />
+                    </CollapsibleAffiliateSection>
+                )}
+
+                {/* Enquete Semanal, Oferta Campeã no Status & Vitrine Pública */}
+                {sessionId && (
+                    <CollapsibleAffiliateSection
+                        title="Engajamento, Status & Vitrine Pública"
+                        subtitle="Enquete automática semanal no grupo, Oferta Campeã no Status do WhatsApp e link da Vitrine para Bio."
+                        icon={Sparkles}
+                        iconClassName="text-indigo-500"
+                        open={openSections.engagement}
+                        onToggle={() => toggleSection("engagement")}
+                    >
+                        <AffiliateGroupEngagementCard
+                            sessionId={sessionId}
+                            portalSlug={portalConfigured ? portalState.slug : undefined}
+                            portalActive={portalConfigured && portalState.isActive}
+                        />
                     </CollapsibleAffiliateSection>
                 )}
 

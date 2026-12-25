@@ -13,6 +13,7 @@ import {
     processIncomingAffiliateMessage,
     resolveAffiliateEnv,
     resolveAffiliateTemplates,
+    resolveGroupEngagementSettings,
     resolveGroupMirrorSettings,
     resolveMlHunterSettings,
     resolveShopeeHunterSettings,
@@ -174,6 +175,7 @@ export async function GET(
                 shopeeHunterStats: getShopeeHunterRuntimeStats(sessionId),
                 mlHunter: resolveMlHunterSettings(stored),
                 mlHunterStats: getMlHunterRuntimeStats(sessionId),
+                groupEngagement: resolveGroupEngagementSettings(stored),
             },
         });
     } catch (err: any) {
@@ -289,6 +291,10 @@ export async function PUT(
                 body.mlHunter && typeof body.mlHunter === "object"
                     ? resolveMlHunterSettings({ mlHunter: body.mlHunter })
                     : prevAffiliate.mlHunter,
+            groupEngagement:
+                body.groupEngagement && typeof body.groupEngagement === "object"
+                    ? resolveGroupEngagementSettings({ groupEngagement: body.groupEngagement })
+                    : prevAffiliate.groupEngagement,
         };
 
         const updatedConfig = {

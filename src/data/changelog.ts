@@ -16,6 +16,29 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.17.0",
+        date: "2026-12-25",
+        title: "Alcance & Vitrine: Enquete Semanal, Status do WhatsApp e Vitrine Pública",
+        summary: "Fase 2 de Ofertas & Afiliados: enquete nativa semanal para engajar o grupo, publicação automática da Oferta Campeã do Dia no Status do WhatsApp e Vitrine Pública (/ofertas/seu-slug) pronta para Link na Bio.",
+        items: [
+            {
+                category: "feature",
+                title: "📊 Enquete Automática Semanal no Grupo",
+                description: "Agende uma enquete nativa do WhatsApp toda semana (com pergunta e opções editáveis + disparo manual em 1 clique) para manter o grupo engajado e descobrir o que o público quer comprar.",
+            },
+            {
+                category: "feature",
+                title: "🛍️ Vitrine Pública das Ofertas do Dia (/ofertas/[slug])",
+                description: "Todas as ofertas postadas com rastreamento entram automaticamente numa vitrine pública responsiva (com filtros por loja, categoria e busca) pronta para colocar na bio do Instagram e TikTok.",
+            },
+            {
+                category: "feature",
+                title: "📱 Oferta Campeã do Dia no Status do WhatsApp",
+                description: "Seleciona automaticamente a oferta com maior desconto do dia e publica no seu Status do WhatsApp com foto e link rastreável no horário escolhido (ou sob demanda em 1 clique).",
+            },
+        ],
+    },
+    {
         version: "v2.16.0",
         date: "2026-12-25",
         title: "Conversão Turbinada: Copy com IA, Filtro de Qualidade Real e Contador de Cliques",

@@ -297,6 +297,78 @@ export function resolveMlHunterSettings(
     };
 }
 
+export interface AffiliateGroupEngagementSettings {
+    // Enquete semanal automática no WhatsApp
+    pollEnabled: boolean;
+    pollDayOfWeek: number; // 0=Dom .. 6=Sab
+    pollHour: string; // HH:mm
+    pollQuestion: string;
+    pollOptions: string[];
+    pollTargetGroupJids: string[];
+    // Oferta Campeã do Dia no Status do WhatsApp (status@broadcast)
+    statusEnabled: boolean;
+    statusHour: string; // HH:mm
+    statusCaptionPrefix: string;
+}
+
+export const DEFAULT_GROUP_ENGAGEMENT_SETTINGS: AffiliateGroupEngagementSettings = {
+    pollEnabled: false,
+    pollDayOfWeek: 1, // Segunda-feira
+    pollHour: "10:00",
+    pollQuestion: "🛍️ Qual categoria você quer ver MAIS ofertas essa semana?",
+    pollOptions: [
+        "💊 Farmácia & Beleza",
+        "🏠 Casa & Cozinha",
+        "📱 Eletrônicos & Tech",
+        "🐾 Pet Shop",
+        "👟 Moda & Esporte",
+    ],
+    pollTargetGroupJids: [],
+    statusEnabled: false,
+    statusHour: "18:30",
+    statusCaptionPrefix: "🔥 ACHADO DO DIA! Aproveite antes que acabe:",
+};
+
+export function resolveGroupEngagementSettings(
+    stored?: StoredAffiliateSettings | null
+): AffiliateGroupEngagementSettings {
+    const raw = stored?.groupEngagement;
+    const hhmm = (v: unknown, fallback: string) =>
+        typeof v === "string" && /^([01]\d|2[0-3]):([0-5]\d)$/.test(v.trim()) ? v.trim() : fallback;
+
+    const rawOptions = Array.isArray(raw?.pollOptions)
+        ? raw.pollOptions.map((o) => String(o || "").trim().slice(0, 80)).filter(Boolean)
+        : [];
+    const pollOptions =
+        rawOptions.length >= 2
+            ? Array.from(new Set(rawOptions)).slice(0, 12)
+            : DEFAULT_GROUP_ENGAGEMENT_SETTINGS.pollOptions;
+
+    const dayNum = Number(raw?.pollDayOfWeek);
+    const pollDayOfWeek =
+        Number.isInteger(dayNum) && dayNum >= 0 && dayNum <= 6
+            ? dayNum
+            : DEFAULT_GROUP_ENGAGEMENT_SETTINGS.pollDayOfWeek;
+
+    return {
+        pollEnabled: Boolean(raw?.pollEnabled),
+        pollDayOfWeek,
+        pollHour: hhmm(raw?.pollHour, DEFAULT_GROUP_ENGAGEMENT_SETTINGS.pollHour),
+        pollQuestion:
+            typeof raw?.pollQuestion === "string" && raw.pollQuestion.trim().length >= 5
+                ? raw.pollQuestion.trim().slice(0, 220)
+                : DEFAULT_GROUP_ENGAGEMENT_SETTINGS.pollQuestion,
+        pollOptions,
+        pollTargetGroupJids: sanitizeGroupJids(raw?.pollTargetGroupJids),
+        statusEnabled: Boolean(raw?.statusEnabled),
+        statusHour: hhmm(raw?.statusHour, DEFAULT_GROUP_ENGAGEMENT_SETTINGS.statusHour),
+        statusCaptionPrefix:
+            typeof raw?.statusCaptionPrefix === "string" && raw.statusCaptionPrefix.trim()
+                ? raw.statusCaptionPrefix.trim().slice(0, 200)
+                : DEFAULT_GROUP_ENGAGEMENT_SETTINGS.statusCaptionPrefix,
+    };
+}
+
 export interface StoredAffiliateSettings {
     enabled?: boolean;
     shopee?: {
@@ -317,6 +389,7 @@ export interface StoredAffiliateSettings {
     groupMirror?: Partial<AffiliateGroupMirrorSettings>;
     shopeeHunter?: Partial<ShopeeOfferHunterSettings>;
     mlHunter?: Partial<MlOfferHunterSettings>;
+    groupEngagement?: Partial<AffiliateGroupEngagementSettings>;
 }
 
 /**
