@@ -27,7 +27,11 @@ interface ShopeeHunterConfig {
     excludeKeywords: string[];
     scheduleTimes: string[];
     minDiscountPercent: number;
+    minRating: number;
+    minSales: number;
     sortBy: "sales" | "commission";
+    useAiCopy: boolean;
+    trackClicks: boolean;
     footerText: string;
 }
 
@@ -45,7 +49,11 @@ const DEFAULT_HUNTER: ShopeeHunterConfig = {
     excludeKeywords: [],
     scheduleTimes: ["08:30", "09:45", "11:00", "12:15", "13:30", "15:00", "16:30", "18:00", "19:30", "21:00"],
     minDiscountPercent: 15,
+    minRating: 4.5,
+    minSales: 50,
     sortBy: "sales",
+    useAiCopy: false,
+    trackClicks: true,
     footerText: "",
 };
 
@@ -380,9 +388,9 @@ export function ShopeeHunterCard({ sessionId }: { sessionId: string }) {
                                     />
                                 </div>
 
-                                <div className="grid grid-cols-2 gap-2.5">
+                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                                     <div className="space-y-1">
-                                        <Label className="text-[11px]">Desconto mínimo (%)</Label>
+                                        <Label className="text-[11px]">Desconto mín. (%)</Label>
                                         <Input
                                             type="number"
                                             min={0}
@@ -390,6 +398,33 @@ export function ShopeeHunterCard({ sessionId }: { sessionId: string }) {
                                             value={config.minDiscountPercent}
                                             onChange={(e) =>
                                                 setConfig((p) => ({ ...p, minDiscountPercent: Math.max(0, Number(e.target.value) || 0) }))
+                                            }
+                                            className="h-8 text-xs"
+                                        />
+                                    </div>
+                                    <div className="space-y-1">
+                                        <Label className="text-[11px]">Nota mín. (⭐)</Label>
+                                        <Input
+                                            type="number"
+                                            step="0.1"
+                                            min={0}
+                                            max={5}
+                                            value={config.minRating}
+                                            onChange={(e) =>
+                                                setConfig((p) => ({ ...p, minRating: Math.min(5, Math.max(0, Number(e.target.value) || 0)) }))
+                                            }
+                                            className="h-8 text-xs"
+                                        />
+                                    </div>
+                                    <div className="space-y-1">
+                                        <Label className="text-[11px]">Vendas mínimas</Label>
+                                        <Input
+                                            type="number"
+                                            min={0}
+                                            max={50000}
+                                            value={config.minSales}
+                                            onChange={(e) =>
+                                                setConfig((p) => ({ ...p, minSales: Math.max(0, Number(e.target.value) || 0) }))
                                             }
                                             className="h-8 text-xs"
                                         />
@@ -409,6 +444,23 @@ export function ShopeeHunterCard({ sessionId }: { sessionId: string }) {
                                             </SelectContent>
                                         </Select>
                                     </div>
+                                </div>
+
+                                <div className="flex flex-wrap gap-4 pt-1">
+                                    <label className="flex items-center gap-2 text-xs cursor-pointer">
+                                        <Checkbox
+                                            checked={config.useAiCopy}
+                                            onCheckedChange={(c) => setConfig((p) => ({ ...p, useAiCopy: Boolean(c) }))}
+                                        />
+                                        <span>✍️ <strong>Copy com IA</strong> (chamada persuasiva automática)</span>
+                                    </label>
+                                    <label className="flex items-center gap-2 text-xs cursor-pointer">
+                                        <Checkbox
+                                            checked={config.trackClicks}
+                                            onCheckedChange={(c) => setConfig((p) => ({ ...p, trackClicks: Boolean(c) }))}
+                                        />
+                                        <span>📈 <strong>Rastrear cliques</strong> (<code className="text-[10px]">/go/...</code>)</span>
+                                    </label>
                                 </div>
                             </div>
                         </div>

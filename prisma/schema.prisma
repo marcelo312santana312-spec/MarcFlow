@@ -784,6 +784,28 @@ model AffiliatePortal {
   @@index([userId, isActive])
 }
 
+model AffiliateShortLink {
+  id              String    @id @default(cuid())
+  code            String    @unique
+  sessionId       String
+  platform        String    // shopee | mercadolivre
+  title           String    @db.VarChar(220)
+  category        String?
+  affiliateUrl    String    @db.Text
+  imageUrl        String?   @db.Text
+  price           Float?
+  originalPrice   Float?
+  discountPercent Int?
+  source          String    @default("hunter") // hunter | mirror | manual
+  clicks          Int       @default(0)
+  hourlyClicks    Json?     // { "08": 3, "14": 12 }
+  lastClickAt     DateTime?
+  createdAt       DateTime  @default(now())
+
+  @@index([sessionId, createdAt])
+  @@index([sessionId, clicks])
+}
+
 // --- SaaS Packaging & Multi-tenant Billing ---
 
 model Plan {

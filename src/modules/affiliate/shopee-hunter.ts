@@ -11,6 +11,8 @@ import {
 } from "./config";
 import { matchesOfferFilters } from "./categories";
 import { buildOfferLinkPreview, fetchProductImageBuffer } from "./group-mirror";
+import { generateOfferAiCopy } from "./ai-copywriter";
+import { createTrackedAffiliateLink } from "./click-tracker";
 
 export interface ShopeeProductOffer {
     itemId: string;
@@ -19,6 +21,7 @@ export interface ShopeeProductOffer {
     priceMax: number;
     priceDiscountRate: number;
     sales: number;
+    ratingStar?: number;
     commissionRate: number;
     imageUrl: string;
     offerLink: string;
@@ -80,9 +83,17 @@ function formatBrl(value: number): string {
     return value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-export function formatShopeeOfferMessage(offer: ShopeeProductOffer, footerText?: string): string {
+export function formatShopeeOfferMessage(
+    offer: ShopeeProductOffer,
+    footerText?: string,
+    opts?: { aiCopy?: string | null; linkOverride?: string | null }
+): string {
     const lines: string[] = [];
-    lines.push(`🔥 *${offer.productName.trim()}*`);
+    if (opts?.aiCopy && opts.aiCopy.trim()) {
+        lines.push(opts.aiCopy.trim());
+    } else {
+        lines.push(`🔥 *${offer.productName.trim()}*`);
+    }
     lines.push("");
     lines.push(`💲 Por apenas: *R$ ${formatBrl(offer.priceMin)}*`);
 
@@ -95,13 +106,20 @@ export function formatShopeeOfferMessage(offer: ShopeeProductOffer, footerText?:
         }
     }
 
+    const socialProof: string[] = [];
+    if (offer.ratingStar && offer.ratingStar >= 4.5) {
+        socialProof.push(`⭐ ${offer.ratingStar.toFixed(1)}`);
+    }
     if (offer.sales >= 50) {
-        lines.push(`⭐ +${offer.sales.toLocaleString("pt-BR")} vendidos na Shopee`);
+        socialProof.push(`+${offer.sales.toLocaleString("pt-BR")} vendidos na Shopee`);
+    }
+    if (socialProof.length > 0) {
+        lines.push(socialProof.join(" · "));
     }
 
     lines.push("");
     lines.push("✅ Compre aqui com desconto:");
-    lines.push(offer.offerLink);
+    lines.push(opts?.linkOverride || offer.offerLink);
     lines.push("");
     lines.push("⚡ Oferta sujeita à alteração de preço e estoque.");
 
@@ -122,7 +140,7 @@ async function queryShopeeOffersPage(params: {
     page: number;
     limit: number;
 }): Promise<ShopeeProductOffer[]> {
-    const query = `query { productOfferV2(listType: ${params.listType}, sortType: ${params.sortType}, page: ${params.page}, limit: ${params.limit}) { nodes { itemId productName priceMin priceMax priceDiscountRate sales commissionRate imageUrl offerLink } } }`;
+    const query = `query { productOfferV2(listType: ${params.listType}, sortType: ${params.sortType}, page: ${params.page}, limit: ${params.limit}) { nodes { itemId productName priceMin priceMax priceDiscountRate sales ratingStar commissionRate imageUrl offerLink } } }`;
     const bodyStr = JSON.stringify({ query });
     const ts = Math.floor(Date.now() / 1000);
     const sig = crypto
@@ -154,6 +172,7 @@ async function queryShopeeOffersPage(params: {
             priceMax: Number(n.priceMax) || Number(n.priceMin) || 0,
             priceDiscountRate: Number(n.priceDiscountRate) || 0,
             sales: Number(n.sales) || 0,
+            ratingStar: Number(n.ratingStar) || 0,
             commissionRate: Number(n.commissionRate) || 0,
             imageUrl: String(n.imageUrl || ""),
             offerLink: String(n.offerLink),
@@ -214,6 +233,8 @@ export async function huntShopeeOffer(params: {
 
             if (item.priceMin <= 0) continue;
             if (item.priceDiscountRate < params.hunter.minDiscountPercent) continue;
+            if (params.hunter.minRating > 0 && item.ratingStar && item.ratingStar < params.hunter.minRating) continue;
+            if (params.hunter.minSales > 0 && item.sales < params.hunter.minSales) continue;
 
             const match = matchesOfferFilters({
                 text: item.productName,
@@ -257,7 +278,46 @@ export async function dispatchHuntedOfferToGroups(params: {
         return { sentCount: 0, error: "Sessão do WhatsApp não está conectada." };
     }
 
-    const messageText = formatShopeeOfferMessage(offer, hunter.footerText);
+    const aiCopy = hunter.useAiCopy
+        ? await generateOfferAiCopy({
+              sessionId,
+              platform: "shopee",
+              title: offer.productName,
+              price: offer.priceMin,
+              discountPercent: offer.priceDiscountRate,
+              rating: offer.ratingStar,
+              sales: offer.sales,
+              category: offer.matchedCategory,
+          })
+        : null;
+
+    let effectiveUrl = offer.offerLink;
+    if (hunter.trackClicks) {
+        const originalPrice =
+            offer.priceDiscountRate > 0 && offer.priceDiscountRate < 95
+                ? offer.priceMin / (1 - offer.priceDiscountRate / 100)
+                : undefined;
+        const tracked = await createTrackedAffiliateLink({
+            sessionId,
+            platform: "shopee",
+            title: offer.productName,
+            category: offer.matchedCategory || null,
+            affiliateUrl: offer.offerLink,
+            imageUrl: offer.imageUrl || null,
+            price: offer.priceMin,
+            originalPrice,
+            discountPercent: offer.priceDiscountRate,
+            source: "hunter",
+        });
+        if (tracked?.trackedUrl) {
+            effectiveUrl = tracked.trackedUrl;
+        }
+    }
+
+    const messageText = formatShopeeOfferMessage(offer, hunter.footerText, {
+        aiCopy,
+        linkOverride: effectiveUrl,
+    });
     const rawImgBuf = offer.imageUrl ? await fetchProductImageBuffer(offer.imageUrl) : null;
     const priceLabel = offer.priceMin > 0 ? `R$ ${offer.priceMin.toFixed(2).replace(".", ",")}` : "Oferta";
     const descLabel =
@@ -266,7 +326,7 @@ export async function dispatchHuntedOfferToGroups(params: {
             : `${priceLabel} na Shopee — Toque para abrir`;
     const linkPreview = await buildOfferLinkPreview({
         sock,
-        affiliateUrl: offer.offerLink,
+        affiliateUrl: effectiveUrl,
         title: offer.productName,
         description: descLabel,
         rawImageBuffer: rawImgBuf,

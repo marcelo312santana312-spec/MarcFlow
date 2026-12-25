@@ -31,6 +31,8 @@ interface GroupMirrorConfig {
     categories: string[];
     includeKeywords: string[];
     excludeKeywords: string[];
+    useAiCopy: boolean;
+    trackClicks: boolean;
 }
 
 interface GroupMirrorStats {
@@ -52,6 +54,8 @@ const DEFAULT_CFG: GroupMirrorConfig = {
     categories: [],
     includeKeywords: [],
     excludeKeywords: [],
+    useAiCopy: false,
+    trackClicks: true,
 };
 
 export function AffiliateGroupMirrorCard({ sessionId }: { sessionId: string }) {
@@ -437,16 +441,32 @@ export function AffiliateGroupMirrorCard({ sessionId }: { sessionId: string }) {
                             />
                         </div>
 
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-                            <label className="flex items-center gap-2 text-xs cursor-pointer">
-                                <Checkbox
-                                    checked={config.onlyWithMedia}
-                                    onCheckedChange={(c) => setConfig((p) => ({ ...p, onlyWithMedia: Boolean(c) }))}
-                                />
-                                Capturar somente ofertas com <strong>foto ou vídeo</strong> (ignorar ofertas só de texto)
-                            </label>
+                        <div className="flex flex-col gap-3 pt-1">
+                            <div className="flex flex-wrap items-center gap-4">
+                                <label className="flex items-center gap-2 text-xs cursor-pointer">
+                                    <Checkbox
+                                        checked={config.onlyWithMedia}
+                                        onCheckedChange={(c) => setConfig((p) => ({ ...p, onlyWithMedia: Boolean(c) }))}
+                                    />
+                                    Capturar somente ofertas com <strong>foto ou vídeo</strong>
+                                </label>
+                                <label className="flex items-center gap-2 text-xs cursor-pointer">
+                                    <Checkbox
+                                        checked={config.useAiCopy}
+                                        onCheckedChange={(c) => setConfig((p) => ({ ...p, useAiCopy: Boolean(c) }))}
+                                    />
+                                    <span>✍️ <strong>Copy com IA</strong> (chamada persuasiva no topo)</span>
+                                </label>
+                                <label className="flex items-center gap-2 text-xs cursor-pointer">
+                                    <Checkbox
+                                        checked={config.trackClicks}
+                                        onCheckedChange={(c) => setConfig((p) => ({ ...p, trackClicks: Boolean(c) }))}
+                                    />
+                                    <span>📈 <strong>Rastrear cliques</strong> (<code className="text-[10px]">/go/...</code>)</span>
+                                </label>
+                            </div>
 
-                            <div className="flex flex-wrap items-center gap-2">
+                            <div className="flex flex-wrap items-center justify-end gap-2">
                                 <Button
                                     type="button"
                                     variant="outline"

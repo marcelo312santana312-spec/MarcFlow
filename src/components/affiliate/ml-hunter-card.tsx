@@ -26,6 +26,10 @@ interface MlHunterConfig {
     excludeKeywords: string[];
     scheduleTimes: string[];
     minDiscountPercent: number;
+    onlyFreeShipping: boolean;
+    minSoldQuantity: number;
+    useAiCopy: boolean;
+    trackClicks: boolean;
     footerText: string;
 }
 
@@ -43,6 +47,10 @@ const DEFAULT_ML_HUNTER: MlHunterConfig = {
     excludeKeywords: [],
     scheduleTimes: ["08:45", "10:15", "11:45", "13:15", "14:45", "16:15", "17:45", "19:15", "20:45", "21:30"],
     minDiscountPercent: 15,
+    onlyFreeShipping: false,
+    minSoldQuantity: 10,
+    useAiCopy: false,
+    trackClicks: true,
     footerText: "",
 };
 
@@ -446,18 +454,57 @@ export function MlHunterCard({ sessionId }: { sessionId: string }) {
                                     />
                                 </div>
 
-                                <div className="space-y-1">
-                                    <Label className="text-[11px]">Desconto mínimo (%)</Label>
-                                    <Input
-                                        type="number"
-                                        min={5}
-                                        max={90}
-                                        value={config.minDiscountPercent}
-                                        onChange={(e) =>
-                                            setConfig((p) => ({ ...p, minDiscountPercent: Math.max(5, Number(e.target.value) || 5) }))
-                                        }
-                                        className="h-8 text-xs w-32"
-                                    />
+                                <div className="grid grid-cols-2 gap-2.5">
+                                    <div className="space-y-1">
+                                        <Label className="text-[11px]">Desconto mínimo (%)</Label>
+                                        <Input
+                                            type="number"
+                                            min={5}
+                                            max={90}
+                                            value={config.minDiscountPercent}
+                                            onChange={(e) =>
+                                                setConfig((p) => ({ ...p, minDiscountPercent: Math.max(5, Number(e.target.value) || 5) }))
+                                            }
+                                            className="h-8 text-xs"
+                                        />
+                                    </div>
+                                    <div className="space-y-1">
+                                        <Label className="text-[11px]">Vendas mínimas</Label>
+                                        <Input
+                                            type="number"
+                                            min={0}
+                                            max={50000}
+                                            value={config.minSoldQuantity}
+                                            onChange={(e) =>
+                                                setConfig((p) => ({ ...p, minSoldQuantity: Math.max(0, Number(e.target.value) || 0) }))
+                                            }
+                                            className="h-8 text-xs"
+                                        />
+                                    </div>
+                                </div>
+
+                                <div className="flex flex-wrap gap-3 pt-1">
+                                    <label className="flex items-center gap-2 text-xs cursor-pointer">
+                                        <Checkbox
+                                            checked={config.onlyFreeShipping}
+                                            onCheckedChange={(c) => setConfig((p) => ({ ...p, onlyFreeShipping: Boolean(c) }))}
+                                        />
+                                        <span>🚚 Só <strong>Frete Grátis</strong></span>
+                                    </label>
+                                    <label className="flex items-center gap-2 text-xs cursor-pointer">
+                                        <Checkbox
+                                            checked={config.useAiCopy}
+                                            onCheckedChange={(c) => setConfig((p) => ({ ...p, useAiCopy: Boolean(c) }))}
+                                        />
+                                        <span>✍️ <strong>Copy com IA</strong></span>
+                                    </label>
+                                    <label className="flex items-center gap-2 text-xs cursor-pointer">
+                                        <Checkbox
+                                            checked={config.trackClicks}
+                                            onCheckedChange={(c) => setConfig((p) => ({ ...p, trackClicks: Boolean(c) }))}
+                                        />
+                                        <span>📈 <strong>Rastrear cliques</strong></span>
+                                    </label>
                                 </div>
                             </div>
                         </div>

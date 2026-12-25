@@ -16,6 +16,29 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.16.0",
+        date: "2026-12-25",
+        title: "Conversão Turbinada: Copy com IA, Filtro de Qualidade Real e Contador de Cliques",
+        summary: "Fase 1 de Inteligência para Grupos de Ofertas: reescrita persuasiva com IA, filtro anti-produto ruim (nota, vendas e frete grátis) e rastreamento de cliques (/go/...) com ranking e melhor horário do grupo.",
+        items: [
+            {
+                category: "feature",
+                title: "✍️ Copy de Alta Conversão com IA (Opcional)",
+                description: "Transforma automaticamente títulos técnicos da Shopee e Mercado Livre em chamadas curtas e persuasivas de WhatsApp usando o provedor de IA já configurado na sua sessão (Groq, Gemini ou OpenRouter).",
+            },
+            {
+                category: "feature",
+                title: "⭐ Filtro de Qualidade Real nos Buscadores",
+                description: "Configure nota mínima (ex.: ≥ 4.5⭐) e vendas mínimas na Shopee, ou vendas mínimas e filtro de Frete Grátis no Mercado Livre — evitando produtos ruins que queimam a confiança do grupo.",
+            },
+            {
+                category: "feature",
+                title: "📈 Contador de Cliques (/go/...) & Melhor Horário do Grupo",
+                description: "Encurtador rastreável opcional que redireciona instantaneamente (HTTP 302) para o seu link oficial de afiliado sem perder comissão, ignorando robôs de prévia e exibindo ranking das ofertas mais clicadas e distribuição por hora no painel de Afiliados.",
+            },
+        ],
+    },
+    {
         version: "v2.15.1",
         date: "2026-12-25",
         title: "Ofertas com Cartão de Pré-visualização Clicável no WhatsApp",

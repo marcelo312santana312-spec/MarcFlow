@@ -113,6 +113,8 @@ export interface AffiliateGroupMirrorSettings {
     categories: string[];
     includeKeywords: string[];
     excludeKeywords: string[];
+    useAiCopy: boolean;
+    trackClicks: boolean;
 }
 
 export const DEFAULT_GROUP_MIRROR_SETTINGS: AffiliateGroupMirrorSettings = {
@@ -128,6 +130,8 @@ export const DEFAULT_GROUP_MIRROR_SETTINGS: AffiliateGroupMirrorSettings = {
     categories: [],
     includeKeywords: [],
     excludeKeywords: [],
+    useAiCopy: false,
+    trackClicks: true,
 };
 
 export interface ShopeeOfferHunterSettings {
@@ -138,7 +142,11 @@ export interface ShopeeOfferHunterSettings {
     excludeKeywords: string[];
     scheduleTimes: string[];
     minDiscountPercent: number;
+    minRating: number;
+    minSales: number;
     sortBy: "sales" | "commission";
+    useAiCopy: boolean;
+    trackClicks: boolean;
     footerText: string;
 }
 
@@ -150,7 +158,11 @@ export const DEFAULT_SHOPEE_HUNTER_SETTINGS: ShopeeOfferHunterSettings = {
     excludeKeywords: [],
     scheduleTimes: ["08:30", "09:45", "11:00", "12:15", "13:30", "15:00", "16:30", "18:00", "19:30", "21:00"],
     minDiscountPercent: 15,
+    minRating: 4.5,
+    minSales: 50,
     sortBy: "sales",
+    useAiCopy: false,
+    trackClicks: true,
     footerText: "",
 };
 
@@ -189,6 +201,8 @@ export function resolveGroupMirrorSettings(
         categories: sanitizeCategories(raw?.categories),
         includeKeywords: parseKeywordList(raw?.includeKeywords),
         excludeKeywords: parseKeywordList(raw?.excludeKeywords),
+        useAiCopy: Boolean(raw?.useAiCopy),
+        trackClicks: raw?.trackClicks !== undefined ? Boolean(raw.trackClicks) : true,
     };
 }
 
@@ -214,7 +228,11 @@ export function resolveShopeeHunterSettings(
         excludeKeywords: parseKeywordList(raw?.excludeKeywords),
         scheduleTimes,
         minDiscountPercent: Math.min(90, Math.max(0, Number(raw?.minDiscountPercent ?? 15))),
+        minRating: Math.min(5, Math.max(0, Number(raw?.minRating ?? DEFAULT_SHOPEE_HUNTER_SETTINGS.minRating))),
+        minSales: Math.min(50000, Math.max(0, Number(raw?.minSales ?? DEFAULT_SHOPEE_HUNTER_SETTINGS.minSales))),
         sortBy: raw?.sortBy === "commission" ? "commission" : "sales",
+        useAiCopy: Boolean(raw?.useAiCopy),
+        trackClicks: raw?.trackClicks !== undefined ? Boolean(raw.trackClicks) : true,
         footerText: typeof raw?.footerText === "string" ? raw.footerText.slice(0, 500) : "",
     };
 }
@@ -227,6 +245,10 @@ export interface MlOfferHunterSettings {
     excludeKeywords: string[];
     scheduleTimes: string[];
     minDiscountPercent: number;
+    onlyFreeShipping: boolean;
+    minSoldQuantity: number;
+    useAiCopy: boolean;
+    trackClicks: boolean;
     footerText: string;
 }
 
@@ -238,6 +260,10 @@ export const DEFAULT_ML_HUNTER_SETTINGS: MlOfferHunterSettings = {
     excludeKeywords: [],
     scheduleTimes: ["08:45", "10:15", "11:45", "13:15", "14:45", "16:15", "17:45", "19:15", "20:45", "21:30"],
     minDiscountPercent: 15,
+    onlyFreeShipping: false,
+    minSoldQuantity: 10,
+    useAiCopy: false,
+    trackClicks: true,
     footerText: "",
 };
 
@@ -263,6 +289,10 @@ export function resolveMlHunterSettings(
         excludeKeywords: parseKeywordList(raw?.excludeKeywords),
         scheduleTimes,
         minDiscountPercent: Math.min(90, Math.max(0, Number(raw?.minDiscountPercent ?? 15))),
+        onlyFreeShipping: Boolean(raw?.onlyFreeShipping),
+        minSoldQuantity: Math.min(50000, Math.max(0, Number(raw?.minSoldQuantity ?? DEFAULT_ML_HUNTER_SETTINGS.minSoldQuantity))),
+        useAiCopy: Boolean(raw?.useAiCopy),
+        trackClicks: raw?.trackClicks !== undefined ? Boolean(raw.trackClicks) : true,
         footerText: typeof raw?.footerText === "string" ? raw.footerText.slice(0, 500) : "",
     };
 }

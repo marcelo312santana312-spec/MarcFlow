@@ -12,6 +12,8 @@ import {
 import { matchesOfferFilters } from "./categories";
 import { createMercadoLivreAffiliateGenerator } from "./generators";
 import { buildOfferLinkPreview, fetchProductImageBuffer } from "./group-mirror";
+import { generateOfferAiCopy } from "./ai-copywriter";
+import { createTrackedAffiliateLink } from "./click-tracker";
 
 export interface MlProductOffer {
     itemId: string;
@@ -23,6 +25,7 @@ export interface MlProductOffer {
     permalink: string;
     affiliateUrl: string;
     freeShipping: boolean;
+    soldQuantity?: number;
     matchedCategory?: string;
 }
 
@@ -104,9 +107,17 @@ function formatBrl(value: number): string {
     return value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-export function formatMlOfferMessage(offer: MlProductOffer, footerText?: string): string {
+export function formatMlOfferMessage(
+    offer: MlProductOffer,
+    footerText?: string,
+    opts?: { aiCopy?: string | null; linkOverride?: string | null }
+): string {
     const lines: string[] = [];
-    lines.push(`🟡 *${offer.title.trim()}*`);
+    if (opts?.aiCopy && opts.aiCopy.trim()) {
+        lines.push(opts.aiCopy.trim());
+    } else {
+        lines.push(`🟡 *${offer.title.trim()}*`);
+    }
     lines.push("");
     lines.push(`💲 Por apenas: *R$ ${formatBrl(offer.price)}*`);
 
@@ -121,7 +132,7 @@ export function formatMlOfferMessage(offer: MlProductOffer, footerText?: string)
     lines.push(`🏪 Loja: Mercado Livre${offer.freeShipping ? " · 🚚 Frete Grátis" : ""}`);
     lines.push("");
     lines.push("✅ Compre aqui com desconto:");
-    lines.push(offer.affiliateUrl);
+    lines.push(opts?.linkOverride || offer.affiliateUrl);
     lines.push("");
     lines.push("⚡ Oferta sujeita à alteração de preço e estoque.");
 
@@ -242,6 +253,7 @@ export async function huntMlOffer(params: {
         imageUrl: string;
         permalink: string;
         freeShipping: boolean;
+        soldQuantity?: number;
         matchedCategory?: string;
     }> = [];
 
@@ -277,6 +289,13 @@ export async function huntMlOffer(params: {
                     originalPrice > price ? Math.round(((originalPrice - price) / originalPrice) * 100) : 0;
                 if (discountPercent < params.hunter.minDiscountPercent) continue;
 
+                const freeShipping = Boolean(item?.shipping?.free_shipping);
+                const soldQuantity = Number(item?.sold_quantity) || 0;
+                if (params.hunter.onlyFreeShipping && !freeShipping) continue;
+                if (params.hunter.minSoldQuantity > 0 && soldQuantity > 0 && soldQuantity < params.hunter.minSoldQuantity) {
+                    continue;
+                }
+
                 // Aplica apenas palavras bloqueadas (a categoria já veio filtrada pela API oficial do ML!)
                 const filterCheck = matchesOfferFilters({
                     text: title,
@@ -298,7 +317,8 @@ export async function huntMlOffer(params: {
                     discountPercent,
                     imageUrl: thumb,
                     permalink,
-                    freeShipping: Boolean(item?.shipping?.free_shipping),
+                    freeShipping,
+                    soldQuantity,
                     matchedCategory: q.label,
                 });
                 if (candidates.length >= 10) break;
@@ -364,7 +384,43 @@ export async function dispatchHuntedMlOfferToGroups(params: {
         return { sentCount: 0, error: "Sessão do WhatsApp não está conectada." };
     }
 
-    const messageText = formatMlOfferMessage(offer, hunter.footerText);
+    const aiCopy = hunter.useAiCopy
+        ? await generateOfferAiCopy({
+              sessionId,
+              platform: "mercadolivre",
+              title: offer.title,
+              price: offer.price,
+              originalPrice: offer.originalPrice,
+              discountPercent: offer.discountPercent,
+              freeShipping: offer.freeShipping,
+              sales: offer.soldQuantity,
+              category: offer.matchedCategory,
+          })
+        : null;
+
+    let effectiveUrl = offer.affiliateUrl;
+    if (hunter.trackClicks) {
+        const tracked = await createTrackedAffiliateLink({
+            sessionId,
+            platform: "mercadolivre",
+            title: offer.title,
+            category: offer.matchedCategory || null,
+            affiliateUrl: offer.affiliateUrl,
+            imageUrl: offer.imageUrl || null,
+            price: offer.price,
+            originalPrice: offer.originalPrice,
+            discountPercent: offer.discountPercent,
+            source: "hunter",
+        });
+        if (tracked?.trackedUrl) {
+            effectiveUrl = tracked.trackedUrl;
+        }
+    }
+
+    const messageText = formatMlOfferMessage(offer, hunter.footerText, {
+        aiCopy,
+        linkOverride: effectiveUrl,
+    });
     const rawImgBuf = offer.imageUrl ? await fetchProductImageBuffer(offer.imageUrl) : null;
     const priceLabel = offer.price > 0 ? `R$ ${offer.price.toFixed(2).replace(".", ",")}` : "Oferta";
     const descLabel =
@@ -373,7 +429,7 @@ export async function dispatchHuntedMlOfferToGroups(params: {
             : `${priceLabel} no Mercado Livre — Toque para abrir`;
     const linkPreview = await buildOfferLinkPreview({
         sock,
-        affiliateUrl: offer.affiliateUrl,
+        affiliateUrl: effectiveUrl,
         title: offer.title,
         description: descLabel,
         rawImageBuffer: rawImgBuf,

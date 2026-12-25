@@ -71,6 +71,7 @@ import {
 import { AffiliateGroupMirrorCard } from "@/components/affiliate/group-mirror-card";
 import { ShopeeHunterCard } from "@/components/affiliate/shopee-hunter-card";
 import { MlHunterCard } from "@/components/affiliate/ml-hunter-card";
+import { AffiliateClickAnalyticsCard } from "@/components/affiliate/click-analytics-card";
 
 interface ConversionRecord {
     id: string;
@@ -121,6 +122,7 @@ type AffiliateSectionKey =
     | "hunter"
     | "mlHunter"
     | "mirror"
+    | "clicks"
     | "portal"
     | "history"
     | "credentials"
@@ -132,6 +134,7 @@ const ALL_SECTION_KEYS: AffiliateSectionKey[] = [
     "hunter",
     "mlHunter",
     "mirror",
+    "clicks",
     "portal",
     "history",
     "credentials",
@@ -194,6 +197,7 @@ export default function AffiliatesPage() {
         hunter: false,
         mlHunter: false,
         mirror: false,
+        clicks: false,
         portal: false,
         history: false,
         credentials: false,
@@ -714,6 +718,20 @@ export default function AffiliatesPage() {
                         onToggle={() => toggleSection("mirror")}
                     >
                         <AffiliateGroupMirrorCard sessionId={sessionId} />
+                    </CollapsibleAffiliateSection>
+                )}
+
+                {/* Ranking de Cliques & Melhor Horário (/go/...) */}
+                {sessionId && (
+                    <CollapsibleAffiliateSection
+                        title="Ranking de Cliques & Melhor Horário"
+                        subtitle="Acompanhe quantos cliques reais cada oferta recebeu no grupo e descubra o melhor horário de postagem."
+                        icon={BarChart3}
+                        iconClassName="text-emerald-500"
+                        open={openSections.clicks}
+                        onToggle={() => toggleSection("clicks")}
+                    >
+                        <AffiliateClickAnalyticsCard sessionId={sessionId} />
                     </CollapsibleAffiliateSection>
                 )}
 

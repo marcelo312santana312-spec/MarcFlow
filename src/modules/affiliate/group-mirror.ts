@@ -12,6 +12,8 @@ import {
     type StoredAffiliateSettings,
 } from "./config";
 import { matchesOfferFilters } from "./categories";
+import { generateOfferAiCopy } from "./ai-copywriter";
+import { createTrackedAffiliateLink } from "./click-tracker";
 import { extractUrlsFromText, validateAndResolveCandidateUrl } from "./url-validator";
 import {
     createMercadoLivreAffiliateGenerator,
@@ -684,12 +686,41 @@ export async function handleGroupOfferMirror(params: {
         (primaryConverted?.platform === "mercadolivre" ? "Oferta no Mercado Livre" : "Oferta na Shopee");
     const storeLabel = primaryConverted?.platform === "mercadolivre" ? "Mercado Livre" : "Shopee";
 
+    if (mirror.useAiCopy && primaryConverted) {
+        const aiHeadline = await generateOfferAiCopy({
+            sessionId,
+            platform: primaryConverted.platform,
+            title: firstLineTitle,
+            category: filterCheck.matchedCategory,
+        });
+        if (aiHeadline) {
+            finalText = `${aiHeadline}\n\n${finalText}`;
+        }
+    }
+
+    let primaryEffectiveUrl = primaryConverted?.affiliateUrl || "";
+    if (mirror.trackClicks && primaryConverted?.affiliateUrl) {
+        const tracked = await createTrackedAffiliateLink({
+            sessionId,
+            platform: primaryConverted.platform,
+            title: firstLineTitle,
+            category: filterCheck.matchedCategory || null,
+            affiliateUrl: primaryConverted.affiliateUrl,
+            imageUrl: primaryConverted.imageUrl || null,
+            source: "mirror",
+        });
+        if (tracked?.trackedUrl) {
+            finalText = finalText.split(primaryConverted.affiliateUrl).join(tracked.trackedUrl);
+            primaryEffectiveUrl = tracked.trackedUrl;
+        }
+    }
+
     // Envia como pré-visualização clicável do link (ao tocar na imagem, abre direto o link de afiliado!)
     const linkPreview =
-        !sendAsVideo && primaryConverted?.affiliateUrl
+        !sendAsVideo && primaryEffectiveUrl
             ? await buildOfferLinkPreview({
                   sock,
-                  affiliateUrl: primaryConverted.affiliateUrl,
+                  affiliateUrl: primaryEffectiveUrl,
                   title: firstLineTitle,
                   description: `Oferta verificada na ${storeLabel} • Toque para abrir`,
                   rawImageBuffer: sendAsImage ? mediaBuffer : null,

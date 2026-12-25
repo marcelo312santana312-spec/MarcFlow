@@ -10,6 +10,8 @@ export * from "./public-portal";
 export * from "./group-mirror";
 export * from "./shopee-hunter";
 export * from "./ml-hunter";
+export * from "./ai-copywriter";
+export * from "./click-tracker";
 
 /**
  * Verifica a autenticidade da assinatura HMAC-SHA256 (`X-Webhook-Signature: sha256=<hex>`)
