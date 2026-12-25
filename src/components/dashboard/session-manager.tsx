@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardFooter, CardDescription }
 import { useRouter } from 'next/navigation';
 import { toast } from "sonner";
 import { Label } from '@/components/ui/label';
-import { Smartphone, Plus, Trash2, Settings, RefreshCw, Power, UserPlus, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { Smartphone, Plus, Trash2, Settings, RefreshCw, Power, UserPlus, AlertTriangle, CheckCircle2, Clock } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import type { SessionSyncHealth } from '@/lib/session-sync-health';
 import {
@@ -39,6 +39,7 @@ export function SessionManager({ user }: { user: any }) {
     const [newSessionName, setNewSessionName] = useState("");
     const [newSessionId, setNewSessionId] = useState("");
     const [loading, setLoading] = useState(false);
+    const [restartingId, setRestartingId] = useState<string | null>(null);
     const [socket, setSocket] = useState<Socket | null>(null);
     const router = useRouter();
 
@@ -128,7 +129,24 @@ export function SessionManager({ user }: { user: any }) {
 
     const handleManageSession = (sessionId: string) => {
         router.push(`/dashboard/sessions/${sessionId}`);
-    }
+    };
+
+    const handleRestartSession = async (sessionId: string, name: string) => {
+        setRestartingId(sessionId);
+        try {
+            const res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/restart`, {
+                method: 'POST',
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.error || data.message || "Falha ao reconectar");
+            toast.success(`Sessão "${name || sessionId}" reconectando... Aguarde alguns segundos.`);
+            setTimeout(() => { fetchSessions(); }, 3500);
+        } catch (e: any) {
+            toast.error(e.message || "Não foi possível reconectar a sessão");
+        } finally {
+            setRestartingId(null);
+        }
+    };
 
     return (
         <div className="space-y-8">
@@ -226,13 +244,26 @@ export function SessionManager({ user }: { user: any }) {
                                                                 title={session.syncHealth.reason || undefined}
                                                             >
                                                                 <AlertTriangle className="h-3 w-3" />
-                                                                Trocar QR Code
+                                                                {session.syncHealth.label}
+                                                            </Badge>
+                                                        )}
+                                                        {session.status === 'CONNECTED' && session.syncHealth?.state === 'QUIET' && (
+                                                            <Badge
+                                                                variant="outline"
+                                                                className="text-[10px] font-medium px-2 py-0.5 bg-yellow-500/10 text-yellow-700 dark:text-yellow-300 border-yellow-500/35 inline-flex items-center gap-1"
+                                                                title={session.syncHealth.reason || undefined}
+                                                            >
+                                                                <Clock className="h-3 w-3" />
+                                                                {session.syncHealth.label}
                                                             </Badge>
                                                         )}
                                                         {session.status === 'CONNECTED' && session.syncHealth?.state === 'HEALTHY' && (
-                                                            <span className="inline-flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400">
+                                                            <span
+                                                                className="inline-flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400"
+                                                                title={session.syncHealth.lastInboundAt ? `Última mensagem recebida: ${new Date(session.syncHealth.lastInboundAt).toLocaleString('pt-BR')}` : undefined}
+                                                            >
                                                                 <CheckCircle2 className="h-3 w-3" />
-                                                                Sincronismo OK
+                                                                {session.syncHealth.label}
                                                             </span>
                                                         )}
                                                     </div>
@@ -255,6 +286,19 @@ export function SessionManager({ user }: { user: any }) {
                                             </TableCell>
                                             <TableCell className="py-3 text-right px-5">
                                                 <div className="flex items-center justify-end gap-2">
+                                                    {session.status === 'CONNECTED' && (
+                                                        <Button
+                                                            variant="outline"
+                                                            size="sm"
+                                                            disabled={restartingId === session.sessionId}
+                                                            title="Forçar reconexão do WhatsApp sem precisar ler QR Code"
+                                                            className="h-8 px-2.5 text-xs rounded-lg hover:bg-primary/5 transition-colors border-border/50"
+                                                            onClick={() => void handleRestartSession(session.sessionId, session.name)}
+                                                        >
+                                                            <RefreshCw className={`h-3.5 w-3.5 mr-1.5 text-muted-foreground ${restartingId === session.sessionId ? 'animate-spin' : ''}`} />
+                                                            Reconectar
+                                                        </Button>
+                                                    )}
                                                     <Button 
                                                         variant="outline" 
                                                         size="sm" 

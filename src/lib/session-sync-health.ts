@@ -1,6 +1,16 @@
 import { prisma } from "@/lib/prisma";
 
-export type SessionSyncHealthState = "HEALTHY" | "STALE_INBOUND" | "DISCONNECTED";
+export type SessionSyncHealthState = "HEALTHY" | "QUIET" | "STALE_INBOUND" | "DISCONNECTED";
+
+function formatTimeAgoShort(msAgo: number): string {
+    const mins = Math.max(0, Math.floor(msAgo / 60_000));
+    if (mins < 2) return "agora";
+    if (mins < 60) return `há ${mins} min`;
+    const hours = Math.floor(mins / 60);
+    if (hours < 24) return `há ${hours}h`;
+    const days = Math.floor(hours / 24);
+    return `há ${days}d`;
+}
 
 export interface SessionSyncHealth {
     state: SessionSyncHealthState;
@@ -126,15 +136,14 @@ export async function computeSessionsSyncHealth(
                 ? Math.round(((nowMs - lastInbound.getTime()) / 3600_000) * 10) / 10
                 : null;
 
-            // Critério rigoroso anti-falso-positivo para "Recebimento travado":
-            // 1) Sessão conectada há >= 4h, enviou >= 8 msgs APÓS reconectar/última recebida e está há >= 4h sem receber msg privada
-            // 2) OU acumulou >= 4 eventos stub=1 (sem payload) nas últimas 2h sem receber msg válida nos últimos 30 min
-            const noRecentValidInbound = !lastInbound || nowMs - lastInbound.getTime() >= 30 * 60_000;
+            // Critério mais sensível e realista para "Recebimento travado":
+            // 1) Enviou >= 3 msgs após a última recebida/reconexão e está há >= 2h sem receber retorno
+            // 2) OU acumulou >= 2 eventos stub=1 (sem payload / chave desalinhada) nas últimas 2h sem receber msg válida nos últimos 20 min
+            const noRecentValidInbound = !lastInbound || nowMs - lastInbound.getTime() >= 20 * 60_000;
             const stalledByOutbound =
-                hoursConnected >= 4 &&
-                outboundSinceLastInbound >= 8 &&
-                (hoursWithoutInbound === null || hoursWithoutInbound >= 4);
-            const stalledByStubs = recentStubCount >= 4 && noRecentValidInbound;
+                outboundSinceLastInbound >= 3 &&
+                (hoursWithoutInbound === null || hoursWithoutInbound >= 2);
+            const stalledByStubs = recentStubCount >= 2 && noRecentValidInbound;
 
             if (stalledByOutbound || stalledByStubs) {
                 const reasonParts: string[] = [];
@@ -149,12 +158,12 @@ export async function computeSessionsSyncHealth(
                     reasonParts.push(`${recentStubCount} mensagem(ns) sem payload (chave desalinhada) nas últimas 2h.`);
                 }
                 reasonParts.push(
-                    "Clique em 'Desconectar (trocar QR Code)' e escaneie um novo QR (seus cards do CRM ficam intactos)."
+                    "Tente clicar em 'Reconectar' ou, se persistir, 'Trocar QR Code' (seus cards do CRM ficam intactos)."
                 );
 
                 result.set(s.id, {
                     state: "STALE_INBOUND",
-                    label: "Recebimento travado — Trocar QR Code",
+                    label: "Recebimento travado",
                     reason: reasonParts.join(" "),
                     needsQrReset: true,
                     lastInboundAt: lastInbound ? lastInbound.toISOString() : null,
@@ -163,13 +172,30 @@ export async function computeSessionsSyncHealth(
                     recentStubCount,
                     hoursWithoutInbound,
                 });
-            } else {
+            } else if (!lastInbound || (hoursWithoutInbound !== null && hoursWithoutInbound >= 3)) {
+                // Evita falso positivo de "Sincronismo OK" quando faz horas que nenhuma mensagem entra
+                const agoLabel = lastInbound
+                    ? `Sem receber msgs ${formatTimeAgoShort(nowMs - lastInbound.getTime())}`
+                    : "Nenhuma msg recebida ainda";
                 result.set(s.id, {
-                    state: "HEALTHY",
-                    label: "Sincronismo OK",
-                    reason: null,
+                    state: "QUIET",
+                    label: agoLabel,
+                    reason: "Se existem mensagens novas no celular que não aparecem no MarcFlow, clique em 'Reconectar' para destravar o recebimento.",
                     needsQrReset: false,
                     lastInboundAt: lastInbound ? lastInbound.toISOString() : null,
+                    lastOutboundAt: lastOutbound ? lastOutbound.toISOString() : null,
+                    outboundSinceLastInbound,
+                    recentStubCount,
+                    hoursWithoutInbound,
+                });
+            } else {
+                const agoLabel = formatTimeAgoShort(nowMs - lastInbound.getTime());
+                result.set(s.id, {
+                    state: "HEALTHY",
+                    label: `Recebendo · última msg ${agoLabel}`,
+                    reason: null,
+                    needsQrReset: false,
+                    lastInboundAt: lastInbound.toISOString(),
                     lastOutboundAt: lastOutbound ? lastOutbound.toISOString() : null,
                     outboundSinceLastInbound,
                     recentStubCount,
