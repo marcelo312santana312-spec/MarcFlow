@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import type { WASocket } from "@whiskeysockets/baileys";
 import { downloadMediaMessage } from "@whiskeysockets/baileys";
 import moment from "moment-timezone";
@@ -144,15 +145,69 @@ async function extractProductFromMercadoLivreSocial(
     }
 }
 
+function extractShopeeItemId(productUrl: string, productId?: string | null): string | null {
+    const candidates = [productId || "", productUrl || ""];
+    for (const raw of candidates) {
+        const s = String(raw);
+        const m1 = s.match(/i\.(\d+)\.(\d+)/i);
+        if (m1?.[2]) return m1[2];
+        const m2 = s.match(/\/(?:opaanlp|product)\/(\d+)\/(\d+)/i);
+        if (m2?.[2]) return m2[2];
+        const m3 = s.match(/(\d+)[.:/](\d{6,})/);
+        if (m3?.[2]) return m3[2];
+    }
+    return null;
+}
+
 export async function fetchProductImageUrl(params: {
     platform: "shopee" | "mercadolivre";
     productUrl: string;
     productId?: string | null;
     hintImageUrl?: string | null;
+    env?: Record<string, string | undefined>;
 }): Promise<string | null> {
-    const { platform, productUrl, productId, hintImageUrl } = params;
+    const { platform, productUrl, productId, hintImageUrl, env } = params;
 
-    // 1. Mercado Livre: tenta API pública de itens/produtos (rápida e em alta resolução)
+    // 1. Shopee: consulta oficial GraphQL productOfferV2(itemId) — retorna imageUrl em alta resolução
+    if (platform === "shopee") {
+        const appId = String(env?.SHOPEE_AFFILIATE_APP_ID || "").trim();
+        const secret = String(env?.SHOPEE_AFFILIATE_SECRET || "").trim();
+        const apiUrl =
+            String(env?.SHOPEE_AFFILIATE_API_URL || "").trim() ||
+            "https://open-api.affiliate.shopee.com.br/graphql";
+        const itemId = extractShopeeItemId(productUrl, productId);
+        if (appId && secret && itemId && /^\d+$/.test(itemId)) {
+            try {
+                const query = `query { productOfferV2(itemId: ${itemId}, limit: 1) { nodes { imageUrl } } }`;
+                const bodyStr = JSON.stringify({ query });
+                const ts = Math.floor(Date.now() / 1000);
+                const sig = crypto
+                    .createHash("sha256")
+                    .update(`${appId}${ts}${bodyStr}${secret}`)
+                    .digest("hex");
+                const res = await fetch(apiUrl, {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        Authorization: `SHA256 Credential=${appId}, Timestamp=${ts}, Signature=${sig}`,
+                    },
+                    body: bodyStr,
+                    signal: AbortSignal.timeout(5000),
+                });
+                if (res.ok) {
+                    const data: any = await res.json().catch(() => null);
+                    const img = data?.data?.productOfferV2?.nodes?.[0]?.imageUrl;
+                    if (typeof img === "string" && img.startsWith("http")) {
+                        return img;
+                    }
+                }
+            } catch {
+                // fallback abaixo
+            }
+        }
+    }
+
+    // 2. Mercado Livre: tenta API pública de itens/produtos (rápida e em alta resolução)
     if (platform === "mercadolivre" && productId) {
         const cleanId = productId.replace(/-/g, "").toUpperCase();
         for (const apiUrl of [
@@ -326,7 +381,7 @@ export async function convertOfferTextLinks(params: {
             updatedText = updatedText.split(rawUrl).join(gen.affiliateUrl);
             const imageUrl =
                 converted.length === 0
-                    ? await fetchProductImageUrl({ platform, productUrl, productId, hintImageUrl })
+                    ? await fetchProductImageUrl({ platform, productUrl, productId, hintImageUrl, env: effectiveEnv })
                     : null;
             converted.push({
                 rawUrl,
