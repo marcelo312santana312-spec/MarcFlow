@@ -10,7 +10,7 @@ import {
     type StoredAffiliateSettings,
 } from "./config";
 import { matchesOfferFilters } from "./categories";
-import { fetchProductImageBuffer, prepareOfferImageForWhatsApp } from "./group-mirror";
+import { buildOfferLinkPreview, fetchProductImageBuffer } from "./group-mirror";
 
 export interface ShopeeProductOffer {
     itemId: string;
@@ -259,7 +259,18 @@ export async function dispatchHuntedOfferToGroups(params: {
 
     const messageText = formatShopeeOfferMessage(offer, hunter.footerText);
     const rawImgBuf = offer.imageUrl ? await fetchProductImageBuffer(offer.imageUrl) : null;
-    const preparedImg = rawImgBuf ? await prepareOfferImageForWhatsApp(rawImgBuf) : null;
+    const priceLabel = offer.priceMin > 0 ? `R$ ${offer.priceMin.toFixed(2).replace(".", ",")}` : "Oferta";
+    const descLabel =
+        offer.priceDiscountRate > 0
+            ? `${priceLabel} • ${Math.round(offer.priceDiscountRate)}% OFF na Shopee — Toque para abrir`
+            : `${priceLabel} na Shopee — Toque para abrir`;
+    const linkPreview = await buildOfferLinkPreview({
+        sock,
+        affiliateUrl: offer.offerLink,
+        title: offer.productName,
+        description: descLabel,
+        rawImageBuffer: rawImgBuf,
+    });
 
     let sentCount = 0;
     for (let i = 0; i < hunter.targetGroupJids.length; i++) {
@@ -268,18 +279,7 @@ export async function dispatchHuntedOfferToGroups(params: {
             await new Promise((r) => setTimeout(r, 3000 + Math.floor(Math.random() * 4000)));
         }
         try {
-            if (preparedImg) {
-                await sock.sendMessage(targetJid, {
-                    image: preparedImg.image,
-                    caption: messageText,
-                    mimetype: preparedImg.mimetype,
-                    jpegThumbnail: preparedImg.jpegThumbnail,
-                    width: preparedImg.width,
-                    height: preparedImg.height,
-                });
-            } else {
-                await sock.sendMessage(targetJid, { text: messageText });
-            }
+            await sock.sendMessage(targetJid, { text: messageText, linkPreview });
             sentCount += 1;
         } catch (err: any) {
             logger.error("ShopeeHunter", `[${sessionId}] Erro ao enviar oferta para ${targetJid}:`, err?.message || err);

@@ -16,6 +16,19 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.15.1",
+        date: "2026-12-25",
+        title: "Ofertas com Cartão de Pré-visualização Clicável no WhatsApp",
+        summary: "As ofertas da Shopee e do Mercado Livre agora são enviadas como cartão de pré-visualização de link em alta qualidade: a imagem já aparece pronta sem precisar baixar e, ao tocar na foto, abre o link de afiliado direto.",
+        items: [
+            {
+                category: "improvement",
+                title: "Pré-visualização clicável em alta qualidade nas ofertas (Link Preview)",
+                description: "No Captador de Grupos, Buscador Shopee e Buscador Mercado Livre, a imagem do produto vai anexada como pré-visualização oficial do link (thumbnail-link). Quem abre o grupo vê a imagem imediatamente sem baixar e, ao clicar na foto, é levado direto para o seu link de afiliado.",
+            },
+        ],
+    },
+    {
         version: "v2.15.0",
         date: "2026-12-25",
         title: "Buscador Automático de Ofertas do Mercado Livre (API Oficial)",

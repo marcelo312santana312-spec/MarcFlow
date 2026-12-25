@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import sharp from "sharp";
-import type { WASocket } from "@whiskeysockets/baileys";
-import { downloadMediaMessage } from "@whiskeysockets/baileys";
+import type { WASocket, WAUrlInfo } from "@whiskeysockets/baileys";
+import { downloadMediaMessage, prepareWAMessageMedia } from "@whiskeysockets/baileys";
 import moment from "moment-timezone";
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
@@ -297,20 +297,20 @@ export interface PreparedWhatsAppImage {
     image: Buffer;
     mimetype: "image/jpeg";
     jpegThumbnail?: string;
+    thumbBuffer?: Buffer;
     width?: number;
     height?: number;
 }
 
 /**
- * Converte qualquer imagem (WebP/PNG/JPEG) para JPEG leve (máx. 900px) e gera
+ * Converte qualquer imagem (WebP/PNG/JPEG) para JPEG leve (máx. 800px) e gera
  * uma miniatura nítida (jpegThumbnail de 240px) + dimensões exatas.
- * Isso evita que o WhatsApp exiba imagem borrada ou trave aguardando download manual.
  */
 export async function prepareOfferImageForWhatsApp(rawBuffer: Buffer): Promise<PreparedWhatsAppImage> {
     try {
         const mainPipeline = sharp(rawBuffer)
             .rotate()
-            .resize({ width: 900, height: 900, fit: "inside", withoutEnlargement: true })
+            .resize({ width: 800, height: 800, fit: "inside", withoutEnlargement: true })
             .flatten({ background: { r: 255, g: 255, b: 255 } })
             .jpeg({ quality: 82, progressive: false });
 
@@ -318,13 +318,14 @@ export async function prepareOfferImageForWhatsApp(rawBuffer: Buffer): Promise<P
 
         const thumbBuffer = await sharp(jpegBuffer)
             .resize({ width: 240, height: 240, fit: "inside", withoutEnlargement: true })
-            .jpeg({ quality: 68, progressive: false })
+            .jpeg({ quality: 70, progressive: false })
             .toBuffer();
 
         return {
             image: jpegBuffer,
             mimetype: "image/jpeg",
             jpegThumbnail: thumbBuffer.toString("base64"),
+            thumbBuffer,
             width: info.width || undefined,
             height: info.height || undefined,
         };
@@ -334,6 +335,64 @@ export async function prepareOfferImageForWhatsApp(rawBuffer: Buffer): Promise<P
             mimetype: "image/jpeg",
         };
     }
+}
+
+/**
+ * Monta o cartão de pré-visualização clicável (Link Preview em alta qualidade) para WhatsApp:
+ * - A imagem aparece pronta no topo da mensagem SEM precisar clicar em baixar;
+ * - Ao tocar na imagem ou no título do cartão, o WhatsApp abre diretamente o link de afiliado!
+ */
+export async function buildOfferLinkPreview(params: {
+    sock: WASocket;
+    affiliateUrl: string;
+    title: string;
+    description: string;
+    rawImageBuffer?: Buffer | null;
+}): Promise<WAUrlInfo> {
+    const { sock, affiliateUrl, title, description, rawImageBuffer } = params;
+    const cleanTitle = (title || "Oferta Imperdível").replace(/\*/g, "").trim().slice(0, 95);
+    const cleanDesc = (description || "Clique para ver a oferta").replace(/\*/g, "").trim().slice(0, 140);
+
+    const urlInfo: WAUrlInfo = {
+        "canonical-url": affiliateUrl,
+        "matched-text": affiliateUrl,
+        title: cleanTitle,
+        description: cleanDesc,
+    };
+
+    if (rawImageBuffer && rawImageBuffer.length > 0) {
+        const prepared = await prepareOfferImageForWhatsApp(rawImageBuffer);
+        if (prepared.thumbBuffer) {
+            urlInfo.jpegThumbnail = prepared.thumbBuffer;
+        }
+        try {
+            if (typeof sock.waUploadToServer === "function") {
+                const uploaded = await prepareWAMessageMedia(
+                    {
+                        image: prepared.image,
+                        mimetype: "image/jpeg",
+                        jpegThumbnail: prepared.jpegThumbnail,
+                        width: prepared.width,
+                        height: prepared.height,
+                    },
+                    {
+                        upload: sock.waUploadToServer,
+                        mediaTypeOverride: "thumbnail-link",
+                    }
+                );
+                if (uploaded?.imageMessage) {
+                    urlInfo.highQualityThumbnail = uploaded.imageMessage;
+                    if (!urlInfo.jpegThumbnail && uploaded.imageMessage.jpegThumbnail) {
+                        urlInfo.jpegThumbnail = Buffer.from(uploaded.imageMessage.jpegThumbnail);
+                    }
+                }
+            }
+        } catch (err: any) {
+            logger.warn("AffiliateLinkPreview", `Falha ao subir thumbnail-link em alta qualidade (usando jpegThumbnail): ${err?.message || err}`);
+        }
+    }
+
+    return urlInfo;
 }
 
 export async function fetchProductImageBuffer(imageUrl: string): Promise<Buffer | null> {
@@ -616,7 +675,26 @@ export async function handleGroupOfferMirror(params: {
         }
     }
 
-    const preparedImage = mediaBuffer && sendAsImage ? await prepareOfferImageForWhatsApp(mediaBuffer) : null;
+    const primaryConverted = conv.converted[0];
+    const firstLineTitle =
+        finalText
+            .split(/\r?\n/)
+            .map((l) => l.replace(/\*/g, "").trim())
+            .find((l) => l.length >= 6 && !/^https?:\/\//i.test(l)) ||
+        (primaryConverted?.platform === "mercadolivre" ? "Oferta no Mercado Livre" : "Oferta na Shopee");
+    const storeLabel = primaryConverted?.platform === "mercadolivre" ? "Mercado Livre" : "Shopee";
+
+    // Envia como pré-visualização clicável do link (ao tocar na imagem, abre direto o link de afiliado!)
+    const linkPreview =
+        !sendAsVideo && primaryConverted?.affiliateUrl
+            ? await buildOfferLinkPreview({
+                  sock,
+                  affiliateUrl: primaryConverted.affiliateUrl,
+                  title: firstLineTitle,
+                  description: `Oferta verificada na ${storeLabel} • Toque para abrir`,
+                  rawImageBuffer: sendAsImage ? mediaBuffer : null,
+              })
+            : undefined;
 
     if (msgId) rt.processedMsgIds.add(msgId);
     rt.sentToday += 1;
@@ -634,17 +712,10 @@ export async function handleGroupOfferMirror(params: {
         }
         try {
             let sent: any;
-            if (preparedImage) {
-                sent = await sock.sendMessage(targetJid, {
-                    image: preparedImage.image,
-                    caption: finalText,
-                    mimetype: preparedImage.mimetype,
-                    jpegThumbnail: preparedImage.jpegThumbnail,
-                    width: preparedImage.width,
-                    height: preparedImage.height,
-                });
-            } else if (mediaBuffer && sendAsVideo) {
+            if (mediaBuffer && sendAsVideo) {
                 sent = await sock.sendMessage(targetJid, { video: mediaBuffer, caption: finalText });
+            } else if (linkPreview) {
+                sent = await sock.sendMessage(targetJid, { text: finalText, linkPreview });
             } else {
                 sent = await sock.sendMessage(targetJid, { text: finalText });
             }

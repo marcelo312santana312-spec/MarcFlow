@@ -11,7 +11,7 @@ import {
 } from "./config";
 import { matchesOfferFilters } from "./categories";
 import { createMercadoLivreAffiliateGenerator } from "./generators";
-import { fetchProductImageBuffer, prepareOfferImageForWhatsApp } from "./group-mirror";
+import { buildOfferLinkPreview, fetchProductImageBuffer } from "./group-mirror";
 
 export interface MlProductOffer {
     itemId: string;
@@ -366,7 +366,18 @@ export async function dispatchHuntedMlOfferToGroups(params: {
 
     const messageText = formatMlOfferMessage(offer, hunter.footerText);
     const rawImgBuf = offer.imageUrl ? await fetchProductImageBuffer(offer.imageUrl) : null;
-    const preparedImg = rawImgBuf ? await prepareOfferImageForWhatsApp(rawImgBuf) : null;
+    const priceLabel = offer.price > 0 ? `R$ ${offer.price.toFixed(2).replace(".", ",")}` : "Oferta";
+    const descLabel =
+        offer.discountPercent > 0
+            ? `${priceLabel} • ${offer.discountPercent}% OFF no Mercado Livre — Toque para abrir`
+            : `${priceLabel} no Mercado Livre — Toque para abrir`;
+    const linkPreview = await buildOfferLinkPreview({
+        sock,
+        affiliateUrl: offer.affiliateUrl,
+        title: offer.title,
+        description: descLabel,
+        rawImageBuffer: rawImgBuf,
+    });
 
     let sentCount = 0;
     for (let i = 0; i < hunter.targetGroupJids.length; i++) {
@@ -375,18 +386,7 @@ export async function dispatchHuntedMlOfferToGroups(params: {
             await new Promise((r) => setTimeout(r, 3000 + Math.floor(Math.random() * 4000)));
         }
         try {
-            if (preparedImg) {
-                await sock.sendMessage(targetJid, {
-                    image: preparedImg.image,
-                    caption: messageText,
-                    mimetype: preparedImg.mimetype,
-                    jpegThumbnail: preparedImg.jpegThumbnail,
-                    width: preparedImg.width,
-                    height: preparedImg.height,
-                });
-            } else {
-                await sock.sendMessage(targetJid, { text: messageText });
-            }
+            await sock.sendMessage(targetJid, { text: messageText, linkPreview });
             sentCount += 1;
         } catch (err: any) {
             logger.error("MlHunter", `[${sessionId}] Erro ao enviar oferta ML para ${targetJid}:`, err?.message || err);
