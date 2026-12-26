@@ -16,6 +16,19 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.17.2",
+        date: "2026-12-25",
+        title: "Barra Inteligente na Vitrine Pública (Busca + Conversão Instantânea de Links)",
+        summary: "A barra da Vitrine Pública (/ofertas/seu-slug) agora detecta automaticamente quando alguém cola um link da Shopee ou Mercado Livre e converte na hora para o seu link comissionado oficial.",
+        items: [
+            {
+                category: "improvement",
+                title: "Conversão instantânea de links direto na Vitrine (/ofertas/[slug])",
+                description: "Digite uma palavra para filtrar as ofertas da vitrine ou cole qualquer link Shopee/Mercado Livre para aparecer o botão 'Converter Link' na hora — além de botão Copiar em cada produto da vitrine e atalho para o Conversor completo (/a/[slug]).",
+            },
+        ],
+    },
+    {
         version: "v2.17.1",
         date: "2026-12-25",
         title: "Menu Mobile Completo (100% Sincronizado) & Guias de Afiliados na Central de Ajuda",
