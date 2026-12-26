@@ -16,6 +16,19 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.17.3",
+        date: "2026-12-25",
+        title: "Busca Rápida com Lupa no Menu Lateral (Desktop e Celular)",
+        summary: "Novo campo de busca com lupa no topo do menu lateral (no computador e no aplicativo mobile/PWA) para localizar qualquer tela instantaneamente, mesmo em grupos recolhidos.",
+        items: [
+            {
+                category: "improvement",
+                title: "🔍 Lupa de busca rápida no menu lateral",
+                description: "Digite qualquer palavra (sem precisar de acento, ex.: 'afiliados', 'agenda', 'crm', 'ajuda') para filtrar os menus na hora e expandir automaticamente o grupo correspondente.",
+            },
+        ],
+    },
+    {
         version: "v2.17.2",
         date: "2026-12-25",
         title: "Barra Inteligente na Vitrine Pública (Busca + Conversão Instantânea de Links)",

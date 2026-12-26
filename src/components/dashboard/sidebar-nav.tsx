@@ -1,10 +1,10 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { Workflow, ChevronDown } from "lucide-react";
+import { Workflow, ChevronDown, Search, X } from "lucide-react";
 import {
     LayoutDashboard,
     MessageSquare,
@@ -138,17 +138,37 @@ export const navGroups: NavGroup[] = [
     },
 ];
 
+function normalizeMenuSearch(str: string): string {
+    return str
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase();
+}
+
 export function SidebarNav() {
     const pathname = usePathname();
     const { data: session } = useSession();
-    const { isCollapsed } = useSidebar();
+    const { isCollapsed, toggleCollapse } = useSidebar();
     // @ts-ignore
     const userRole = session?.user?.role;
+
+    const [menuSearch, setMenuSearch] = useState("");
+    const searchInputRef = useRef<HTMLInputElement>(null);
+    const pendingFocusRef = useRef(false);
 
     const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({
         "Recursos Extras": true,
     });
     const [mounted, setMounted] = useState(false);
+
+    useEffect(() => {
+        if (!isCollapsed && pendingFocusRef.current) {
+            pendingFocusRef.current = false;
+            setTimeout(() => searchInputRef.current?.focus(), 60);
+        }
+    }, [isCollapsed]);
+
+    const normalizedQuery = normalizeMenuSearch(menuSearch.trim());
 
     useEffect(() => {
         setMounted(true);
@@ -195,18 +215,62 @@ export function SidebarNav() {
     return (
         <TooltipProvider delayDuration={0}>
             <nav className="flex-1 px-4 pb-4 overflow-y-auto overflow-x-hidden space-y-0.5 sidebar-scrollbar">
-                {/* Botão de Recolher/Expandir Tudo (visível apenas quando o menu não estiver colapsado em ícones) */}
-                {!isCollapsed && (
-                    <div className="flex items-center justify-between px-2 pt-1 pb-2 mb-1 border-b border-white/[0.05] text-[10px] text-[#7C8783] uppercase tracking-wider">
-                        <span>Opções</span>
-                        <button
-                            type="button"
-                            onClick={toggleAll}
-                            className="text-[10px] text-[#8E9894] hover:text-white transition-colors px-2 py-0.5 rounded hover:bg-white/[0.06] flex items-center gap-1 cursor-pointer"
-                            title={allCollapsed ? "Expandir todos os grupos" : "Recolher todos os grupos"}
-                        >
-                            {allCollapsed ? "Expandir tudo" : "Recolher tudo"}
-                        </button>
+                {/* Lupa / Busca rápida no menu lateral */}
+                {isCollapsed ? (
+                    <div className="flex justify-center pt-1 pb-2 mb-1 border-b border-white/[0.05]">
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        pendingFocusRef.current = true;
+                                        toggleCollapse();
+                                    }}
+                                    className="flex h-9 w-9 items-center justify-center rounded-lg text-[#AEB8B4] hover:bg-white/[0.08] hover:text-white transition-colors cursor-pointer"
+                                    aria-label="Buscar menu"
+                                >
+                                    <Search size={18} />
+                                </button>
+                            </TooltipTrigger>
+                            <TooltipContent side="right" sideOffset={8}>
+                                <p className="text-xs font-medium">Buscar menu</p>
+                            </TooltipContent>
+                        </Tooltip>
+                    </div>
+                ) : (
+                    <div className="pt-1 pb-2 mb-1 space-y-2 border-b border-white/[0.05]">
+                        <div className="relative">
+                            <Search className="h-3.5 w-3.5 text-[#8A9591] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            <input
+                                ref={searchInputRef}
+                                type="text"
+                                value={menuSearch}
+                                onChange={(e) => setMenuSearch(e.target.value)}
+                                placeholder="Buscar menu..."
+                                className="w-full h-8 pl-8 pr-7 rounded-lg bg-white/[0.06] border border-white/[0.08] text-xs text-white placeholder:text-[#7C8783] focus:outline-none focus:border-[#3BE38C]/50 focus:bg-white/[0.09] transition-colors"
+                            />
+                            {menuSearch && (
+                                <button
+                                    type="button"
+                                    onClick={() => setMenuSearch("")}
+                                    className="absolute right-2 top-1/2 -translate-y-1/2 text-[#8A9591] hover:text-white cursor-pointer"
+                                    aria-label="Limpar busca"
+                                >
+                                    <X className="h-3.5 w-3.5" />
+                                </button>
+                            )}
+                        </div>
+                        <div className="flex items-center justify-between px-1 text-[10px] text-[#7C8783] uppercase tracking-wider">
+                            <span>Opções</span>
+                            <button
+                                type="button"
+                                onClick={toggleAll}
+                                className="text-[10px] text-[#8E9894] hover:text-white transition-colors px-2 py-0.5 rounded hover:bg-white/[0.06] flex items-center gap-1 cursor-pointer"
+                                title={allCollapsed ? "Expandir todos os grupos" : "Recolher todos os grupos"}
+                            >
+                                {allCollapsed ? "Expandir tudo" : "Recolher tudo"}
+                            </button>
+                        </div>
                     </div>
                 )}
 
@@ -214,6 +278,11 @@ export function SidebarNav() {
                     const visibleItems = group.items.filter((item) => {
                         if (item.superadminOnly && userRole !== "SUPERADMIN") return false;
                         if (item.allowedRoles && (!userRole || !item.allowedRoles.includes(userRole))) return false;
+                        if (normalizedQuery) {
+                            const matchLabel = normalizeMenuSearch(item.label).includes(normalizedQuery);
+                            const matchGroup = normalizeMenuSearch(group.label).includes(normalizedQuery);
+                            if (!matchLabel && !matchGroup) return false;
+                        }
                         return true;
                     });
                     if (visibleItems.length === 0) return null;
@@ -235,8 +304,8 @@ export function SidebarNav() {
                     }
 
                     const isGroupActive = visibleItems.some((item) => isActive(item.href));
-                    // Permite recolher se o usuário escolheu fechar. Se a página atual está no grupo e o usuário ainda não colapsou manualmente, mantemos aberto.
-                    const isGroupCollapsed = mounted && Boolean(collapsedGroups[group.label]);
+                    // Permite recolher se o usuário escolheu fechar. Quando há busca ativa, expande automaticamente.
+                    const isGroupCollapsed = normalizedQuery ? false : (mounted && Boolean(collapsedGroups[group.label]));
 
                     return (
                         <div key={group.label} className="mb-1">

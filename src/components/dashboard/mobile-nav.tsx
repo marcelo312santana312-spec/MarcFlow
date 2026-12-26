@@ -5,20 +5,30 @@ import { MarcFlowLogo } from "@/components/brand/marcflow-logo";
 import { useState } from "react";
 import { Sheet, SheetContent, SheetTrigger, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
-import { Menu, ChevronDown, LogOut } from "lucide-react";
+import { Menu, ChevronDown, LogOut, Search, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
 import { navGroups } from "./sidebar-nav";
 import pkg from "../../../package.json";
 
+function normalizeMenuSearch(str: string): string {
+    return str
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase();
+}
+
 export function MobileNav({ appName = "MarcFlow", logoUrl }: { appName?: string; logoUrl?: string | null }) {
     const [open, setOpen] = useState(false);
     const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+    const [menuSearch, setMenuSearch] = useState("");
     const pathname = usePathname();
     const { data: session } = useSession();
     // @ts-ignore
     const userRole = session?.user?.role;
+
+    const normalizedQuery = normalizeMenuSearch(menuSearch.trim());
 
     const toggleGroup = (label: string) => {
         setCollapsedGroups((prev) => ({ ...prev, [label]: !prev[label] }));
@@ -54,16 +64,44 @@ export function MobileNav({ appName = "MarcFlow", logoUrl }: { appName?: string;
                     </div>
                 </SheetHeader>
 
-                <nav className="flex-1 px-3 py-3 overflow-y-auto space-y-1">
+                <div className="px-3 pt-3 pb-1">
+                    <div className="relative">
+                        <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                            type="text"
+                            value={menuSearch}
+                            onChange={(e) => setMenuSearch(e.target.value)}
+                            placeholder="Buscar menu..."
+                            className="w-full h-9 pl-9 pr-8 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/30"
+                        />
+                        {menuSearch && (
+                            <button
+                                type="button"
+                                onClick={() => setMenuSearch("")}
+                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                                aria-label="Limpar busca"
+                            >
+                                <X className="h-3.5 w-3.5" />
+                            </button>
+                        )}
+                    </div>
+                </div>
+
+                <nav className="flex-1 px-3 py-2 overflow-y-auto space-y-1">
                     {navGroups.map((group) => {
                         const visibleItems = group.items.filter((item) => {
                             if (item.superadminOnly && userRole !== "SUPERADMIN") return false;
                             if (item.allowedRoles && (!userRole || !item.allowedRoles.includes(userRole))) return false;
+                            if (normalizedQuery) {
+                                const matchLabel = normalizeMenuSearch(item.label).includes(normalizedQuery);
+                                const matchGroup = normalizeMenuSearch(group.label).includes(normalizedQuery);
+                                if (!matchLabel && !matchGroup) return false;
+                            }
                             return true;
                         });
                         if (visibleItems.length === 0) return null;
 
-                        const isGroupCollapsed = Boolean(collapsedGroups[group.label]);
+                        const isGroupCollapsed = normalizedQuery ? false : Boolean(collapsedGroups[group.label]);
 
                         return (
                             <div key={group.label} className="mb-1">
