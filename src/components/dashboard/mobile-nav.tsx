@@ -5,108 +5,12 @@ import { MarcFlowLogo } from "@/components/brand/marcflow-logo";
 import { useState } from "react";
 import { Sheet, SheetContent, SheetTrigger, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
-import { Workflow, Menu, ChevronDown } from "lucide-react";
+import { Menu, ChevronDown, LogOut } from "lucide-react";
 import Link from "next/link";
-import {
-    LayoutDashboard,
-    MessageSquare,
-    Users,
-    Settings,
-    LogOut,
-    QrCode,
-    ImageIcon,
-    Webhook,
-    CalendarClock,
-    Bot,
-    Bell,
-    FileText,
-    Code,
-    UserCheck,
-    Megaphone,
-    HardDrive,
-    Activity,
-    UserCircle,
-    Tag,
-    MessageCircleReply,
-    UserPlus,
-    DatabaseBackup,
-    ShoppingBag,
-    Sparkles,
-    Instagram,
-    Crown,
-    Rocket,
-    Cake,
-} from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
+import { navGroups } from "./sidebar-nav";
 import pkg from "../../../package.json";
-
-interface NavGroup {
-    label: string;
-    items: { href: string; label: string; icon: React.ElementType; external?: boolean; superadminOnly?: boolean }[];
-}
-
-// Keep in sync with sidebar-nav.tsx
-const navGroups: NavGroup[] = [
-    {
-        label: "Principal",
-        items: [
-            { href: "/dashboard", label: "Painel", icon: LayoutDashboard },
-            { href: "/dashboard/sessions", label: "Sessões / QR", icon: QrCode },
-        ],
-    },
-    {
-        label: "Mensagens",
-        items: [
-            { href: "/dashboard/chat", label: "Conversas", icon: MessageSquare },
-            { href: "/dashboard/instagram", label: "Instagram (Posts & Stories)", icon: Instagram },
-            { href: "/dashboard/autopilot", label: "Máquina de Vendas (Auto-Post)", icon: Rocket },
-            { href: "/dashboard/celebrations", label: "Aniversários & Forms IA", icon: Cake },
-            { href: "/dashboard/broadcast", label: "Transmissão", icon: Megaphone },
-            { href: "/dashboard/archive", label: "Exportar conversas", icon: DatabaseBackup },
-        ],
-    },
-    {
-        label: "Contatos",
-        items: [
-            { href: "/dashboard/contacts", label: "Contatos", icon: UserCheck },
-            { href: "/dashboard/groups", label: "Grupos", icon: Users },
-            { href: "/dashboard/labels", label: "Etiquetas", icon: Tag },
-        ],
-    },
-    {
-        label: "Automação",
-        items: [
-            { href: "/dashboard/ai-studio", label: "Estúdio IA (Flow)", icon: Sparkles },
-            { href: "/dashboard/flows", label: "Fluxos de conversa", icon: Workflow },
-            { href: "/dashboard/bot-settings", label: "Configurações do bot", icon: Bot },
-            { href: "/dashboard/autoreply", label: "Resposta automática", icon: MessageCircleReply },
-            { href: "/dashboard/affiliates", label: "Links de afiliados", icon: ShoppingBag },
-            { href: "/dashboard/profile", label: "Perfil do bot", icon: UserCircle },
-            { href: "/dashboard/scheduler", label: "Agendador", icon: CalendarClock },
-            { href: "/dashboard/webhooks", label: "Webhooks & API", icon: Webhook },
-        ],
-    },
-    {
-        label: "Desenvolvedor",
-        items: [
-            { href: "/docs", label: "Documentação da API", icon: FileText },
-            { href: "/swagger", label: "Swagger UI", icon: Code, external: true },
-        ],
-    },
-    {
-        label: "Administração",
-        items: [
-            { href: "/dashboard/admin", label: "Gestão SaaS (Clientes)", icon: Crown, superadminOnly: true },
-            { href: "/dashboard/media", label: "Gerenciador de Mídia", icon: HardDrive },
-            { href: "/dashboard/sessions/access", label: "Acesso às sessões", icon: UserPlus },
-            { href: "/dashboard/users", label: "Usuários", icon: Users },
-            { href: "/dashboard/settings", label: "Configurações", icon: Settings, superadminOnly: true },
-            { href: "/dashboard/system-monitor", label: "Monitor do sistema", icon: Activity, superadminOnly: true },
-            { href: "/dashboard/notifications", label: "Notificações", icon: Bell, superadminOnly: true },
-        ],
-    },
-];
 
 export function MobileNav({ appName = "MarcFlow", logoUrl }: { appName?: string; logoUrl?: string | null }) {
     const [open, setOpen] = useState(false);
@@ -122,6 +26,7 @@ export function MobileNav({ appName = "MarcFlow", logoUrl }: { appName?: string;
 
     const isActive = (href: string) => {
         if (href === "/dashboard") return pathname === "/dashboard";
+        if (href.startsWith("http")) return false;
         return pathname.startsWith(href);
     };
 
@@ -151,9 +56,11 @@ export function MobileNav({ appName = "MarcFlow", logoUrl }: { appName?: string;
 
                 <nav className="flex-1 px-3 py-3 overflow-y-auto space-y-1">
                     {navGroups.map((group) => {
-                        const visibleItems = group.items.filter(
-                            (item) => !item.superadminOnly || userRole === "SUPERADMIN"
-                        );
+                        const visibleItems = group.items.filter((item) => {
+                            if (item.superadminOnly && userRole !== "SUPERADMIN") return false;
+                            if (item.allowedRoles && (!userRole || !item.allowedRoles.includes(userRole))) return false;
+                            return true;
+                        });
                         if (visibleItems.length === 0) return null;
 
                         const isGroupCollapsed = Boolean(collapsedGroups[group.label]);
@@ -182,6 +89,7 @@ export function MobileNav({ appName = "MarcFlow", logoUrl }: { appName?: string;
                                                 key={href}
                                                 href={href}
                                                 target={external ? "_blank" : undefined}
+                                                rel={external ? "noopener noreferrer" : undefined}
                                                 onClick={() => setOpen(false)}
                                                 className={`
                                                     flex items-center rounded-lg text-sm font-medium

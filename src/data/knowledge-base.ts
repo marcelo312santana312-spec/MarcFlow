@@ -5,6 +5,7 @@ export type KbCategory =
     | "fluxos"
     | "agenda"
     | "formularios-qr"
+    | "afiliados"
     | "problemas";
 
 export interface KbArticle {
@@ -34,6 +35,7 @@ export const KB_CATEGORIES: Array<{ id: "all" | KbCategory; label: string }> = [
     { id: "fluxos", label: "Fluxos & IA" },
     { id: "agenda", label: "Agenda & Férias" },
     { id: "formularios-qr", label: "QR Code & Forms" },
+    { id: "afiliados", label: "Afiliados & Ofertas" },
     { id: "problemas", label: "Solução de Problemas" },
 ];
 
@@ -239,5 +241,73 @@ export const KB_ARTICLES: KbArticle[] = [
         tip: "Para disparos em massa (ex.: final de ano), envie em lotes seguros de 200–300 contatos/dia por chip aquecido com intervalo de 30–60s e frase 'responda SAIR' para evitar bloqueios do WhatsApp.",
         actionHref: "/dashboard/sessions",
         actionLabel: "Verificar Sessões",
+    },
+    {
+        id: "afiliados-buscadores-shopee-ml",
+        category: "afiliados",
+        title: "Buscador Automático de Ofertas Shopee e Mercado Livre (Piloto Automático)",
+        summary: "Deixe o MarcFlow buscar descontos reais por categoria direto nas APIs oficiais da Shopee e do Mercado Livre e postar nos seus grupos sem precisar de grupo de origem.",
+        badge: "Afiliados",
+        readMinutes: 3,
+        keywords: ["afiliado", "shopee", "mercado livre", "ofertas", "buscador", "client id", "client secret", "categoria", "farmacia", "promocoes"],
+        steps: [
+            "Abra Recursos Extras → Links de Afiliados e expanda 'Credenciais Shopee & Mercado Livre' para salvar seu App ID/Secret da Shopee e seu Cookie/Token do Mercado Livre.",
+            "Para buscar ofertas no Mercado Livre automaticamente, expanda 'Buscador Automático de Ofertas Mercado Livre' e cole também o Client ID e Client Secret do seu app criado no Mercado Livre Developers.",
+            "Escolha uma ou mais categorias (ex.: Farmácia & Beleza, Casa, Pet, Eletrônicos ou Todas), defina o desconto mínimo, os horários do dia e o(s) grupo(s) de destino.",
+            "Ative o botão 'Ligado' e clique em 'Buscar oferta de teste' ou 'Postar 1 oferta agora' para ver o cartão clicável chegando no seu grupo.",
+        ],
+        practicalExample: {
+            title: "Exemplo: Grupo de ofertas de Farmácia & Beleza",
+            scenario: "Você seleciona apenas a categoria 'Farmácia & Beleza' com desconto mínimo de 20% e horários das 08:30 às 21:00.",
+            result: "O MarcFlow busca automaticamente ofertas reais da categoria, converte para o seu link de afiliado e posta como cartão de pré-visualização clicável — ao tocar na foto, o cliente abre direto o seu link.",
+        },
+        tip: "Use a opção 'Filtro de Qualidade Real' (nota mínima ≥ 4.5⭐ e vendas mínimas na Shopee, ou Só Frete Grátis no Mercado Livre) para postar apenas produtos confiáveis.",
+        actionHref: "/dashboard/affiliates",
+        actionLabel: "Abrir Links de Afiliados",
+    },
+    {
+        id: "afiliados-captador-grupos-e-copy-ia",
+        category: "afiliados",
+        title: "Captador de Ofertas de Grupos, Cartão Clicável e Copy com IA",
+        summary: "Espelhe ofertas de grupos de origem já trocando o link pelo seu de afiliado, com reescrita persuasiva por IA e pré-visualização clicável no WhatsApp.",
+        badge: "Conversão",
+        readMinutes: 3,
+        keywords: ["captador", "espelho", "grupo de origem", "copy com ia", "inteligencia artificial", "pre-visualizacao", "imagem clicavel", "meli.la"],
+        steps: [
+            "Em Links de Afiliados, expanda 'Captador Automático de Ofertas de Grupos'.",
+            "Selecione o(s) grupo(s) de Origem (onde chegam promoções) e o(s) seu(s) grupo(s) de Destino.",
+            "Defina o limite diário (ex.: 10 ofertas/dia), intervalo mínimo entre postagens (ex.: 30 min) e, se quiser, filtre por categoria ou palavras bloqueadas.",
+            "Marque 'Copy com IA' para transformar títulos técnicos em chamadas curtas e persuasivas usando a IA configurada na sua sessão (Groq, Gemini ou OpenRouter).",
+        ],
+        practicalExample: {
+            title: "Exemplo: Oferta chega no grupo de origem e vai pro seu grupo com sua comissão",
+            scenario: "Uma promoção com link meli.la ou s.shopee.com.br cai no grupo de origem. O MarcFlow valida o produto, troca o link pelo seu, melhora o texto com IA e posta como cartão clicável.",
+            result: "A foto já aparece pronta sem precisar clicar em baixar, e quando o membro toca na imagem abre direto o seu link de afiliado.",
+        },
+        tip: "O sistema possui proteção anti-loop (nunca reposta do grupo de destino) e anti-duplicadas de 24h por produto.",
+        actionHref: "/dashboard/affiliates",
+        actionLabel: "Configurar Captador de Grupos",
+    },
+    {
+        id: "afiliados-cliques-vitrine-status-enquete",
+        category: "afiliados",
+        title: "Ranking de Cliques (/go/...), Vitrine Pública (Bio), Enquete Semanal e Status",
+        summary: "Meça cliques reais por oferta e melhor horário, publique a Vitrine Automática na bio do Instagram e engaje seu grupo com Enquetes e Status.",
+        badge: "Novo",
+        readMinutes: 3,
+        keywords: ["cliques", "go", "ranking", "melhor horario", "vitrine", "ofertas", "link na bio", "instagram", "enquete", "status", "oferta campea"],
+        steps: [
+            "Mantenha marcada a opção 'Rastrear cliques (/go/...)' nos Buscadores ou no Captador — o link redireciona instantaneamente para Shopee/ML mantendo 100% da sua comissão.",
+            "Abra 'Ranking de Cliques & Melhor Horário' para ver quais ofertas mais geraram cliques reais (robôs de prévia são ignorados) e qual horário do dia dá mais resultado.",
+            "Para liberar sua Vitrine Pública (/ofertas/seu-slug), salve seu slug em 'Site Público de Conversão de Links' e copie o link pronto na seção 'Engajamento, Status & Vitrine Pública'.",
+            "Na mesma seção, ligue a 'Enquete Automática Semanal' (para perguntar ao grupo qual categoria querem ver) e a 'Oferta Campeã do Dia no Status' (para postar a melhor oferta no seu Status do WhatsApp).",
+        ],
+        practicalExample: {
+            title: "Exemplo: Bio do Instagram + Status + Grupo trabalhando juntos",
+            scenario: "Todo achado que o robô posta no grupo aparece na hora na sua Vitrine /ofertas/sua-loja e às 18:30 a oferta de maior desconto vai pro seu Status do WhatsApp.",
+            result: "Você vende tanto para quem está no grupo quanto para seguidores do Instagram e contatos salvos no celular — tudo no piloto automático.",
+        },
+        actionHref: "/dashboard/affiliates",
+        actionLabel: "Abrir Engajamento & Cliques",
     },
 ];

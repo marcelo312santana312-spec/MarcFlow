@@ -16,6 +16,24 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.17.1",
+        date: "2026-12-25",
+        title: "Menu Mobile Completo (100% Sincronizado) & Guias de Afiliados na Central de Ajuda",
+        summary: "Corrigido o menu do aplicativo mobile/PWA para exibir todas as telas do sistema (CRM, Agenda, Central de Ajuda, Novidades, Equipe, Auditoria e Afiliados) e adicionados tutoriais completos de todas as novas funções na Central de Ajuda.",
+        items: [
+            {
+                category: "fix",
+                title: "Menu Mobile/PWA 100% sincronizado com o Desktop",
+                description: "O menu lateral do celular agora usa exatamente a mesma lista de menus e permissões da barra lateral do computador — exibindo CRM, Agenda, Central de Ajuda, Novidades, Equipe, Identidade Visual, Planos, Auditoria e todos os Recursos Extras.",
+            },
+            {
+                category: "improvement",
+                title: "Nova categoria 'Afiliados & Ofertas' na Central de Ajuda (/dashboard/help)",
+                description: "Adicionados 3 guias passo a passo com exemplos práticos explicando Buscadores Shopee/Mercado Livre, Captador de Grupos, Copy com IA, Filtro de Qualidade, Cartão Clicável, Ranking de Cliques (/go/...), Vitrine Pública, Enquete Semanal e Status do WhatsApp.",
+            },
+        ],
+    },
+    {
         version: "v2.17.0",
         date: "2026-12-25",
         title: "Alcance & Vitrine: Enquete Semanal, Status do WhatsApp e Vitrine Pública",
