@@ -22,6 +22,11 @@ export const CHANGELOG_RELEASES: ChangelogRelease[] = [
         summary: "Corrigido o menu do aplicativo mobile/PWA para exibir todas as telas do sistema (CRM, Agenda, Central de Ajuda, Novidades, Equipe, Auditoria e Afiliados) e adicionados tutoriais completos de todas as novas funções na Central de Ajuda.",
         items: [
             {
+                category: "feature",
+                title: "📌 Fixar conversas no topo do Chat (/dashboard/chat)",
+                description: "Agora você pode fixar e desafixar conversas e grupos importantes no topo da lista (botão de alfinete ao passar o mouse ou clique com o botão direito), com sincronização no WhatsApp.",
+            },
+            {
                 category: "fix",
                 title: "Menu Mobile/PWA 100% sincronizado com o Desktop",
                 description: "O menu lateral do celular agora usa exatamente a mesma lista de menus e permissões da barra lateral do computador — exibindo CRM, Agenda, Central de Ajuda, Novidades, Equipe, Identidade Visual, Planos, Auditoria e todos os Recursos Extras.",

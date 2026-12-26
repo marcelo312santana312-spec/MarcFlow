@@ -53,6 +53,7 @@ export class ChatService {
                 WHERE sessionId = ?
                 GROUP BY remoteJid
             ) m2 ON m1.remoteJid = m2.remoteJid AND m1.timestamp = m2.max_ts
+            LEFT JOIN \`ChatState\` cs_p ON cs_p.sessionId = m1.sessionId AND cs_p.jid = m1.remoteJid
             WHERE m1.sessionId = ?
             ${before ? 'AND m1.timestamp < ?' : ''}
             AND m1.remoteJid <> 'status@broadcast'
@@ -61,7 +62,7 @@ export class ChatService {
                 : 'AND NOT EXISTS (SELECT 1 FROM `ChatState` cs_a WHERE cs_a.sessionId = ? AND cs_a.jid = m1.remoteJid AND cs_a.archived = 1)'}
             ${filter === 'groups' ? "AND m1.remoteJid LIKE '%@g.us'" : ''}
             ${filter === 'unread' ? 'AND EXISTS (SELECT 1 FROM `ChatState` cs WHERE cs.sessionId = ? AND cs.jid = m1.remoteJid AND cs.unreadCount > 0)' : ''}
-            ORDER BY m1.timestamp DESC
+            ORDER BY ${filter === 'archived' || before ? 'm1.timestamp DESC' : 'COALESCE(cs_p.pinned, 0) DESC, cs_p.pinnedAt DESC, m1.timestamp DESC'}
             LIMIT ?
         `, ...qParams);
 
@@ -88,11 +89,13 @@ export class ChatService {
             }),
             prisma.chatState.findMany({
                 where: { sessionId: dbSessionId, jid: { in: jids } },
-                select: { jid: true, unreadCount: true, archived: true }
+                select: { jid: true, unreadCount: true, archived: true, pinned: true, pinnedAt: true }
             })
         ]);
         const unreadMap = new Map(states.map(s => [s.jid, s.unreadCount]));
         const archivedMap = new Map(states.map(s => [s.jid, s.archived]));
+        const pinnedMap = new Map(states.map(s => [s.jid, s.pinned]));
+        const pinnedAtMap = new Map(states.map(s => [s.jid, s.pinnedAt ? s.pinnedAt.toISOString() : null]));
 
         // Build lookup map (preferring saved contact name over pushName/notify)
         const infoMap = new Map<string, { name: string | null; notify: string | null; verifiedName: string | null; profilePic: string | null }>();
@@ -133,6 +136,8 @@ export class ChatService {
                 profilePic: info?.profilePic || null,
                 unreadCount: unreadMap.get(msg.remoteJid) || 0,
                 archived: archivedMap.get(msg.remoteJid) || false,
+                pinned: pinnedMap.get(msg.remoteJid) || false,
+                pinnedAt: pinnedAtMap.get(msg.remoteJid) || null,
                 lastMessage: {
                     content: msg.content,
                     timestamp: msg.timestamp instanceof Date

@@ -207,6 +207,28 @@ export async function toggleChatArchive(sessionId: string, jid: string, archived
     return { success: true, archived };
 }
 
+// Pin or unpin a chat/group at the top of the chat list (persisted in DB + best-effort WhatsApp sync)
+export async function toggleChatPin(sessionId: string, jid: string, pinned: boolean) {
+    const id = await sessionFor(sessionId);
+    const pinnedAt = pinned ? new Date() : null;
+    await prisma.chatState.upsert({
+        where: { sessionId_jid: { sessionId: id, jid } },
+        create: { sessionId: id, jid, pinned, pinnedAt, unreadCount: 0, archived: false },
+        update: { pinned, pinnedAt, ...(pinned ? { archived: false } : {}) },
+    });
+
+    try {
+        const sock = waManager.getInstance(sessionId)?.socket;
+        if (sock) {
+            await sock.chatModify({ pin: pinned }, jid).catch(() => undefined);
+        }
+    } catch {
+        // Ignore WhatsApp sync errors — DB pin state is authoritative in the dashboard
+    }
+
+    return { success: true, pinned, pinnedAt: pinnedAt ? pinnedAt.toISOString() : null };
+}
+
 // Archive all active groups in one click (useful for sessions with many groups)
 export async function archiveAllGroups(sessionId: string) {
     const id = await sessionFor(sessionId);

@@ -6,11 +6,11 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { MessageSquarePlus, Search, MessageCircle, X, Tag, Info, Check, Paperclip, SlidersHorizontal, Archive, ArchiveRestore, ArrowLeft } from "lucide-react";
+import { MessageSquarePlus, Search, MessageCircle, X, Tag, Info, Check, Paperclip, SlidersHorizontal, Archive, ArchiveRestore, ArrowLeft, Pin, PinOff } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
-import { archiveAllGroups, getChatCounts, getChatsStatus, toggleChatArchive } from "@/app/dashboard/chat/actions";
+import { archiveAllGroups, getChatCounts, getChatsStatus, toggleChatArchive, toggleChatPin } from "@/app/dashboard/chat/actions";
 import { useSocket } from "./socket-context";
 import { toast } from "sonner";
 
@@ -21,11 +21,29 @@ interface ChatContact {
     profilePic: string | null;
     unreadCount?: number;
     archived?: boolean;
+    pinned?: boolean;
+    pinnedAt?: string | null;
     lastMessage?: {
         content: string | null;
         timestamp: string;
         type: string;
     };
+}
+
+function sortChatsWithPins(list: ChatContact[]): ChatContact[] {
+    return [...list].sort((a, b) => {
+        const ap = a.pinned ? 1 : 0;
+        const bp = b.pinned ? 1 : 0;
+        if (ap !== bp) return bp - ap;
+        if (ap === 1 && bp === 1) {
+            const atp = a.pinnedAt ? new Date(a.pinnedAt).getTime() : 0;
+            const btp = b.pinnedAt ? new Date(b.pinnedAt).getTime() : 0;
+            if (atp !== btp) return btp - atp;
+        }
+        const at = a.lastMessage?.timestamp ? new Date(a.lastMessage.timestamp).getTime() : 0;
+        const bt = b.lastMessage?.timestamp ? new Date(b.lastMessage.timestamp).getTime() : 0;
+        return bt - at;
+    });
 }
 
 interface LabelData {
@@ -148,12 +166,13 @@ function LabelAssignPopover({ sessionId, jid, children }: { sessionId: string; j
 }
 
 // ─── Context Menu ──────────────────
-interface CtxMenuState { x: number; y: number; jid: string; name: string; archived: boolean; }
-function ChatContextMenu({ state, onClose, onSelect, onToggleArchive }: {
+interface CtxMenuState { x: number; y: number; jid: string; name: string; archived: boolean; pinned: boolean; }
+function ChatContextMenu({ state, onClose, onSelect, onToggleArchive, onTogglePin }: {
     state: CtxMenuState;
     onClose: () => void;
     onSelect: (jid: string, name?: string) => void;
     onToggleArchive: (jid: string, archived: boolean) => void;
+    onTogglePin: (jid: string, pinned: boolean) => void;
 }) {
     const ref = useRef<HTMLDivElement>(null);
     useEffect(() => {
@@ -164,6 +183,13 @@ function ChatContextMenu({ state, onClose, onSelect, onToggleArchive }: {
 
     const items = [
         { label: "Abrir conversa", icon: MessageCircle, action: () => { onSelect(state.jid, state.name); onClose(); } },
+        ...(!state.archived
+            ? [{
+                label: state.pinned ? "Desafixar conversa" : "Fixar conversa",
+                icon: state.pinned ? PinOff : Pin,
+                action: () => { onTogglePin(state.jid, !state.pinned); onClose(); },
+            }]
+            : []),
         {
             label: state.archived ? "Desarquivar conversa" : "Arquivar conversa",
             icon: state.archived ? ArchiveRestore : Archive,
@@ -189,11 +215,12 @@ function ChatContextMenu({ state, onClose, onSelect, onToggleArchive }: {
 }
 
 // ─── Chat Row ──────────────────────
-function ChatRow({ chat, isSelected, onSelect, onToggleArchive, sessionId, labelDots }: {
+function ChatRow({ chat, isSelected, onSelect, onToggleArchive, onTogglePin, sessionId, labelDots }: {
     chat: ChatContact;
     isSelected: boolean;
     onSelect: (jid: string, name?: string) => void;
     onToggleArchive: (jid: string, archived: boolean) => void;
+    onTogglePin: (jid: string, pinned: boolean) => void;
     sessionId: string;
     labelDots: ChatLabelDot[];
 }) {
@@ -201,17 +228,18 @@ function ChatRow({ chat, isSelected, onSelect, onToggleArchive, sessionId, label
     const [ctxMenu, setCtxMenu] = useState<CtxMenuState | null>(null);
     const unread = chat.unreadCount || 0;
     const isArchived = Boolean(chat.archived);
+    const isPinned = Boolean(chat.pinned);
 
     return (
         <>
-            {ctxMenu && <ChatContextMenu state={ctxMenu} onClose={() => setCtxMenu(null)} onSelect={onSelect} onToggleArchive={onToggleArchive} />}
+            {ctxMenu && <ChatContextMenu state={ctxMenu} onClose={() => setCtxMenu(null)} onSelect={onSelect} onToggleArchive={onToggleArchive} onTogglePin={onTogglePin} />}
             <div
                 className={cn(
                     "relative mx-2 flex items-center gap-3.5 rounded-xl px-3 py-3 transition-colors duration-150 group cursor-pointer",
                     isSelected ? "bg-primary/10" : "hover:bg-muted/60"
                 )}
                 onClick={() => onSelect(chat.jid, displayName)}
-                onContextMenu={(e) => { e.preventDefault(); setCtxMenu({ x: e.clientX, y: e.clientY, jid: chat.jid, name: displayName, archived: isArchived }); }}
+                onContextMenu={(e) => { e.preventDefault(); setCtxMenu({ x: e.clientX, y: e.clientY, jid: chat.jid, name: displayName, archived: isArchived, pinned: isPinned }); }}
             >
                 {isSelected && <span className="absolute -left-2 top-2 bottom-2 w-1 rounded-r-full bg-primary" />}
                 <Avatar className="h-12 w-12 shrink-0">
@@ -237,6 +265,24 @@ function ChatRow({ chat, isSelected, onSelect, onToggleArchive, sessionId, label
                     </div>
                     <div className="mt-0.5 flex items-center gap-1.5">
                         <p className={cn("flex-1 truncate text-[13px]", unread ? "text-foreground" : "text-muted-foreground")}><MessagePreview chat={chat} /></p>
+                        {!isArchived && (
+                            <button
+                                type="button"
+                                title={isPinned ? "Desafixar conversa" : "Fixar conversa no topo"}
+                                className={cn(
+                                    "h-6 w-6 shrink-0 items-center justify-center rounded-full transition-colors",
+                                    isPinned
+                                        ? "flex text-primary hover:bg-background"
+                                        : "hidden group-hover:flex text-muted-foreground hover:bg-background hover:text-foreground"
+                                )}
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    onTogglePin(chat.jid, !isPinned);
+                                }}
+                            >
+                                {isPinned ? <Pin className="h-3.5 w-3.5 fill-current" /> : <Pin className="h-3.5 w-3.5" />}
+                            </button>
+                        )}
                         <button
                             type="button"
                             title={isArchived ? "Desarquivar conversa" : "Arquivar conversa"}
@@ -376,8 +422,7 @@ export function ChatList({ sessionId, onSelectChat, selectedJid }: ChatListProps
                     const unread = msg.fromMe || msg.remoteJid === selectedRef.current ? 0 : (c.unreadCount || 0) + 1;
                     updated[idx] = { ...c, unreadCount: unread, lastMessage: { content: msg.content, timestamp: msg.timestamp, type: msg.type } };
                 });
-                updated.sort((a, b) => (b.lastMessage?.timestamp ? new Date(b.lastMessage.timestamp).getTime() : 0) - (a.lastMessage?.timestamp ? new Date(a.lastMessage.timestamp).getTime() : 0));
-                return updated;
+                return sortChatsWithPins(updated);
             });
             if (needsReload) fetchChats();
             refreshCounts();
@@ -482,6 +527,18 @@ export function ChatList({ sessionId, onSelectChat, selectedJid }: ChatListProps
         }
     }, [counts.groups, archivingGroups, sessionId, fetchChats, refreshCounts]);
 
+    const handleTogglePin = useCallback(async (jid: string, pinned: boolean) => {
+        const nowIso = pinned ? new Date().toISOString() : null;
+        setChats(prev => sortChatsWithPins(prev.map(c => c.jid === jid ? { ...c, pinned, pinnedAt: nowIso } : c)));
+        try {
+            await toggleChatPin(sessionId, jid, pinned);
+            toast.success(pinned ? "Conversa fixada no topo" : "Conversa desafixada");
+        } catch {
+            toast.error("Não foi possível atualizar a fixação");
+            fetchChats();
+        }
+    }, [sessionId, fetchChats]);
+
     const itemContent = useCallback(
         (_: number, chat: ChatContact) => (
             <ChatRow
@@ -490,11 +547,12 @@ export function ChatList({ sessionId, onSelectChat, selectedJid }: ChatListProps
                 isSelected={selectedJid === chat.jid}
                 onSelect={onSelectChat}
                 onToggleArchive={handleToggleArchive}
+                onTogglePin={handleTogglePin}
                 sessionId={sessionId}
                 labelDots={chatLabelMap.get(chat.jid) || []}
             />
         ),
-        [selectedJid, onSelectChat, handleToggleArchive, sessionId, chatLabelMap]
+        [selectedJid, onSelectChat, handleToggleArchive, handleTogglePin, sessionId, chatLabelMap]
     );
 
     const handleStartNewChat = () => {
