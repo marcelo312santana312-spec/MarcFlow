@@ -16,6 +16,24 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.17.4",
+        date: "2026-12-25",
+        title: "Gestão Automática de Armazenamento & Economia de Disco no Servidor",
+        summary: "Nova rotina automática de limpeza de mídias antigas (preservando 100% do histórico de texto) e economia inteligente que evita baixar fotos/vídeos de grupos arquivados.",
+        items: [
+            {
+                category: "improvement",
+                title: "♻️ Limpeza automática de mídias antigas (30d privado / 7d grupos)",
+                description: "A cada 6 horas o sistema remove automaticamente arquivos de mídia antigos em disco (padrão 7 dias para grupos e 30 dias para conversas privadas, configuráveis por variável de ambiente), mantendo 100% das mensagens de texto e cards do CRM preservados.",
+            },
+            {
+                category: "improvement",
+                title: "🚫 Economia de disco em grupos arquivados",
+                description: "Grupos arquivados (exceto os configurados como origem no Captador de Ofertas) não baixam mais fotos e vídeos automaticamente no servidor, evitando enchimento desnecessário do disco.",
+            },
+        ],
+    },
+    {
         version: "v2.17.3",
         date: "2026-12-25",
         title: "Busca Rápida com Lupa no Menu Lateral (Desktop e Celular)",

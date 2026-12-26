@@ -7,6 +7,7 @@ import path from "path";
 import fs from "fs/promises";
 import { startRun } from "@/modules/flows/engine";
 import { runCrmAutomationsTick } from "./crm-automation";
+import { runMediaRetentionCleanup } from "./media-cleanup";
 import {
     runAffiliateEngagementTick,
     runMlOfferHunterTick,
@@ -599,6 +600,7 @@ const checkScheduledMessages = async () => {
         await runShopeeOfferHunterTick();
         await runMlOfferHunterTick();
         await runAffiliateEngagementTick();
+        await runMediaRetentionCleanup();
     } catch (e) {
         logger.error("Scheduler", "Erro no loop de agendamento:", e);
     }

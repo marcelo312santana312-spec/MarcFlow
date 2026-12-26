@@ -552,7 +552,31 @@ async function processAndSaveMessage(
     // the archive holds the raw message and can fetch the rest later
     const skipHeavyMedia = fromHistory && archiveMediaPolicy(sessionId) === false && messageType !== "AUDIO";
     try {
-        if (!skipHeavyMedia) fileUrl = await downloadAndSaveMedia(msg, sessionId);
+        let skipArchivedGroupMedia = false;
+        if (!skipHeavyMedia && isGroup && !fromMe && messageType !== "TEXT") {
+            try {
+                const targetGroupJid = normalizeJid(normalizedRemoteJid);
+                const chatState = await prisma.chatState.findUnique({
+                    where: { sessionId_jid: { sessionId: dbSessionId, jid: targetGroupJid } },
+                    select: { archived: true },
+                });
+                if (chatState?.archived) {
+                    const sessCfg = await prisma.session.findUnique({
+                        where: { id: dbSessionId },
+                        select: { config: true },
+                    });
+                    const mirrorSources: string[] = Array.isArray((sessCfg?.config as any)?.affiliate?.groupMirror?.sourceGroupJids)
+                        ? (sessCfg?.config as any).affiliate.groupMirror.sourceGroupJids
+                        : [];
+                    if (!mirrorSources.includes(targetGroupJid)) {
+                        skipArchivedGroupMedia = true;
+                    }
+                }
+            } catch {
+                // fallback seguro
+            }
+        }
+        if (!skipHeavyMedia && !skipArchivedGroupMedia) fileUrl = await downloadAndSaveMedia(msg, sessionId);
     } catch (e) {
         logger.error("Store", "Error downloading media in store", e);
     }
