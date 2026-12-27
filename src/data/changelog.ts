@@ -16,6 +16,19 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.17.6",
+        date: "2026-12-27",
+        title: "Correção de Falso Positivo no Alerta 'Recebimento Travado'",
+        summary: "Corrigido o falso positivo do banner de sincronismo em sessões que postam ofertas em grupos: o cálculo agora considera todas as mensagens recebidas (privado e grupos) e zera alertas automaticamente ao receber novas mensagens.",
+        items: [
+            {
+                category: "fix",
+                title: "Eliminado falso positivo de 'Recebimento travado' após reconectar QR Code",
+                description: "O verificador de sincronismo antes comparava envios em grupos contra recebimentos apenas no privado, disparando alerta indevido em sessões ativas de ofertas. Agora considera qualquer recebimento válido e conta apenas erros reais de descriptografia (stub=2 / Bad MAC).",
+            },
+        ],
+    },
+    {
         version: "v2.17.5",
         date: "2026-12-27",
         title: "Detector Automático de Chave Desalinhada (Bad MAC) com Alerta no WhatsApp",

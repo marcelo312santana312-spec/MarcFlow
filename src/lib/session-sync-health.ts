@@ -113,14 +113,13 @@ export async function computeSessionsSyncHealth(
     const last48h = new Date(nowMs - 48 * 3600_000);
     const connectedIds = connected.map((s) => s.id);
 
-    // Busca leve em paralelo: última msg privada recebida e última msg enviada por sessão
+    // Busca leve em paralelo: última msg recebida (privado ou grupo) e última msg enviada por sessão
     const [inboundAgg, outboundAgg] = await Promise.all([
         prisma.message.groupBy({
             by: ["sessionId"],
             where: {
                 sessionId: { in: connectedIds },
                 fromMe: false,
-                NOT: { remoteJid: { endsWith: "@g.us" } },
             },
             _max: { timestamp: true },
         }),
@@ -129,6 +128,7 @@ export async function computeSessionsSyncHealth(
             where: {
                 sessionId: { in: connectedIds },
                 fromMe: true,
+                NOT: { remoteJid: { endsWith: "@g.us" } },
                 timestamp: { gte: last48h },
             },
             _max: { timestamp: true },
@@ -160,6 +160,7 @@ export async function computeSessionsSyncHealth(
                     where: {
                         sessionId: s.id,
                         fromMe: true,
+                        NOT: { remoteJid: { endsWith: "@g.us" } },
                         timestamp: { gt: new Date(baselineMs) },
                     },
                 });

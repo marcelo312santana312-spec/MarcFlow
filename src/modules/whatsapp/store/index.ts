@@ -401,15 +401,13 @@ async function processAndSaveMessage(
     if (!msg.message) {
         if (msg.messageStubType) {
             logger.warn("Store", `[${sessionId}] Mensagem sem payload (stub=${msg.messageStubType}, jid=${remoteJid}, id=${keyId}, fromMe=${fromMe})`);
-        if (!fromMe && !remoteJid?.endsWith("@g.us")) {
-            recordSessionStubEvent(sessionId);
-            if (msg.messageStubType === 2) {
+            if (!fromMe && !remoteJid?.endsWith("@g.us") && msg.messageStubType === 2) {
+                recordSessionStubEvent(sessionId);
                 const badMac = recordSessionBadMacEvent(sessionId);
                 if (badMac.shouldAlert) {
                     void notifyOwnerOfBadMac(dbSessionId, sessionId, sock, badMac.count);
                 }
             }
-        }
         }
         return false;
     }
@@ -678,6 +676,9 @@ async function processAndSaveMessage(
         });
         
         // Ensure contact exists (Upsert Contact)
+        if (!fromMe) {
+            clearSessionStubEvents(sessionId);
+        }
         const finalRemoteJid = normalizeJid(normalizedRemoteJid);
         if (remoteJid && !remoteJid.includes('@g.us') && !remoteJid.includes('status@broadcast')) {
             const contactJid = finalRemoteJid; // Use fully normalized JID
