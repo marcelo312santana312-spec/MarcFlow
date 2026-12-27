@@ -11,7 +11,63 @@ import { archiveMediaPolicy } from "@/modules/archive/import";
 
 import { Server } from "socket.io";
 import { logger } from "@/lib/logger";
-import { recordSessionStubEvent } from "@/lib/session-sync-health";
+import { clearSessionStubEvents, recordSessionBadMacEvent, recordSessionStubEvent } from "@/lib/session-sync-health";
+import { redactCrmSettings } from "@/lib/crm-settings";
+
+async function notifyOwnerOfBadMac(dbSessionId: string, sessionId: string, sock: WASocket | undefined, count: number) {
+    try {
+        const session = await prisma.session.findUnique({
+            where: { id: dbSessionId },
+            select: { id: true, name: true, sessionId: true, userId: true, config: true },
+        });
+        if (!session) return;
+
+        const sessionLabel = session.name || session.sessionId;
+
+        // 1. Notificação interna no painel (sino)
+        await prisma.notification
+            .create({
+                data: {
+                    userId: session.userId,
+                    title: `⚠️ Recebimento travado (Bad MAC): ${sessionLabel}`,
+                    message: `A sessão "${sessionLabel}" teve ${count} erros seguidos de descriptografia. Vá em Conexões WhatsApp → Desconectar (trocar QR Code) para destravar em 30 segundos sem perder dados.`,
+                    type: "SESSION_STALE_INBOUND",
+                    href: "/dashboard/sessions",
+                },
+            })
+            .catch(() => {});
+
+        // 2. Alerta no WhatsApp do Dono (busca weeklyReportPhone desta sessão ou de outra sessão da conta)
+        let ownerDigits = (redactCrmSettings((session.config as any)?.crm).weeklyReportPhone || "").replace(/\D/g, "");
+        if (ownerDigits.length < 10) {
+            const otherSessions = await prisma.session.findMany({
+                where: { userId: session.userId, id: { not: session.id } },
+                select: { config: true },
+            });
+            for (const os of otherSessions) {
+                const candidate = (redactCrmSettings((os.config as any)?.crm).weeklyReportPhone || "").replace(/\D/g, "");
+                if (candidate.length >= 10) {
+                    ownerDigits = candidate;
+                    break;
+                }
+            }
+        }
+
+        if (ownerDigits.length >= 10 && sock) {
+            const targetDigits = ownerDigits.startsWith("55") ? ownerDigits : `55${ownerDigits}`;
+            const alertText =
+                `⚠️ *MarcFlow — Alerta de Recebimento Travado*\n\n` +
+                `A sessão *${sessionLabel}* (\`${session.sessionId}\`) apresentou *${count} erros seguidos de descriptografia (Bad MAC)* nos últimos minutos.\n\n` +
+                `Ela pode continuar enviando, mas deixar de receber novas mensagens.\n\n` +
+                `👉 *Como resolver em 30s (sem perder nada):*\n` +
+                `Abra *Conexões WhatsApp* → clique em *Desconectar (trocar QR Code)* e escaneie novamente.`;
+            await sock.sendMessage(`${targetDigits}@s.whatsapp.net`, { text: alertText }).catch(() => {});
+            logger.warn("Store", `[${sessionId}] Alerta proativo de Bad MAC enviado para o WhatsApp do dono (${targetDigits})`);
+        }
+    } catch (err: any) {
+        logger.warn("Store", `[${sessionId}] Falha ao notificar dono sobre Bad MAC: ${err?.message || err}`);
+    }
+}
 
 export const bindSessionStore = (sock: WASocket, sessionId: string, io: Server | null) => {
     // Set start time for uptime command
@@ -347,6 +403,12 @@ async function processAndSaveMessage(
             logger.warn("Store", `[${sessionId}] Mensagem sem payload (stub=${msg.messageStubType}, jid=${remoteJid}, id=${keyId}, fromMe=${fromMe})`);
         if (!fromMe && !remoteJid?.endsWith("@g.us")) {
             recordSessionStubEvent(sessionId);
+            if (msg.messageStubType === 2) {
+                const badMac = recordSessionBadMacEvent(sessionId);
+                if (badMac.shouldAlert) {
+                    void notifyOwnerOfBadMac(dbSessionId, sessionId, sock, badMac.count);
+                }
+            }
         }
         }
         return false;

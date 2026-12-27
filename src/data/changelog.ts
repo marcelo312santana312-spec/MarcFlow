@@ -16,6 +16,19 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.17.5",
+        date: "2026-12-27",
+        title: "Detector Automático de Chave Desalinhada (Bad MAC) com Alerta no WhatsApp",
+        summary: "O MarcFlow agora detecta automaticamente quando uma sessão sofre 3 erros seguidos de descriptografia (Bad MAC / stub=2), acende o alerta amarelo no painel e avisa o dono no WhatsApp.",
+        items: [
+            {
+                category: "feature",
+                title: "⚠️ Alerta proativo de recebimento travado (Bad MAC)",
+                description: "Ao detectar 3 falhas seguidas de descriptografia em 30 minutos (comum após oscilações do WhatsApp), o sistema gera uma notificação interna e envia alerta automático no WhatsApp do dono orientando a trocar o QR Code em 30 segundos sem perder dados.",
+            },
+        ],
+    },
+    {
         version: "v2.17.4",
         date: "2026-12-25",
         title: "Gestão Automática de Armazenamento & Economia de Disco no Servidor",

@@ -25,7 +25,18 @@ export interface SessionSyncHealth {
 }
 
 const STUB_WINDOW_MS = 2 * 3600_000; // 2 horas
-const stubEventsBySession = new Map<string, number[]>();
+const BAD_MAC_WINDOW_MS = 30 * 60_000; // 30 minutos
+const BAD_MAC_ALERT_COOLDOWN_MS = 6 * 3600_000; // 6 horas
+
+const gSyncHealth = globalThis as unknown as {
+    __sessionStubEvents?: Map<string, number[]>;
+    __sessionBadMacEvents?: Map<string, number[]>;
+    __sessionBadMacAlertAt?: Map<string, number>;
+};
+
+const stubEventsBySession = (gSyncHealth.__sessionStubEvents ??= new Map<string, number[]>());
+const badMacEventsBySession = (gSyncHealth.__sessionBadMacEvents ??= new Map<string, number[]>());
+const badMacAlertAtBySession = (gSyncHealth.__sessionBadMacAlertAt ??= new Map<string, number>());
 
 export function recordSessionStubEvent(sessionId: string): void {
     const now = Date.now();
@@ -33,6 +44,27 @@ export function recordSessionStubEvent(sessionId: string): void {
     const recent = list.filter((ts) => now - ts <= STUB_WINDOW_MS);
     recent.push(now);
     stubEventsBySession.set(sessionId, recent.slice(-50));
+}
+
+/**
+ * Registra erro específico de descriptografia Signal (stub=2 / Bad MAC).
+ * Retorna true na primeira vez que atinge 3+ erros em 30 minutos (com cooldown de 6h).
+ */
+export function recordSessionBadMacEvent(sessionId: string): { count: number; shouldAlert: boolean } {
+    const now = Date.now();
+    const list = badMacEventsBySession.get(sessionId) || [];
+    const recent = list.filter((ts) => now - ts <= BAD_MAC_WINDOW_MS);
+    recent.push(now);
+    badMacEventsBySession.set(sessionId, recent.slice(-50));
+
+    if (recent.length >= 3) {
+        const lastAlertAt = badMacAlertAtBySession.get(sessionId) || 0;
+        if (now - lastAlertAt >= BAD_MAC_ALERT_COOLDOWN_MS) {
+            badMacAlertAtBySession.set(sessionId, now);
+            return { count: recent.length, shouldAlert: true };
+        }
+    }
+    return { count: recent.length, shouldAlert: false };
 }
 
 export function getRecentStubCount(sessionId: string): number {
@@ -50,6 +82,7 @@ export function getRecentStubCount(sessionId: string): number {
 
 export function clearSessionStubEvents(sessionId: string): void {
     stubEventsBySession.delete(sessionId);
+    badMacEventsBySession.delete(sessionId);
 }
 
 export async function computeSessionsSyncHealth(
