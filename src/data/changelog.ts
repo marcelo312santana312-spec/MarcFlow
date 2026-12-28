@@ -16,6 +16,24 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.19.0",
+        date: "2026-12-28",
+        title: "Nova Página Inicial de Vendas & Tela de Login Profissional",
+        summary: "Página inicial (/) e tela de login (/auth/login) completamente redesenhadas com visual SaaS profissional, apresentando todos os módulos do MarcFlow, planos transparentes e botão direto para assinatura e WhatsApp.",
+        items: [
+            {
+                category: "feature",
+                title: "🚀 Nova Landing Page comercial do MarcFlow (/)",
+                description: "Apresenta os 4 pilares do sistema (CRM & Multi-Atendimento, IA 24h & Agenda, Máquina de Postagem Drive/Status/Instagram e Central de Afiliados Shopee & Mercado Livre), prévia visual do painel, segmentos atendidos, planos com CTA de assinatura, FAQ e botão direto para o WhatsApp oficial.",
+            },
+            {
+                category: "improvement",
+                title: "🔐 Nova Tela de Login Split-Screen (/auth/login)",
+                description: "Visual escuro esmeralda alinhado à marca MarcFlow, resumo dos diferenciais ao lado do formulário, botão de exibir/ocultar senha e atalhos diretos para conhecer planos, criar conta grátis e falar no suporte.",
+            },
+        ],
+    },
+    {
         version: "v2.18.2",
         date: "2026-12-28",
         title: "Histórico de Afiliados com Produto, Origem Real, Cliques e Exportação CSV",

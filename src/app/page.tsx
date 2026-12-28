@@ -1,258 +1,423 @@
 import Link from "next/link";
 import {
   ArrowRight,
+  BarChart3,
   Bot,
   CalendarCheck,
   Check,
+  CheckCircle2,
+  Clock,
+  FolderSync,
+  Headphones,
+  Instagram,
   Kanban,
+  Layers,
+  Lock,
   MessageSquareText,
-  Send,
+  Mic,
+  MousePointerClick,
+  QrCode,
+  Rocket,
   ShieldCheck,
+  ShoppingBag,
+  Smartphone,
   Sparkles,
+  Store,
+  Target,
   Users,
   Workflow,
+  Zap,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { MarcFlowLogo } from "@/components/brand/marcflow-logo";
+import { SUPPORT_WHATSAPP_DISPLAY, getSupportWhatsAppUrl } from "@/lib/support-config";
 
 export const metadata = {
-  title: "MarcFlow | CRM, Atendimento com IA e Agenda no WhatsApp",
+  title: "MarcFlow | CRM WhatsApp, IA 24h, Auto-Post e Afiliados",
   description:
-    "Transforme seu WhatsApp em uma máquina de vendas e atendimento. Funil Kanban, IA qualificando leads, multi-atendentes, agenda com lembretes automáticos e campanhas seguras.",
+    "Transforme seu WhatsApp em uma máquina completa de vendas: CRM Kanban, Multi-Atendimento, IA 24h com transcrição de áudio, Máquina de Postagem (Drive, Status e Instagram) e Central de Afiliados Shopee & Mercado Livre.",
   openGraph: {
-    title: "MarcFlow | Plataforma Comercial para WhatsApp",
+    title: "MarcFlow | Plataforma Completa de Vendas e Automação no WhatsApp",
     description:
-      "Centralize sua equipe, automatize o atendimento com Inteligência Artificial e feche mais vendas pelo WhatsApp.",
+      "CRM Kanban, IA atendendo 24h, Agenda automática, Auto-Post no Status/Instagram e Robô de Ofertas Shopee & Mercado Livre. Teste 7 dias grátis.",
     type: "website",
-    url: process.env.NEXT_PUBLIC_APP_URL || "https://marcflow.com.br",
+    url: process.env.NEXT_PUBLIC_APP_URL || "https://marcflow.marctech.me",
   },
   twitter: {
     card: "summary_large_image",
-    title: "MarcFlow | CRM, Atendimento com IA e Agenda no WhatsApp",
+    title: "MarcFlow | CRM WhatsApp, IA 24h, Auto-Post e Afiliados",
     description:
-      "Centralize sua equipe, automatize o atendimento com Inteligência Artificial e feche mais vendas pelo WhatsApp.",
+      "Centralize sua equipe, automatize vendas com IA, agende postagens e escale grupos de ofertas pelo WhatsApp.",
   },
 };
 
-const FEATURES = [
+const PILLARS = [
   {
-    icon: <Kanban className="h-6 w-6 text-emerald-500" />,
-    title: "CRM & Funil de Vendas Kanban",
-    description:
-      "Acompanhe cada oportunidade da primeira mensagem ao fechamento. Controle valores em negociação e recupere orçamentos parados automaticamente.",
+    badge: "Vendas & Atendimento",
+    accent: "emerald",
+    icon: Kanban,
+    title: "CRM Kanban & Multi-Atendimento",
+    subtitle: "Organize toda a sua equipe comercial em um ou vários números de WhatsApp.",
+    bullets: [
+      "Funil de vendas Kanban com arrastar-e-soltar e múltiplos funis",
+      "Roleta automática de leads e metas mensais por consultor",
+      "Pós-venda e renovações automáticas (follow-up no piloto automático)",
+      "Notas internas amarelas, respostas rápidas (/), fixar e arquivar chats",
+      "Transcrição de áudios com IA em 1 clique direto na conversa",
+    ],
   },
   {
-    icon: <Sparkles className="h-6 w-6 text-violet-500" />,
-    title: "Atendimento Inteligente com IA",
-    description:
-      "Qualifique leads 24 horas por dia, responda dúvidas frequentes com naturalidade e entregue um resumo pronto para o vendedor fechar.",
+    badge: "Inteligência Artificial",
+    accent: "violet",
+    icon: Sparkles,
+    title: "IA 24h, Fluxos Visuais & Agenda",
+    subtitle: "Atendimento instantâneo que qualifica leads, tira dúvidas e agenda horários.",
+    bullets: [
+      "Construtor visual de fluxos sem código com gatilhos inteligentes",
+      "IA multi-provedor (Gemini, Groq, OpenRouter) respondendo 24/7",
+      "Agenda integrada com lembretes automáticos D-1 e 2h antes",
+      "Formulários públicos com QR Code que caem direto no CRM",
+      "Relatório executivo semanal enviado no WhatsApp do dono",
+    ],
   },
   {
-    icon: <Users className="h-6 w-6 text-blue-500" />,
-    title: "Multi-Atendente em Um Só Número",
-    description:
-      "Conecte os números da sua empresa e distribua conversas entre toda a equipe comercial, com histórico completo e controle de permissões.",
+    badge: "Conteúdo no Piloto Automático",
+    accent: "sky",
+    icon: Rocket,
+    title: "Máquina de Postagem (Auto-Post)",
+    subtitle: "Conecte sua pasta do Google Drive e publique a semana ou o mês inteiro.",
+    bullets: [
+      "Sincronização automática de vídeos, artes e legendas do Google Drive",
+      "Postagem agendada no Status do WhatsApp, Grupos e Instagram (Feed/Reels/Stories)",
+      "Controle de privacidade do Status ('Meus contatos, exceto...' ou lista VIP)",
+      "Agendamento em 1 clique para 7 dias ou 30 dias",
+      "Repositório compartilhável por código para equipes e revendedores",
+    ],
   },
   {
-    icon: <CalendarCheck className="h-6 w-6 text-amber-500" />,
-    title: "Agenda com Lembretes Automáticos",
-    description:
-      "Agende consultas, reuniões ou visitas direto do atendimento e reduza faltas com confirmações automáticas D-1 e 2h antes no WhatsApp.",
+    badge: "Shopee & Mercado Livre",
+    accent: "amber",
+    icon: ShoppingBag,
+    title: "Central Completa de Afiliados",
+    subtitle: "Transforme grupos de promoções e bio do Instagram em receita recorrente.",
+    bullets: [
+      "Buscadores automáticos por categoria direto nas APIs oficiais Shopee & ML",
+      "Captador de ofertas de grupos com troca automática para o seu link",
+      "Cartão de pré-visualização clicável (tocou na foto, abriu seu link)",
+      "Copy persuasiva com IA + Filtro de Qualidade (nota, vendas e Frete Grátis)",
+      "Ranking de cliques (/go/...), Vitrine Pública (/ofertas/...) e Enquete semanal",
+    ],
+  },
+];
+
+const SEGMENTS = [
+  {
+    icon: ShieldCheck,
+    title: "Corretoras & Seguros",
+    text: "Controle renovações anuais no piloto automático, distribua leads na roleta e acompanhe metas de cada consultor.",
   },
   {
-    icon: <Send className="h-6 w-6 text-rose-500" />,
-    title: "Campanhas e Disparos Seguros",
-    description:
-      "Reative clientes inativos e envie ofertas segmentadas por etiquetas com intervalos inteligentes que protegem a saúde do seu número.",
+    icon: CalendarCheck,
+    title: "Clínicas, Estética & Serviços",
+    text: "Reduza faltas com lembretes automáticos no WhatsApp e qualifique agendamentos 24h com IA.",
   },
   {
-    icon: <Workflow className="h-6 w-6 text-cyan-500" />,
-    title: "Fluxos Prontos por Segmento",
-    description:
-      "Ative jornadas prontas para clínicas, lojas, imobiliárias e serviços em poucos cliques — sem precisar escrever nenhuma linha de código.",
+    icon: ShoppingBag,
+    title: "Afiliados & Grupos de Ofertas",
+    text: "Busque descontos reais na Shopee e Mercado Livre, poste com cartão clicável, acompanhe cliques e tenha sua Vitrine na Bio.",
+  },
+  {
+    icon: Store,
+    title: "Lojas, Revendas & E-commerce",
+    text: "Sincronize artes no Google Drive e publique todo dia no Status do WhatsApp e Instagram sem esforço manual.",
   },
 ];
 
 const PLANS = [
   {
+    slug: "starter",
     name: "Starter",
     price: "R$ 97",
     period: "/mês",
-    description: "Ideal para autônomos e pequenas empresas organizarem o WhatsApp.",
+    description: "Para autônomos e pequenos negócios organizarem o WhatsApp e começarem a automatizar.",
     highlight: false,
     features: [
       "1 número de WhatsApp conectado",
       "Até 2 atendentes na equipe",
-      "CRM com Funil Kanban de vendas",
-      "Agenda de atendimentos e lembretes",
-      "Respostas rápidas e etiquetas",
+      "CRM com Funil Kanban + Agenda",
+      "Chat completo (notas internas, fixar, arquivar)",
+      "Respostas rápidas (/) e etiquetas",
+      "App instalável no celular (PWA)",
     ],
     cta: "Começar 7 dias grátis",
   },
   {
+    slug: "pro",
     name: "Pro",
     price: "R$ 197",
     period: "/mês",
-    description: "O favorito para equipes comerciais que querem vender com IA e escala.",
+    description: "O mais escolhido por empresas e afiliados que querem IA, Auto-Post e escala real.",
     highlight: true,
     badge: "Mais Popular",
     features: [
       "Até 3 números de WhatsApp conectados",
-      "Até 5 atendentes na equipe",
-      "Atendimento com IA e resumo de leads",
-      "Recuperação automática de orçamentos",
-      "Campanhas segmentadas e fluxos prontos",
-      "Lembretes D-1 e 2h no WhatsApp",
+      "Até 5 atendentes com Roleta & Metas",
+      "IA 24h + Transcrição de Áudio + Fluxos Visuais",
+      "Máquina de Postagem (Drive, Status & Instagram)",
+      "Central de Afiliados Shopee & Mercado Livre + Vitrine",
+      "Follow-up, pós-venda e lembretes automáticos",
+      "Relatório executivo semanal no WhatsApp do dono",
     ],
-    cta: "Testar Pro por 7 dias",
+    cta: "Assinar Pro (7 dias grátis)",
   },
   {
+    slug: "enterprise",
     name: "Enterprise",
     price: "R$ 397",
     period: "/mês",
-    description: "Para operações consolidadas com alto volume e múltiplos times.",
+    description: "Para operações consolidadas, múltiplas equipes comerciais e alto volume.",
     highlight: false,
     features: [
       "Até 10 números de WhatsApp conectados",
       "Até 20 atendentes na equipe",
-      "Todos os recursos de IA e automação",
-      "Disparos em larga escala com proteção",
-      "Relatórios executivos de conversão",
-      "Suporte prioritário na implantação",
+      "Todos os recursos de IA, Auto-Post e Afiliados",
+      "White-Label (sua logo e cores no painel e formulários)",
+      "Auditoria completa, Lixeira e Webhooks / API",
+      "Suporte prioritário na implantação via WhatsApp",
     ],
-    cta: "Testar Enterprise grátis",
+    cta: "Começar no Enterprise",
+  },
+];
+
+const FAQS = [
+  {
+    q: "Preciso deixar meu computador ou celular ligado?",
+    a: "Não! O MarcFlow roda 100% na nuvem 24 horas por dia. Depois de escanear o QR Code uma única vez, seus fluxos, IA, postagens e buscadores de ofertas funcionam mesmo com o PC desligado.",
+  },
+  {
+    q: "Funciona no celular como aplicativo?",
+    a: "Sim! O MarcFlow é um PWA instalável: você adiciona o ícone direto na tela inicial do Android ou iPhone e acessa conversas, CRM, agenda e afiliados de qualquer lugar.",
+  },
+  {
+    q: "Posso testar antes de pagar e cancelar quando quiser?",
+    a: "Sim. Você cria sua conta em menos de 1 minuto com 7 dias de teste grátis, sem fidelidade e sem multa de cancelamento.",
+  },
+  {
+    q: "Tem suporte se eu precisar de ajuda para configurar?",
+    a: `Com certeza! Além da Central de Ajuda com tutoriais passo a passo dentro do sistema, você conta com suporte humano direto no WhatsApp (${SUPPORT_WHATSAPP_DISPLAY}).`,
   },
 ];
 
 export default function Home() {
+  const whatsappSalesUrl = getSupportWhatsAppUrl(
+    "Olá! Vi o site do MarcFlow e quero conhecer os planos e ativar minha conta."
+  );
+
   return (
-    <div className="flex min-h-screen flex-col overflow-hidden selection:bg-primary/30 selection:text-primary-foreground">
-      {/* Navbar - Floating Glass */}
-      <header className="fixed top-4 inset-x-4 md:inset-x-auto md:top-6 md:left-1/2 md:-translate-x-1/2 z-50 md:w-full md:max-w-5xl transition-all duration-300">
-        <div className="glass rounded-full px-4 md:px-8 h-14 md:h-16 flex items-center justify-between mx-auto shadow-lg shadow-black/5 dark:shadow-black/20 border border-white/40 dark:border-white/10">
-          <Link href="/" className="flex items-center gap-3 font-bold text-xl">
-            <div className="relative flex h-8 w-8 md:h-10 md:w-10 items-center justify-center rounded-full bg-gradient-to-br from-emerald-400 to-primary text-white shadow-inner">
-              <Bot className="h-5 w-5 md:h-6 md:w-6" />
-              <div className="absolute inset-0 rounded-full bg-primary blur-md -z-10 opacity-50 animate-pulse-glow" />
-            </div>
-            <span className="text-foreground tracking-tight">MarcFlow</span>
+    <div className="min-h-screen bg-zinc-950 text-zinc-100 selection:bg-emerald-500/30 selection:text-emerald-100 overflow-x-hidden">
+      {/* Ambient Background Glows */}
+      <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+        <div className="absolute -top-40 left-1/2 -translate-x-1/2 h-[540px] w-[960px] rounded-full bg-emerald-500/12 blur-[140px]" />
+        <div className="absolute top-[45%] -right-40 h-[420px] w-[420px] rounded-full bg-teal-500/10 blur-[120px]" />
+        <div className="absolute bottom-0 -left-40 h-[380px] w-[380px] rounded-full bg-emerald-600/10 blur-[120px]" />
+      </div>
+
+      {/* Navbar */}
+      <header className="sticky top-0 z-50 border-b border-white/[0.07] bg-zinc-950/80 backdrop-blur-xl">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
+          <Link href="/" className="flex items-center gap-2.5 font-bold text-lg tracking-tight">
+            <MarcFlowLogo className="h-9 w-9 rounded-xl shadow-md shadow-emerald-950/40" />
+            <span className="text-white">MarcFlow</span>
           </Link>
 
-          <nav className="hidden md:flex items-center gap-8">
-            <Link
-              href="#recursos"
-              className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
-            >
-              Recursos
+          <nav className="hidden md:flex items-center gap-7 text-sm text-zinc-400">
+            <Link href="#recursos" className="hover:text-white transition-colors">
+              O que faz
             </Link>
-            <Link
-              href="#como-funciona"
-              className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
-            >
+            <Link href="#segmentos" className="hover:text-white transition-colors">
+              Para quem é
+            </Link>
+            <Link href="#como-funciona" className="hover:text-white transition-colors">
               Como funciona
             </Link>
-            <Link
-              href="#planos"
-              className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
-            >
+            <Link href="#planos" className="hover:text-white transition-colors">
               Planos
+            </Link>
+            <Link href="#faq" className="hover:text-white transition-colors">
+              Dúvidas
             </Link>
           </nav>
 
           <div className="flex items-center gap-2 sm:gap-3">
-            <Link href="/auth/login">
-              <Button variant="ghost" size="sm" className="rounded-full px-4 text-sm font-medium">
-                Entrar
-              </Button>
-            </Link>
-            <Link href="/auth/register">
-              <Button
-                size="sm"
-                className="rounded-full px-4 sm:px-6 bg-foreground text-background hover:bg-foreground/90 shadow-xl shadow-foreground/10"
-              >
-                Teste grátis
-              </Button>
-            </Link>
+            <Button
+              asChild
+              variant="ghost"
+              size="sm"
+              className="text-zinc-300 hover:text-white hover:bg-white/[0.07]"
+            >
+              <Link href="/auth/login">Entrar</Link>
+            </Button>
+            <Button
+              asChild
+              size="sm"
+              className="bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-semibold rounded-lg shadow-lg shadow-emerald-500/20"
+            >
+              <Link href="/auth/register">
+                Testar grátis
+                <ArrowRight className="ml-1.5 h-4 w-4" />
+              </Link>
+            </Button>
           </div>
         </div>
       </header>
 
-      <main className="flex-1">
-        {/* Hero Section */}
-        <section className="relative pt-32 pb-24 lg:pt-44 lg:pb-36 overflow-hidden flex items-center justify-center">
-          <div className="absolute top-1/4 left-1/4 -translate-x-1/2 -translate-y-1/2 w-[40rem] h-[40rem] bg-emerald-400/20 dark:bg-emerald-500/10 rounded-full blur-[100px] animate-float" />
-          <div
-            className="absolute bottom-1/4 right-1/4 translate-x-1/3 translate-y-1/3 w-[30rem] h-[30rem] bg-blue-500/20 dark:bg-blue-600/10 rounded-full blur-[100px] animate-float"
-            style={{ animationDelay: "2s" }}
-          />
+      <main>
+        {/* Hero */}
+        <section className="relative pt-14 pb-16 sm:pt-20 sm:pb-24 px-4 sm:px-6">
+          <div className="mx-auto max-w-6xl text-center">
+            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-1.5 text-xs font-medium text-emerald-300 mb-6">
+              <Sparkles className="h-3.5 w-3.5" />
+              CRM WhatsApp · IA 24h · Auto-Post · Afiliados Shopee &amp; Mercado Livre
+            </div>
 
-          <div className="container px-4 md:px-6 relative z-10">
-            <div className="flex flex-col items-center text-center space-y-8 max-w-4xl mx-auto">
-              <div className="inline-flex items-center rounded-full glass-panel px-4 py-1.5 text-sm font-medium text-foreground/80">
-                <span className="relative flex h-2 w-2 mr-3">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+            <h1 className="mx-auto max-w-4xl text-3xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white leading-[1.1]">
+              Transforme seu WhatsApp em uma{" "}
+              <span className="bg-gradient-to-r from-emerald-400 via-teal-300 to-emerald-400 bg-clip-text text-transparent">
+                Máquina Completa de Vendas
+              </span>
+            </h1>
+
+            <p className="mx-auto mt-5 max-w-2xl text-base sm:text-lg text-zinc-400 leading-relaxed">
+              Atendimento multi-equipe, Funil Kanban, Inteligência Artificial respondendo 24h,
+              postagens automáticas no Status e Instagram e robô de ofertas Shopee &amp; Mercado Livre —
+              tudo em uma única plataforma na nuvem.
+            </p>
+
+            <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
+              <Button
+                asChild
+                size="lg"
+                className="w-full sm:w-auto h-12 px-7 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-bold text-base shadow-xl shadow-emerald-500/25"
+              >
+                <Link href="/auth/register">
+                  Criar conta — 7 dias grátis
+                  <ArrowRight className="ml-2 h-4 w-4" />
+                </Link>
+              </Button>
+              <Button
+                asChild
+                size="lg"
+                variant="outline"
+                className="w-full sm:w-auto h-12 px-6 rounded-xl border-white/15 bg-white/[0.04] hover:bg-white/[0.08] text-white font-medium text-base"
+              >
+                <a href={whatsappSalesUrl} target="_blank" rel="noopener noreferrer">
+                  <Headphones className="mr-2 h-4 w-4 text-emerald-400" />
+                  Falar no WhatsApp
+                </a>
+              </Button>
+            </div>
+
+            {/* Trust bar */}
+            <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs text-zinc-400">
+              <span className="flex items-center gap-1.5">
+                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" /> Ativação em 30s via QR Code
+              </span>
+              <span className="flex items-center gap-1.5">
+                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" /> Roda 24h na nuvem
+              </span>
+              <span className="flex items-center gap-1.5">
+                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" /> App instalável no celular (PWA)
+              </span>
+              <span className="flex items-center gap-1.5">
+                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" /> Sem fidelidade
+              </span>
+            </div>
+
+            {/* Visual Product Showcase Mockup */}
+            <div className="mt-12 sm:mt-16 rounded-2xl border border-white/10 bg-zinc-900/80 p-3 sm:p-5 shadow-2xl shadow-black/60 backdrop-blur">
+              <div className="flex items-center justify-between border-b border-white/[0.07] pb-3 mb-4 px-1">
+                <div className="flex items-center gap-2">
+                  <span className="h-2.5 w-2.5 rounded-full bg-rose-500/80" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-amber-400/80" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-500/80" />
+                  <span className="ml-2 text-xs text-zinc-400 font-mono">marcflow.marctech.me/dashboard</span>
+                </div>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  WhatsApp conectado · IA ativa
                 </span>
-                7 dias de teste grátis no plano Pro • Sem cartão de crédito
               </div>
 
-              <div className="space-y-6">
-                <h1 className="text-4xl font-extrabold tracking-tighter sm:text-6xl md:text-7xl w-full">
-                  <span className="block text-foreground pb-1">Transforme seu WhatsApp</span>
-                  <span className="text-gradient block pb-2">em uma máquina de vendas.</span>
-                </h1>
-                <p className="mx-auto max-w-[42rem] text-muted-foreground text-lg sm:text-xl leading-relaxed">
-                  Centralize seus atendentes, qualifique leads com Inteligência Artificial, organize negociações no Funil Kanban e reduza faltas com agenda automática.
-                </p>
-              </div>
-
-              <div className="flex flex-col sm:flex-row gap-4 pt-2 w-full sm:w-auto px-4">
-                <Link href="/auth/register" className="w-full sm:w-auto">
-                  <Button
-                    size="lg"
-                    className="w-full h-14 px-8 rounded-full text-base sm:text-lg shadow-2xl shadow-primary/30 hover:shadow-primary/40 group"
-                  >
-                    Começar teste grátis de 7 dias
-                    <ArrowRight className="ml-2 h-5 w-5 transition-transform group-hover:translate-x-1" />
-                  </Button>
-                </Link>
-                <Link href="/auth/login" className="w-full sm:w-auto">
-                  <Button
-                    size="lg"
-                    variant="glass"
-                    className="w-full h-14 px-8 rounded-full text-base sm:text-lg transition-all hover:bg-white/40 dark:hover:bg-white/10"
-                  >
-                    Já tenho conta • Entrar
-                  </Button>
-                </Link>
-              </div>
-
-              {/* Prova de valor rápida */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-6 w-full max-w-3xl text-left">
-                <div className="glass-panel rounded-2xl p-4 flex items-center gap-3">
-                  <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-                    <MessageSquareText className="h-5 w-5" />
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-left">
+                {/* Card 1: CRM */}
+                <div className="rounded-xl border border-white/[0.08] bg-zinc-950/70 p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-emerald-300 flex items-center gap-1.5">
+                      <Kanban className="h-3.5 w-3.5" /> CRM &amp; Metas do Mês
+                    </span>
+                    <span className="text-[11px] font-bold text-emerald-400">84% da meta</span>
                   </div>
-                  <div>
-                    <p className="text-sm font-semibold text-foreground">Resposta imediata 24/7</p>
-                    <p className="text-xs text-muted-foreground">Nenhum cliente fica sem retorno</p>
+                  <div className="h-2 w-full rounded-full bg-zinc-800 overflow-hidden">
+                    <div className="h-full w-[84%] rounded-full bg-gradient-to-r from-emerald-500 to-teal-400" />
+                  </div>
+                  <div className="space-y-2 pt-1">
+                    <div className="rounded-lg bg-zinc-900 border border-white/[0.06] p-2.5 flex items-center justify-between text-xs">
+                      <span className="text-zinc-200 font-medium">Renovação Seguro Auto</span>
+                      <span className="text-emerald-400 font-semibold">R$ 2.450</span>
+                    </div>
+                    <div className="rounded-lg bg-zinc-900 border border-white/[0.06] p-2.5 flex items-center justify-between text-xs">
+                      <span className="text-zinc-200 font-medium">Orçamento Clínica</span>
+                      <span className="text-amber-300 text-[11px]">Follow-up 14h</span>
+                    </div>
                   </div>
                 </div>
-                <div className="glass-panel rounded-2xl p-4 flex items-center gap-3">
-                  <div className="p-2.5 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400">
-                    <Kanban className="h-5 w-5" />
+
+                {/* Card 2: Chat + IA */}
+                <div className="rounded-xl border border-white/[0.08] bg-zinc-950/70 p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-violet-300 flex items-center gap-1.5">
+                      <Bot className="h-3.5 w-3.5" /> Chat Multi-Atendente + IA
+                    </span>
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-300">
+                      Áudio transcrito
+                    </span>
                   </div>
-                  <div>
-                    <p className="text-sm font-semibold text-foreground">Previsibilidade de caixa</p>
-                    <p className="text-xs text-muted-foreground">Veja quanto há em negociação</p>
+                  <div className="space-y-2 text-xs">
+                    <div className="rounded-lg bg-zinc-900 p-2.5 text-zinc-300">
+                      <span className="flex items-center gap-1 text-[10px] text-zinc-400 mb-1">
+                        <Mic className="h-3 w-3 text-emerald-400" /> Transcrição automática (0:18)
+                      </span>
+                      &ldquo;Quero agendar avaliação pra amanhã às 15h.&rdquo;
+                    </div>
+                    <div className="rounded-lg bg-emerald-500/15 border border-emerald-500/25 p-2.5 text-emerald-100">
+                      🤖 IA confirmou o horário e criou o lembrete automático 2h antes!
+                    </div>
                   </div>
                 </div>
-                <div className="glass-panel rounded-2xl p-4 flex items-center gap-3">
-                  <div className="p-2.5 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400">
-                    <ShieldCheck className="h-5 w-5" />
+
+                {/* Card 3: Auto-Post + Afiliados */}
+                <div className="rounded-xl border border-white/[0.08] bg-zinc-950/70 p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-amber-300 flex items-center gap-1.5">
+                      <ShoppingBag className="h-3.5 w-3.5" /> Afiliados &amp; Auto-Post
+                    </span>
+                    <span className="text-[11px] font-semibold text-emerald-400 flex items-center gap-1">
+                      <MousePointerClick className="h-3 w-3" /> 142 cliques hoje
+                    </span>
                   </div>
-                  <div>
-                    <p className="text-sm font-semibold text-foreground">Implantação em minutos</p>
-                    <p className="text-xs text-muted-foreground">Conecte lendo um QR Code</p>
+                  <div className="space-y-2 text-xs">
+                    <div className="rounded-lg bg-zinc-900 border border-white/[0.06] p-2.5 flex items-center justify-between">
+                      <span className="text-zinc-200 truncate">🛍️ Buscador Shopee · 38% OFF</span>
+                      <span className="text-[10px] text-emerald-400 shrink-0 ml-2">Postado</span>
+                    </div>
+                    <div className="rounded-lg bg-zinc-900 border border-white/[0.06] p-2.5 flex items-center justify-between">
+                      <span className="text-zinc-200 truncate">🟡 Buscador Mercado Livre</span>
+                      <span className="text-[10px] text-amber-300 shrink-0 ml-2">Status + Grupo</span>
+                    </div>
+                    <div className="rounded-lg bg-zinc-900 border border-white/[0.06] p-2.5 flex items-center justify-between">
+                      <span className="text-zinc-200 truncate">📁 Drive → Instagram &amp; Status</span>
+                      <span className="text-[10px] text-sky-300 shrink-0 ml-2">Agendado 30d</span>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -260,190 +425,328 @@ export default function Home() {
           </div>
         </section>
 
-        {/* Features Grid */}
-        <section id="recursos" className="py-24 relative">
-          <div className="absolute inset-0 bg-slate-50/50 dark:bg-slate-900/30 border-y border-border" />
-          <div className="container px-4 md:px-6 relative z-10">
-            <div className="text-center mb-16">
-              <h2 className="text-3xl font-bold tracking-tight sm:text-5xl mb-4 text-foreground">
-                Tudo o que sua empresa precisa para vender mais
+        {/* 4 Pilares Completos */}
+        <section id="recursos" className="py-16 sm:py-24 px-4 sm:px-6 border-t border-white/[0.06]">
+          <div className="mx-auto max-w-6xl">
+            <div className="text-center max-w-2xl mx-auto mb-12">
+              <span className="text-xs font-semibold uppercase tracking-widest text-emerald-400">
+                Tudo em um só lugar
+              </span>
+              <h2 className="mt-2 text-2xl sm:text-4xl font-bold text-white tracking-tight">
+                Veja tudo o que o MarcFlow faz pela sua operação
               </h2>
-              <p className="text-muted-foreground text-lg max-w-2xl mx-auto">
-                Do primeiro “oi” no WhatsApp até o pós-venda, sua operação inteira organizada em um painel simples e visual.
+              <p className="mt-3 text-sm sm:text-base text-zinc-400">
+                Substitua 4 ferramentas caras por uma plataforma rápida, moderna e 100% em português.
               </p>
             </div>
 
-            <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3 max-w-6xl mx-auto">
-              {FEATURES.map((feat) => (
-                <FeatureCard
-                  key={feat.title}
-                  icon={feat.icon}
-                  title={feat.title}
-                  description={feat.description}
-                />
+            <div className="grid md:grid-cols-2 gap-5">
+              {PILLARS.map((pillar) => {
+                const Icon = pillar.icon;
+                const badgeClass =
+                  pillar.accent === "emerald"
+                    ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+                    : pillar.accent === "violet"
+                      ? "bg-violet-500/15 text-violet-300 border-violet-500/30"
+                      : pillar.accent === "sky"
+                        ? "bg-sky-500/15 text-sky-300 border-sky-500/30"
+                        : "bg-amber-500/15 text-amber-300 border-amber-500/30";
+                const iconClass =
+                  pillar.accent === "emerald"
+                    ? "text-emerald-400"
+                    : pillar.accent === "violet"
+                      ? "text-violet-400"
+                      : pillar.accent === "sky"
+                        ? "text-sky-400"
+                        : "text-amber-400";
+
+                return (
+                  <div
+                    key={pillar.title}
+                    className="rounded-2xl border border-white/[0.08] bg-zinc-900/60 p-6 hover:border-emerald-500/30 transition-colors flex flex-col justify-between"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-4">
+                        <div className="h-11 w-11 rounded-xl bg-white/[0.05] border border-white/10 flex items-center justify-center">
+                          <Icon className={`h-5 w-5 ${iconClass}`} />
+                        </div>
+                        <span className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border ${badgeClass}`}>
+                          {pillar.badge}
+                        </span>
+                      </div>
+                      <h3 className="text-xl font-bold text-white">{pillar.title}</h3>
+                      <p className="mt-1.5 text-sm text-zinc-400">{pillar.subtitle}</p>
+                      <ul className="mt-5 space-y-2.5">
+                        {pillar.bullets.map((b) => (
+                          <li key={b} className="flex items-start gap-2.5 text-sm text-zinc-300">
+                            <Check className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
+                            <span>{b}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Extra highlight strip */}
+            <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {[
+                { icon: Smartphone, label: "App no Celular (PWA)" },
+                { icon: Lock, label: "Privacidade no Status" },
+                { icon: BarChart3, label: "Ranking de Cliques /go/" },
+                { icon: ShieldCheck, label: "Auditoria & Lixeira" },
+              ].map((item) => (
+                <div
+                  key={item.label}
+                  className="rounded-xl border border-white/[0.07] bg-zinc-900/40 px-4 py-3 flex items-center gap-2.5 text-xs sm:text-sm font-medium text-zinc-200"
+                >
+                  <item.icon className="h-4 w-4 text-emerald-400 shrink-0" />
+                  <span>{item.label}</span>
+                </div>
               ))}
             </div>
           </div>
         </section>
 
-        {/* Como funciona */}
-        <section id="como-funciona" className="py-24 relative">
-          <div className="container px-4 md:px-6 max-w-5xl mx-auto">
-            <div className="text-center mb-14">
-              <h2 className="text-3xl font-bold tracking-tight sm:text-4xl mb-4 text-foreground">
-                Comece a operar em 3 passos simples
+        {/* Para quem é */}
+        <section id="segmentos" className="py-16 sm:py-20 px-4 sm:px-6 border-t border-white/[0.06] bg-zinc-900/30">
+          <div className="mx-auto max-w-6xl">
+            <div className="text-center max-w-2xl mx-auto mb-10">
+              <span className="text-xs font-semibold uppercase tracking-widest text-emerald-400">
+                Feito para quem vende pelo WhatsApp
+              </span>
+              <h2 className="mt-2 text-2xl sm:text-3xl font-bold text-white">
+                Ideal para qualquer operação comercial ou de afiliados
               </h2>
-              <p className="text-muted-foreground text-lg">
-                Sem burocracia e sem depender de equipe técnica.
-              </p>
             </div>
 
-            <div className="grid gap-6 md:grid-cols-3">
-              <div className="glass-panel rounded-3xl p-8 space-y-3">
-                <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-primary/15 text-primary font-bold">
-                  1
-                </span>
-                <h3 className="text-xl font-bold text-foreground">Conecte seu WhatsApp</h3>
-                <p className="text-sm text-muted-foreground leading-relaxed">
-                  Escaneie o QR Code no painel e centralize um ou mais números da sua empresa em segundos.
-                </p>
-              </div>
-              <div className="glass-panel rounded-3xl p-8 space-y-3">
-                <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-primary/15 text-primary font-bold">
-                  2
-                </span>
-                <h3 className="text-xl font-bold text-foreground">Ative um fluxo ou IA</h3>
-                <p className="text-sm text-muted-foreground leading-relaxed">
-                  Escolha um modelo pronto para o seu segmento e deixe a IA atender, qualificar e agendar clientes.
-                </p>
-              </div>
-              <div className="glass-panel rounded-3xl p-8 space-y-3">
-                <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-primary/15 text-primary font-bold">
-                  3
-                </span>
-                <h3 className="text-xl font-bold text-foreground">Acompanhe as vendas</h3>
-                <p className="text-sm text-muted-foreground leading-relaxed">
-                  Sua equipe atende no chat multi-usuário enquanto você acompanha metas, funil e agenda em tempo real.
-                </p>
-              </div>
+            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {SEGMENTS.map((seg) => (
+                <div
+                  key={seg.title}
+                  className="rounded-2xl border border-white/[0.07] bg-zinc-950/70 p-5 space-y-2.5"
+                >
+                  <div className="h-10 w-10 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center">
+                    <seg.icon className="h-5 w-5" />
+                  </div>
+                  <h3 className="text-base font-bold text-white">{seg.title}</h3>
+                  <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">{seg.text}</p>
+                </div>
+              ))}
             </div>
           </div>
         </section>
 
-        {/* Planos */}
-        <section id="planos" className="py-24 relative">
-          <div className="absolute inset-0 bg-slate-50/50 dark:bg-slate-900/30 border-y border-border" />
-          <div className="container px-4 md:px-6 relative z-10 max-w-6xl mx-auto">
-            <div className="text-center mb-16">
-              <h2 className="text-3xl font-bold tracking-tight sm:text-5xl mb-4 text-foreground">
-                Planos transparentes para o seu momento
+        {/* Como Funciona */}
+        <section id="como-funciona" className="py-16 sm:py-20 px-4 sm:px-6 border-t border-white/[0.06]">
+          <div className="mx-auto max-w-5xl">
+            <div className="text-center max-w-xl mx-auto mb-12">
+              <span className="text-xs font-semibold uppercase tracking-widest text-emerald-400">
+                Rápido de começar
+              </span>
+              <h2 className="mt-2 text-2xl sm:text-3xl font-bold text-white">
+                No ar em menos de 2 minutos
               </h2>
-              <p className="text-muted-foreground text-lg max-w-2xl mx-auto">
-                Comece agora com 7 dias de teste grátis. Cancele ou mude de plano quando quiser.
+            </div>
+
+            <div className="grid md:grid-cols-3 gap-6">
+              {[
+                {
+                  step: "01",
+                  icon: Zap,
+                  title: "Crie sua conta grátis",
+                  desc: "Cadastre-se com seu e-mail e ganhe 7 dias grátis para testar todos os módulos na prática.",
+                },
+                {
+                  step: "02",
+                  icon: QrCode,
+                  title: "Conecte seu WhatsApp",
+                  desc: "Escaneie o QR Code igual ao WhatsApp Web. Em 30 segundos suas conversas e grupos sincronizam.",
+                },
+                {
+                  step: "03",
+                  icon: Target,
+                  title: "Ative e comece a vender",
+                  desc: "Ligue o CRM Kanban, a IA 24h, a Máquina de Postagem ou o Buscador de Ofertas e acompanhe os resultados.",
+                },
+              ].map((s) => (
+                <div
+                  key={s.step}
+                  className="rounded-2xl border border-white/[0.08] bg-zinc-900/50 p-6 relative"
+                >
+                  <span className="text-xs font-mono font-bold text-emerald-400">PASSO {s.step}</span>
+                  <div className="mt-3 flex items-center gap-2.5">
+                    <s.icon className="h-5 w-5 text-emerald-400" />
+                    <h3 className="text-lg font-bold text-white">{s.title}</h3>
+                  </div>
+                  <p className="mt-2 text-sm text-zinc-400 leading-relaxed">{s.desc}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Planos & Assinatura */}
+        <section id="planos" className="py-16 sm:py-24 px-4 sm:px-6 border-t border-white/[0.06] bg-zinc-900/30">
+          <div className="mx-auto max-w-6xl">
+            <div className="text-center max-w-2xl mx-auto mb-12">
+              <span className="text-xs font-semibold uppercase tracking-widest text-emerald-400">
+                Planos transparentes
+              </span>
+              <h2 className="mt-2 text-2xl sm:text-4xl font-bold text-white tracking-tight">
+                Escolha o plano ideal para o seu momento
+              </h2>
+              <p className="mt-3 text-sm sm:text-base text-zinc-400">
+                Todos os planos incluem 7 dias grátis, atualizações contínuas e suporte direto pelo WhatsApp.
               </p>
             </div>
 
-            <div className="grid gap-8 md:grid-cols-3 items-stretch">
+            <div className="grid lg:grid-cols-3 gap-6 items-stretch">
               {PLANS.map((plan) => (
                 <div
                   key={plan.name}
-                  className={`relative flex flex-col justify-between rounded-3xl p-8 glass-panel transition-all ${
+                  className={`rounded-2xl p-6 sm:p-7 flex flex-col justify-between relative ${
                     plan.highlight
-                      ? "border-2 border-primary shadow-2xl shadow-primary/15 scale-[1.02]"
-                      : "border border-border"
+                      ? "border-2 border-emerald-500 bg-gradient-to-b from-emerald-500/10 via-zinc-900 to-zinc-950 shadow-2xl shadow-emerald-950/40"
+                      : "border border-white/10 bg-zinc-950/80"
                   }`}
                 >
                   {plan.badge && (
-                    <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 rounded-full bg-primary px-4 py-1 text-xs font-semibold text-primary-foreground shadow">
+                    <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 rounded-full bg-emerald-500 px-3.5 py-1 text-xs font-bold text-zinc-950 shadow-md">
                       {plan.badge}
                     </span>
                   )}
 
                   <div>
-                    <h3 className="text-2xl font-bold text-foreground">{plan.name}</h3>
-                    <p className="text-sm text-muted-foreground mt-2 min-h-[40px]">
-                      {plan.description}
-                    </p>
-                    <div className="mt-6 flex items-baseline gap-1">
-                      <span className="text-4xl font-extrabold text-foreground">{plan.price}</span>
-                      <span className="text-sm text-muted-foreground">{plan.period}</span>
+                    <h3 className="text-xl font-bold text-white">{plan.name}</h3>
+                    <p className="mt-1.5 text-xs sm:text-sm text-zinc-400 min-h-[40px]">{plan.description}</p>
+
+                    <div className="mt-5 flex items-baseline gap-1">
+                      <span className="text-4xl font-extrabold text-white">{plan.price}</span>
+                      <span className="text-sm text-zinc-400">{plan.period}</span>
                     </div>
 
-                    <ul className="mt-8 space-y-3">
-                      {plan.features.map((item) => (
-                        <li key={item} className="flex items-start gap-2.5 text-sm text-foreground/90">
-                          <Check className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-                          <span>{item}</span>
+                    <ul className="mt-6 space-y-3">
+                      {plan.features.map((f) => (
+                        <li key={f} className="flex items-start gap-2.5 text-sm text-zinc-200">
+                          <Check className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
+                          <span>{f}</span>
                         </li>
                       ))}
                     </ul>
                   </div>
 
-                  <Link href="/auth/register" className="mt-8 block">
+                  <div className="mt-8 space-y-2.5">
                     <Button
+                      asChild
                       size="lg"
-                      variant={plan.highlight ? "default" : "outline"}
-                      className="w-full rounded-full"
+                      className={`w-full h-11 rounded-xl font-semibold ${
+                        plan.highlight
+                          ? "bg-emerald-500 hover:bg-emerald-400 text-zinc-950"
+                          : "bg-white/[0.08] hover:bg-white/[0.14] text-white"
+                      }`}
                     >
-                      {plan.cta}
+                      <Link href={`/auth/register?plan=${plan.slug}`}>
+                        {plan.cta}
+                        <ArrowRight className="ml-2 h-4 w-4" />
+                      </Link>
                     </Button>
-                  </Link>
+                    <a
+                      href={getSupportWhatsAppUrl(`Olá! Tenho interesse no plano ${plan.name} do MarcFlow.`)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="block text-center text-xs text-zinc-400 hover:text-emerald-300 transition-colors pt-1"
+                    >
+                      Ou tire dúvidas sobre o {plan.name} no WhatsApp →
+                    </a>
+                  </div>
                 </div>
               ))}
             </div>
           </div>
         </section>
+
+        {/* FAQ */}
+        <section id="faq" className="py-16 sm:py-20 px-4 sm:px-6 border-t border-white/[0.06]">
+          <div className="mx-auto max-w-4xl">
+            <div className="text-center mb-10">
+              <h2 className="text-2xl sm:text-3xl font-bold text-white">Perguntas frequentes</h2>
+            </div>
+            <div className="grid sm:grid-cols-2 gap-4">
+              {FAQS.map((item) => (
+                <div
+                  key={item.q}
+                  className="rounded-2xl border border-white/[0.08] bg-zinc-900/50 p-5 space-y-2"
+                >
+                  <h3 className="text-sm font-bold text-white">{item.q}</h3>
+                  <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">{item.a}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Final CTA */}
+        <section className="py-16 px-4 sm:px-6">
+          <div className="mx-auto max-w-5xl rounded-3xl border border-emerald-500/30 bg-gradient-to-br from-emerald-500/15 via-zinc-900 to-zinc-950 p-8 sm:p-12 text-center">
+            <h2 className="text-2xl sm:text-4xl font-extrabold text-white">
+              Pronto para profissionalizar seu WhatsApp?
+            </h2>
+            <p className="mt-3 mx-auto max-w-xl text-sm sm:text-base text-zinc-300">
+              Crie sua conta agora e teste o MarcFlow por 7 dias grátis — sem compromisso.
+            </p>
+            <div className="mt-7 flex flex-col sm:flex-row items-center justify-center gap-3">
+              <Button
+                asChild
+                size="lg"
+                className="w-full sm:w-auto h-12 px-8 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-bold text-base"
+              >
+                <Link href="/auth/register">
+                  Começar agora grátis
+                  <ArrowRight className="ml-2 h-4 w-4" />
+                </Link>
+              </Button>
+              <Button
+                asChild
+                size="lg"
+                variant="outline"
+                className="w-full sm:w-auto h-12 px-6 rounded-xl border-white/15 bg-white/[0.05] hover:bg-white/[0.1] text-white"
+              >
+                <Link href="/auth/login">Já tenho conta · Entrar</Link>
+              </Button>
+            </div>
+          </div>
+        </section>
       </main>
 
-      <footer className="border-t border-border/50 bg-background/50 backdrop-blur-xl py-12 relative z-10">
-        <div className="container px-4 md:px-6 max-w-6xl mx-auto">
-          <div className="flex flex-col md:flex-row justify-between items-center gap-8">
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-xl bg-primary/10">
-                <Bot className="h-6 w-6 text-primary" />
-              </div>
-              <span className="text-xl font-bold text-foreground">MarcFlow</span>
-            </div>
-            <div className="flex gap-8 text-sm font-medium">
-              <Link href="/privacy" className="text-muted-foreground hover:text-foreground transition-colors">
-                Privacidade
-              </Link>
-              <Link href="/terms" className="text-muted-foreground hover:text-foreground transition-colors">
-                Termos de Uso
-              </Link>
-              <Link href="/auth/login" className="text-muted-foreground hover:text-foreground transition-colors">
-                Acessar Painel
-              </Link>
-            </div>
-            <p className="text-sm text-muted-foreground">
-              © {new Date().getFullYear()} MarcFlow. Todos os direitos reservados.
-            </p>
+      {/* Footer */}
+      <footer className="border-t border-white/[0.07] py-10 px-4 sm:px-6 text-xs text-zinc-500">
+        <div className="mx-auto max-w-6xl flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5">
+            <MarcFlowLogo className="h-7 w-7 rounded-lg" />
+            <span className="font-semibold text-zinc-300">MarcFlow</span>
+            <span>· Plataforma de CRM, IA &amp; Automação WhatsApp</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-5">
+            <Link href="/auth/login" className="hover:text-zinc-200 transition-colors">
+              Entrar
+            </Link>
+            <Link href="/auth/register" className="hover:text-zinc-200 transition-colors">
+              Criar conta
+            </Link>
+            <a
+              href={whatsappSalesUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-emerald-400 transition-colors"
+            >
+              Suporte WhatsApp {SUPPORT_WHATSAPP_DISPLAY}
+            </a>
           </div>
         </div>
       </footer>
-    </div>
-  );
-}
-
-function FeatureCard({
-  icon,
-  title,
-  description,
-}: {
-  icon: React.ReactNode;
-  title: string;
-  description: string;
-}) {
-  return (
-    <div className="group relative p-8 glass-panel rounded-[2rem] hover-lift overflow-hidden">
-      <div className="absolute inset-0 bg-gradient-to-br from-white/40 to-white/0 dark:from-white/5 dark:to-white/0 opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none" />
-      <div className="relative z-10">
-        <div className="mb-6 inline-flex p-4 rounded-2xl bg-background/50 backdrop-blur-md shadow-sm border border-border group-hover:scale-110 transition-transform duration-500 ease-out">
-          {icon}
-        </div>
-        <h3 className="text-xl font-bold mb-3 text-foreground tracking-tight">{title}</h3>
-        <p className="text-muted-foreground text-sm leading-relaxed">{description}</p>
-      </div>
     </div>
   );
 }
