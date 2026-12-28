@@ -361,6 +361,7 @@ export async function dispatchHuntedOfferToGroups(params: {
                 originalUrl: `https://shopee.com.br/product/0/${offer.itemId}`,
                 affiliateUrl: offer.offerLink,
                 productId: offer.itemId,
+                productTitle: offer.productName.slice(0, 250),
                 senderJid: "hunter:shopee",
                 status: sentCount > 0 ? "success" : "failed",
             },

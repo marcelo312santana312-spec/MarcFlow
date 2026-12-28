@@ -25,6 +25,31 @@ function maskSecret(secret?: string | null): string {
     return maskSecretValue(secret);
 }
 
+function extractTitleFromProductUrl(rawUrl: string): string | null {
+    try {
+        const u = new URL(rawUrl);
+        const path = decodeURIComponent(u.pathname || "");
+        // Mercado Livre catálogo: /kit-organizador-de-mala-7-pecas/p/MLB44955823
+        const mlCat = path.match(/^\/([^/]+)\/(?:p|up)\/MLBU?\d+/i);
+        if (mlCat?.[1]) {
+            return mlCat[1].replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()).trim().slice(0, 140);
+        }
+        // Mercado Livre produto: /MLB-5365327772-tenis-rbd-game-low-_JM
+        const mlItem = path.match(/\/MLB-?\d+-(.+?)(?:-_JM|$)/i);
+        if (mlItem?.[1]) {
+            return mlItem[1].replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()).trim().slice(0, 140);
+        }
+        // Shopee slug: /Nome-Do-Produto-i.123.456
+        const shSlug = path.match(/^\/([^/]+)-i\.\d+\.\d+/i);
+        if (shSlug?.[1]) {
+            return shSlug[1].replace(/[-_]+/g, " ").trim().slice(0, 140);
+        }
+        return null;
+    } catch {
+        return null;
+    }
+}
+
 export async function GET(
     request: NextRequest,
     { params }: { params: Promise<{ sessionId: string }> }
@@ -100,6 +125,7 @@ export async function GET(
         if (search && search.trim()) {
             const q = search.trim();
             whereConversions.OR = [
+                { productTitle: { contains: q } },
                 { originalUrl: { contains: q } },
                 { affiliateUrl: { contains: q } },
                 { productId: { contains: q } },
@@ -120,6 +146,107 @@ export async function GET(
             prisma.affiliatePortal.findUnique({ where: { sessionId } }),
         ]);
 
+        // Enriquecimento: resolve nomes de contatos/grupos e cliques reais (/go/...) em lote
+        const affiliateUrls = Array.from(new Set(recentList.map((r) => r.affiliateUrl).filter(Boolean)));
+        const [contactsList, groupsList, shortLinksList] = await Promise.all([
+            prisma.contact.findMany({
+                where: { sessionId: session.id },
+                select: { jid: true, lid: true, name: true, notify: true },
+            }),
+            prisma.group.findMany({
+                where: { sessionId: session.id },
+                select: { jid: true, subject: true },
+            }),
+            affiliateUrls.length > 0
+                ? prisma.affiliateShortLink.findMany({
+                      where: { sessionId, affiliateUrl: { in: affiliateUrls } },
+                      select: { affiliateUrl: true, title: true, clicks: true, code: true },
+                  })
+                : Promise.resolve([]),
+        ]);
+
+        const contactByKey = new Map<string, string>();
+        for (const c of contactsList) {
+            const label = (c.name || c.notify || "").trim();
+            if (!label) continue;
+            if (c.jid) {
+                contactByKey.set(c.jid.toLowerCase(), label);
+                const digits = c.jid.split("@")[0].replace(/\D/g, "");
+                if (digits) contactByKey.set(digits, label);
+            }
+            if (c.lid) contactByKey.set(c.lid.toLowerCase(), label);
+        }
+
+        const groupByJid = new Map<string, string>();
+        for (const g of groupsList) {
+            if (g.jid && g.subject) groupByJid.set(g.jid.toLowerCase(), g.subject);
+        }
+
+        const shortLinkByUrl = new Map<string, { title: string; clicks: number; code: string }>();
+        for (const sl of shortLinksList) {
+            const prev = shortLinkByUrl.get(sl.affiliateUrl);
+            if (!prev || sl.clicks > prev.clicks) {
+                shortLinkByUrl.set(sl.affiliateUrl, { title: sl.title, clicks: sl.clicks, code: sl.code });
+            }
+        }
+
+        const enrichedRecent = recentList.map((row) => {
+            const sl = shortLinkByUrl.get(row.affiliateUrl);
+            const rawSender = (row.senderJid || "").trim();
+
+            let originChannel: "private" | "mirror" | "hunter" | "public" | "group" | "unknown" = "unknown";
+            let originLabel = "Direto";
+            let recipientName = "—";
+            let recipientDetail = "";
+
+            if (rawSender.startsWith("mirror:")) {
+                const grpJid = rawSender.slice("mirror:".length);
+                originChannel = "mirror";
+                originLabel = "Captador";
+                recipientName = groupByJid.get(grpJid.toLowerCase()) || grpJid.split("@")[0];
+                recipientDetail = "Grupo de origem";
+            } else if (rawSender.startsWith("hunter:")) {
+                const src = rawSender.slice("hunter:".length);
+                originChannel = "hunter";
+                originLabel = "Buscador IA";
+                recipientName = src === "mercadolivre" ? "Buscador Mercado Livre" : "Buscador Shopee";
+                recipientDetail = "Postagem automática";
+            } else if (rawSender.startsWith("public:") || rawSender === "public") {
+                originChannel = "public";
+                originLabel = "Site Público";
+                recipientName = "Vitrine / Portal Público";
+                recipientDetail = rawSender.includes(":") ? rawSender.split(":")[1] : "";
+            } else if (rawSender.endsWith("@g.us")) {
+                originChannel = "group";
+                originLabel = "Grupo";
+                recipientName = groupByJid.get(rawSender.toLowerCase()) || rawSender.split("@")[0];
+                recipientDetail = rawSender.split("@")[0];
+            } else if (rawSender) {
+                originChannel = "private";
+                originLabel = "Privado";
+                const digits = rawSender.split("@")[0].replace(/\D/g, "");
+                const savedName = contactByKey.get(rawSender.toLowerCase()) || (digits ? contactByKey.get(digits) : undefined);
+                recipientName = savedName || digits || rawSender;
+                recipientDetail = savedName && digits ? digits : "";
+            }
+
+            const resolvedTitle =
+                row.productTitle ||
+                sl?.title ||
+                extractTitleFromProductUrl(row.originalUrl) ||
+                null;
+
+            return {
+                ...row,
+                productTitle: resolvedTitle,
+                originChannel,
+                originLabel,
+                recipientName,
+                recipientDetail,
+                clicks: sl ? sl.clicks : null,
+            };
+        });
+
         return NextResponse.json({
             status: true,
             data: {
@@ -127,7 +254,7 @@ export async function GET(
                     total: totalConversions,
                     shopee: shopeeCount,
                     mercadolivre: mlCount,
-                    recent: recentList,
+                    recent: enrichedRecent,
                     filteredTotal: filteredCount,
                 },
                 enabled: autoReplyEnabled,

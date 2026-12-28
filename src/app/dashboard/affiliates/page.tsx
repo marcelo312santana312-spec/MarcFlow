@@ -62,6 +62,7 @@ import {
     SlidersHorizontal,
     ChevronsDownUp,
     ChevronsUpDown,
+    Download,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -81,8 +82,14 @@ interface ConversionRecord {
     originalUrl: string;
     affiliateUrl?: string | null;
     productId?: string | null;
+    productTitle?: string | null;
     tag?: string | null;
     senderJid?: string | null;
+    originChannel?: "private" | "mirror" | "hunter" | "public" | "group" | "unknown";
+    originLabel?: string;
+    recipientName?: string;
+    recipientDetail?: string;
+    clicks?: number | null;
     status: string;
     errorMessage?: string | null;
     createdAt: string;
@@ -907,6 +914,58 @@ export default function AffiliatesPage() {
                                     >
                                         30 dias
                                     </Button>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        className="h-7 text-xs px-2.5 gap-1 border-emerald-500/40 text-emerald-700 dark:text-emerald-300"
+                                        disabled={stats.recent.length === 0}
+                                        onClick={() => {
+                                            const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+                                            const header = [
+                                                "Data",
+                                                "Loja",
+                                                "Produto",
+                                                "ID Produto",
+                                                "Origem",
+                                                "Contato / Grupo",
+                                                "Detalhe",
+                                                "Cliques",
+                                                "Status",
+                                                "Link Afiliado",
+                                                "Link Original",
+                                            ].join(";");
+                                            const rows = stats.recent.map((it) =>
+                                                [
+                                                    new Date(it.createdAt).toLocaleString("pt-BR"),
+                                                    it.platform === "mercadolivre" ? "Mercado Livre" : it.platform === "shopee" ? "Shopee" : it.platform,
+                                                    it.productTitle || "",
+                                                    it.productId || "",
+                                                    it.originLabel || "",
+                                                    it.recipientName || formatSender(it.senderJid),
+                                                    it.recipientDetail || "",
+                                                    it.clicks ?? "",
+                                                    it.status,
+                                                    it.affiliateUrl || "",
+                                                    it.originalUrl || "",
+                                                ]
+                                                    .map(esc)
+                                                    .join(";")
+                                            );
+                                            const csv = "\uFEFF" + [header, ...rows].join("\r\n");
+                                            const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+                                            const url = URL.createObjectURL(blob);
+                                            const a = document.createElement("a");
+                                            a.href = url;
+                                            a.download = `afiliados-conversoes-${sessionId}-${new Date().toISOString().slice(0, 10)}.csv`;
+                                            a.click();
+                                            URL.revokeObjectURL(url);
+                                            toast.success("Planilha CSV exportada para conciliação!");
+                                        }}
+                                    >
+                                        <Download className="h-3.5 w-3.5" />
+                                        Exportar CSV
+                                    </Button>
                                 </div>
                             </div>
 
@@ -1048,12 +1107,13 @@ export default function AffiliatesPage() {
                                 <Table>
                                     <TableHeader className="sticky top-0 bg-background/95 backdrop-blur z-10 border-b shadow-sm">
                                         <TableRow className="hover:bg-transparent">
-                                            <TableHead className="w-[120px] bg-background font-semibold">Plataforma</TableHead>
-                                            <TableHead className="w-[140px] bg-background font-semibold">Data / Hora</TableHead>
-                                            <TableHead className="w-[140px] bg-background font-semibold">Remetente</TableHead>
-                                            <TableHead className="min-w-[200px] bg-background font-semibold">Link Original</TableHead>
-                                            <TableHead className="min-w-[220px] bg-background font-semibold">Link de Afiliado</TableHead>
-                                            <TableHead className="w-[100px] text-right bg-background font-semibold">Status</TableHead>
+                                            <TableHead className="w-[110px] bg-background font-semibold">Plataforma</TableHead>
+                                            <TableHead className="w-[130px] bg-background font-semibold">Data / Hora</TableHead>
+                                            <TableHead className="min-w-[210px] bg-background font-semibold">Produto</TableHead>
+                                            <TableHead className="min-w-[180px] bg-background font-semibold">Origem / Destinatário</TableHead>
+                                            <TableHead className="w-[80px] text-center bg-background font-semibold">Cliques</TableHead>
+                                            <TableHead className="min-w-[200px] bg-background font-semibold">Link de Afiliado</TableHead>
+                                            <TableHead className="w-[90px] text-right bg-background font-semibold">Status</TableHead>
                                         </TableRow>
                                     </TableHeader>
                                     <TableBody>
@@ -1080,27 +1140,69 @@ export default function AffiliatesPage() {
                                                         month: "2-digit",
                                                         hour: "2-digit",
                                                         minute: "2-digit",
-                                                        second: "2-digit",
                                                     })}
                                                 </TableCell>
-                                                <TableCell className="text-xs font-mono">
-                                                    {formatSender(item.senderJid)}
+                                                <TableCell>
+                                                    <div className="max-w-[250px] space-y-0.5">
+                                                        <div className="flex items-center gap-1.5">
+                                                            <span
+                                                                className="text-xs font-medium text-foreground truncate"
+                                                                title={item.productTitle || item.originalUrl}
+                                                            >
+                                                                {item.productTitle || item.originalUrl}
+                                                            </span>
+                                                            <a
+                                                                href={/^https?:\/\//i.test(item.originalUrl) ? item.originalUrl : "#"}
+                                                                target="_blank"
+                                                                rel="noopener noreferrer"
+                                                                className="text-muted-foreground hover:text-foreground shrink-0"
+                                                                title="Abrir produto original"
+                                                            >
+                                                                <ExternalLink className="h-3 w-3" />
+                                                            </a>
+                                                        </div>
+                                                        {item.productId && (
+                                                            <div className="text-[10px] font-mono text-muted-foreground">
+                                                                ID: {item.productId}
+                                                            </div>
+                                                        )}
+                                                    </div>
                                                 </TableCell>
                                                 <TableCell>
-                                                    <div className="flex items-center gap-1.5 max-w-[240px]">
-                                                        <span className="text-xs truncate text-muted-foreground" title={item.originalUrl}>
-                                                            {item.originalUrl}
-                                                        </span>
-                                                        <a
-                                                            href={/^https?:\/\//i.test(item.originalUrl) ? item.originalUrl : "#"}
-                                                            target="_blank"
-                                                            rel="noopener noreferrer"
-                                                            className="text-muted-foreground hover:text-foreground shrink-0"
-                                                            title="Abrir link original"
-                                                        >
-                                                            <ExternalLink className="h-3.5 w-3.5" />
-                                                        </a>
+                                                    <div className="max-w-[210px] space-y-0.5">
+                                                        <div className="flex items-center gap-1.5">
+                                                            <span
+                                                                className={`px-1.5 py-0.5 rounded text-[10px] font-semibold shrink-0 ${
+                                                                    item.originChannel === "mirror"
+                                                                        ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                                                        : item.originChannel === "hunter"
+                                                                          ? "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300"
+                                                                          : item.originChannel === "public"
+                                                                            ? "bg-sky-500/15 text-sky-700 dark:text-sky-300"
+                                                                            : "bg-muted text-muted-foreground"
+                                                                }`}
+                                                            >
+                                                                {item.originLabel || "Direto"}
+                                                            </span>
+                                                            <span className="text-xs font-medium truncate" title={item.recipientName || formatSender(item.senderJid)}>
+                                                                {item.recipientName || formatSender(item.senderJid)}
+                                                            </span>
+                                                        </div>
+                                                        {item.recipientDetail && (
+                                                            <div className="text-[10px] font-mono text-muted-foreground truncate">
+                                                                {item.recipientDetail}
+                                                            </div>
+                                                        )}
                                                     </div>
+                                                </TableCell>
+                                                <TableCell className="text-center">
+                                                    {item.clicks !== null && item.clicks !== undefined ? (
+                                                        <span className="inline-flex items-center justify-center px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-semibold">
+                                                            {item.clicks}
+                                                        </span>
+                                                    ) : (
+                                                        <span className="text-xs text-muted-foreground">—</span>
+                                                    )}
                                                 </TableCell>
                                                 <TableCell>
                                                     {item.status === "success" && item.affiliateUrl ? (

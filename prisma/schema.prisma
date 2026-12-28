@@ -758,6 +758,7 @@ model AffiliateConversion {
   originalUrl  String   @db.Text
   affiliateUrl String   @db.Text
   productId    String?
+  productTitle String?  @db.VarChar(255)
   tag          String?
   senderJid    String?
   status       String   @default("success") // success | error

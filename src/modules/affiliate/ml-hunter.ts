@@ -464,6 +464,7 @@ export async function dispatchHuntedMlOfferToGroups(params: {
                 originalUrl: offer.permalink,
                 affiliateUrl: offer.affiliateUrl,
                 productId: offer.itemId,
+                productTitle: offer.title.slice(0, 250),
                 senderJid: "hunter:mercadolivre",
                 status: sentCount > 0 ? "success" : "failed",
             },

@@ -16,6 +16,24 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.18.2",
+        date: "2026-12-28",
+        title: "Histórico de Afiliados com Produto, Origem Real, Cliques e Exportação CSV",
+        summary: "Agora fica muito mais fácil conciliar comissões aprovadas do Mercado Livre e Shopee: o Histórico mostra o nome do produto, quem recebeu (contato/grupo/canal), cliques reais e exportação em CSV.",
+        items: [
+            {
+                category: "feature",
+                title: "📦 Colunas 'Produto', 'Origem / Destinatário' e 'Cliques' no Histórico de Afiliados",
+                description: "Salva e exibe o nome legível do produto (com ID MLB/Shopee e busca pelo nome), resolve automaticamente o nome real do contato ou grupo (Privado, Captador, Buscador ou Site Público) e cruza com os cliques reais do /go/....",
+            },
+            {
+                category: "feature",
+                title: "📥 Botão 'Exportar CSV' para conciliação de comissões",
+                description: "Baixe em 1 clique a planilha filtrada (formato Excel BR) com Data, Loja, Produto, ID, Origem, Contato/Grupo, Cliques e Links para cruzar diretamente com o relatório do Mercado Livre e Shopee.",
+            },
+        ],
+    },
+    {
         version: "v2.18.1",
         date: "2026-12-28",
         title: "Botão 'Desfazer' (6 segundos) ao Excluir Itens no Sistema",

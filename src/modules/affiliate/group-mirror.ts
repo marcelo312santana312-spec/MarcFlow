@@ -768,6 +768,7 @@ export async function handleGroupOfferMirror(params: {
                     originalUrl: c.originalUrl,
                     affiliateUrl: c.affiliateUrl,
                     productId: c.productId,
+                    productTitle: firstLineTitle.slice(0, 250),
                     senderJid: `mirror:${remoteJid}`,
                     status: sentOk > 0 ? "success" : "failed",
                 },
