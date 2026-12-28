@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { toast } from "sonner";
+import { scheduleUndoableDelete } from "@/lib/undo-delete";
 import { StatusPrivacyDialog } from "@/components/whatsapp/status-privacy-dialog";
 import { useSession as useWaSession } from "@/components/dashboard/session-provider";
 import {
@@ -410,22 +411,21 @@ export default function AutoPilotPage() {
         }
     }
 
-    async function handleDeleteLibrary(libId: string) {
-        setBusyId(libId);
-        try {
-            const res = await fetch(`/api/autopilot/libraries/${libId}`, { method: "DELETE" });
-            const json = await res.json();
-            if (json.status) {
-                toast.success("Repositório removido.");
+    function handleDeleteLibrary(libId: string) {
+        const snapshot = libraries;
+        const target = libraries.find((l) => l.id === libId);
+        scheduleUndoableDelete({
+            label: `Repositório "${target?.name || "selecionado"}" excluído`,
+            onOptimisticRemove: () => setLibraries((prev) => prev.filter((l) => l.id !== libId)),
+            onRestore: () => setLibraries(snapshot),
+            onCommitDelete: async () => {
+                const res = await fetch(`/api/autopilot/libraries/${libId}`, { method: "DELETE" });
+                const json = await res.json();
+                if (!res.ok || !json.status) throw new Error(json.error || "Erro ao remover repositório.");
                 await loadAll();
-            } else {
-                toast.error(json.error || "Erro ao remover repositório.");
-            }
-        } catch {
-            toast.error("Erro ao remover repositório.");
-        } finally {
-            setBusyId(null);
-        }
+            },
+            errorMessage: "Erro ao remover repositório.",
+        });
     }
 
     async function handleUploadItem(e: React.FormEvent) {
@@ -466,20 +466,26 @@ export default function AutoPilotPage() {
         }
     }
 
-    async function handleDeleteItem(itemId: string) {
-        setBusyId(itemId);
-        try {
-            const res = await fetch(`/api/autopilot/items/${itemId}`, { method: "DELETE" });
-            const json = await res.json();
-            if (json.status) {
-                toast.success("Mídia removida.");
+    function handleDeleteItem(itemId: string) {
+        const snapshot = libraries;
+        scheduleUndoableDelete({
+            label: "Mídia excluída",
+            onOptimisticRemove: () =>
+                setLibraries((prev) =>
+                    prev.map((lib) => ({
+                        ...lib,
+                        items: (lib.items || []).filter((it) => it.id !== itemId),
+                    }))
+                ),
+            onRestore: () => setLibraries(snapshot),
+            onCommitDelete: async () => {
+                const res = await fetch(`/api/autopilot/items/${itemId}`, { method: "DELETE" });
+                const json = await res.json();
+                if (!res.ok || !json.status) throw new Error(json.error || "Erro ao remover mídia.");
                 await loadAll();
-            }
-        } catch {
-            toast.error("Erro ao remover mídia.");
-        } finally {
-            setBusyId(null);
-        }
+            },
+            errorMessage: "Erro ao remover mídia.",
+        });
     }
 
     async function handleLookupShareCode() {
@@ -706,20 +712,21 @@ export default function AutoPilotPage() {
         }
     }
 
-    async function handleDeleteRule(ruleId: string) {
-        setBusyId(ruleId);
-        try {
-            const res = await fetch(`/api/autopilot/rules/${ruleId}`, { method: "DELETE" });
-            const json = await res.json();
-            if (json.status) {
-                toast.success("Automação removida.");
+    function handleDeleteRule(ruleId: string) {
+        const snapshot = rules;
+        const target = rules.find((r) => r.id === ruleId);
+        scheduleUndoableDelete({
+            label: `Automação "${target?.name || "selecionada"}" excluída`,
+            onOptimisticRemove: () => setRules((prev) => prev.filter((r) => r.id !== ruleId)),
+            onRestore: () => setRules(snapshot),
+            onCommitDelete: async () => {
+                const res = await fetch(`/api/autopilot/rules/${ruleId}`, { method: "DELETE" });
+                const json = await res.json();
+                if (!res.ok || !json.status) throw new Error(json.error || "Erro ao remover automação.");
                 await loadAll();
-            }
-        } catch {
-            toast.error("Erro ao remover automação.");
-        } finally {
-            setBusyId(null);
-        }
+            },
+            errorMessage: "Erro ao remover automação.",
+        });
     }
 
     async function copyCode(code: string) {

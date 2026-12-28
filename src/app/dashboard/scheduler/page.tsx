@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { toast } from "sonner";
+import { scheduleUndoableDelete } from "@/lib/undo-delete";
 import moment from "moment-timezone";
 import {
     AlertDialog,
@@ -940,39 +941,41 @@ export default function SchedulerPage() {
 
     const confirmDelete = async () => {
         if (deleteGroupId) {
-            try {
-                const sampleMsg = messages.find(m => getScheduleBadges(m).groupId === deleteGroupId);
-                if (sampleMsg) {
+            const targetGroupId = deleteGroupId;
+            const sampleMsg = messages.find(m => getScheduleBadges(m).groupId === targetGroupId);
+            const snapshot = messages;
+            setDeleteGroupId(null);
+            if (!sampleMsg) return;
+            scheduleUndoableDelete({
+                label: "Grupo de agendamentos excluído",
+                onOptimisticRemove: () =>
+                    setMessages((prev) => prev.filter((m) => getScheduleBadges(m).groupId !== targetGroupId)),
+                onRestore: () => setMessages(snapshot),
+                onCommitDelete: async () => {
                     const res = await fetch(`/api/scheduler/${selectedSessionId}/${sampleMsg.id}?deleteWholeGroup=true`, { method: "DELETE" });
-                    if (res.ok) {
-                        toast.success("Grupo de agendamentos excluído com sucesso!");
-                        fetchMessages(selectedSessionId, activeTab);
-                    } else {
-                        toast.error("Falha ao excluir o grupo");
-                    }
-                }
-            } catch {
-                toast.error("Falha ao excluir o grupo");
-            } finally {
-                setDeleteGroupId(null);
-            }
+                    if (!res.ok) throw new Error("Falha ao excluir o grupo");
+                    fetchMessages(selectedSessionId, activeTab);
+                },
+                errorMessage: "Falha ao excluir o grupo",
+            });
             return;
         }
 
         if (!deleteId) return;
-        try {
-            const res = await fetch(`/api/scheduler/${selectedSessionId}/${deleteId}`, { method: "DELETE" });
-            if (res.ok) {
-                toast.success("Agendamento excluído");
+        const targetId = deleteId;
+        const snapshot = messages;
+        setDeleteId(null);
+        scheduleUndoableDelete({
+            label: "Agendamento excluído",
+            onOptimisticRemove: () => setMessages((prev) => prev.filter((m) => m.id !== targetId)),
+            onRestore: () => setMessages(snapshot),
+            onCommitDelete: async () => {
+                const res = await fetch(`/api/scheduler/${selectedSessionId}/${targetId}`, { method: "DELETE" });
+                if (!res.ok) throw new Error("Falha ao excluir o agendamento");
                 fetchMessages(selectedSessionId, activeTab);
-            } else {
-                toast.error("Falha ao excluir");
-            }
-        } catch {
-            toast.error("Falha ao excluir o agendamento");
-        } finally {
-            setDeleteId(null);
-        }
+            },
+            errorMessage: "Falha ao excluir o agendamento",
+        });
     };
 
     const handleToggleActive = async (scheduleId: string, makeActive: boolean, toggleWholeGroup = false) => {

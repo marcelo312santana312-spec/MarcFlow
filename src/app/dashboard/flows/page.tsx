@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { scheduleUndoableDelete } from "@/lib/undo-delete";
 import { Check, ChevronLeft, ChevronRight, Copy, FileText, Loader2, MoreVertical, Pause, Pencil, Play, Plus, Search, SlidersHorizontal, Sparkles, Trash2, Wand2, Workflow, type LucideIcon } from "lucide-react";
 import { AiFlowDialog } from "@/components/flows/flow-ai-dialog";
 import { FLOW_TEMPLATES, type FlowTemplate, type FlowTemplateGoal, type FlowTemplateSegment } from "@/modules/flows/templates";
@@ -154,8 +155,23 @@ export default function FlowsPage() {
 
     const remove = async () => {
         if (!toDelete) return;
-        if (await call(`/api/flows/${sessionId}/${toDelete.id}`, { method: "DELETE" }, "Fluxo excluído") !== null) load();
+        const target = toDelete;
+        const snapshot = flows;
         setToDelete(null);
+        scheduleUndoableDelete({
+            label: `Fluxo "${target.name}" excluído`,
+            onOptimisticRemove: () => setFlows((prev) => prev.filter((f) => f.id !== target.id)),
+            onRestore: () => setFlows(snapshot),
+            onCommitDelete: async () => {
+                const res = await fetch(`/api/flows/${sessionId}/${target.id}`, { method: "DELETE" });
+                const json = await res.json().catch(() => null);
+                if (!res.ok || (json && json.status === false)) {
+                    throw new Error(json?.message || "Erro ao excluir fluxo.");
+                }
+                load();
+            },
+            errorMessage: "Erro ao excluir fluxo.",
+        });
     };
 
     const counts = { all: flows.length, ACTIVE: flows.filter(f => f.status === "ACTIVE").length, DRAFT: flows.filter(f => f.status === "DRAFT").length };

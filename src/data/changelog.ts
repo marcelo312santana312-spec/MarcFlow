@@ -16,6 +16,19 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.18.1",
+        date: "2026-12-28",
+        title: "Botão 'Desfazer' (6 segundos) ao Excluir Itens no Sistema",
+        summary: "Exclusões agora oferecem uma janela de 6 segundos com botão 'Desfazer' na notificação: se você clicar sem querer ou se arrepender, basta clicar em Desfazer e nada é perdido.",
+        items: [
+            {
+                category: "improvement",
+                title: "↩️ Botão 'Desfazer' por 6 segundos nas principais telas",
+                description: "Disponível ao excluir automações, repositórios/Drive e mídias na Máquina de Vendas, Fluxos de Conversa, Agendamentos (individuais e em grupo) e Respostas Automáticas — a exclusão só é efetivada no servidor após os 6 segundos.",
+            },
+        ],
+    },
+    {
         version: "v2.18.0",
         date: "2026-12-28",
         title: "Google Drive com Atualização de Nomes & Privacidade de Status do WhatsApp",

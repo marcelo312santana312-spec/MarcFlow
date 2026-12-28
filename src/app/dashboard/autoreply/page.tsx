@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
+import { scheduleUndoableDelete } from "@/lib/undo-delete";
 import { BotMessageSquare, Loader2, Plus, Trash2, MessageCircleReply, Image as ImageIcon, Pencil } from "lucide-react";
 import {
     Dialog,
@@ -127,15 +128,18 @@ export default function AutoReplyPage() {
 
     const handleDelete = async (ruleId: string) => {
         if (!sessionId) return;
-        try {
-            // Using direct Server Action
-            await deleteAutoReply(sessionId, ruleId);
-            toast.success("Resposta automática excluída");
-            fetchRules();
-        } catch (error: any) {
-            console.error(error);
-            toast.error(error.message || "Erro ao excluir a resposta automática");
-        }
+        const snapshot = rules;
+        const target = rules.find((r) => r.id === ruleId);
+        scheduleUndoableDelete({
+            label: `Resposta automática "${target?.keyword || ""}" excluída`,
+            onOptimisticRemove: () => setRules((prev) => prev.filter((r) => r.id !== ruleId)),
+            onRestore: () => setRules(snapshot),
+            onCommitDelete: async () => {
+                await deleteAutoReply(sessionId, ruleId);
+                fetchRules();
+            },
+            errorMessage: "Erro ao excluir a resposta automática",
+        });
     };
 
     const resetForm = () => {
