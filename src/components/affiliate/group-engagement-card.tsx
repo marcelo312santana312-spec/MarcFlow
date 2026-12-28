@@ -22,6 +22,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { StatusPrivacyDialog } from "@/components/whatsapp/status-privacy-dialog";
 
 interface GroupOption {
     jid: string;
@@ -433,6 +434,7 @@ export function AffiliateGroupEngagementCard({
                 </div>
 
                 <div className="flex flex-wrap items-center justify-end gap-2">
+                    <StatusPrivacyDialog sessionId={sessionId} triggerLabel="Restrições do Status" />
                     <Button
                         type="button"
                         size="sm"

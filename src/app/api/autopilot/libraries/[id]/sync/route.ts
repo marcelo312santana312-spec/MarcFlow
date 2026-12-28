@@ -25,7 +25,7 @@ export async function POST(
         const result = await syncLibraryFromDrive(id);
         return NextResponse.json({
             status: true,
-            message: `Sincronização concluída: ${result.added} arquivo(s) novo(s), ${result.skipped} já existente(s).`,
+            message: `Sincronização concluída: ${result.added} novo(s), ${result.updated} atualizado(s), ${result.skipped} inalterado(s).`,
             data: result,
         });
     } catch (err: any) {

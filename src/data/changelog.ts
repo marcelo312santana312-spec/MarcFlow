@@ -16,6 +16,24 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.18.0",
+        date: "2026-12-28",
+        title: "Google Drive com Atualização de Nomes & Privacidade de Status do WhatsApp",
+        summary: "Sincronização do Google Drive agora atualiza automaticamente arquivos renomeados, e o Status do WhatsApp ganhou controle completo de privacidade ('Meus contatos, exceto...' ou 'Compartilhar somente com...').",
+        items: [
+            {
+                category: "fix",
+                title: "Sincronização do Google Drive atualiza arquivos renomeados",
+                description: "Ao renomear arquivos (ou arquivos .txt de legenda) dentro da pasta do Google Drive e sincronizar novamente na Máquina de Vendas, o MarcFlow agora atualiza o título e os metadados do item existente automaticamente sem duplicar o arquivo.",
+            },
+            {
+                category: "feature",
+                title: "🔒 Lista de Privacidade / Restrição do Status do WhatsApp",
+                description: "Novo botão 'Privacidade do Status' na Máquina de Vendas e em Afiliados → Engajamento: escolha ocultar seus Status automáticos de contatos específicos ('Meus contatos, exceto...') ou enviar somente para uma lista selecionada, com busca por contato ou digitação de números (com ou sem 9º dígito/DDI).",
+            },
+        ],
+    },
+    {
         version: "v2.17.6",
         date: "2026-12-27",
         title: "Correção de Falso Positivo no Alerta 'Recebimento Travado'",

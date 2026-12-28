@@ -8,6 +8,7 @@ import fs from "fs/promises";
 import { startRun } from "@/modules/flows/engine";
 import { runCrmAutomationsTick } from "./crm-automation";
 import { runMediaRetentionCleanup } from "./media-cleanup";
+import { buildStatusPrivacyMatcher, resolveStatusPrivacySettings } from "@/lib/status-privacy";
 import {
     runAffiliateEngagementTick,
     runMlOfferHunterTick,
@@ -327,10 +328,19 @@ export async function executeScheduledMessage(msg: any, tz: string): Promise<boo
             const cleanOwnPhone = meId.split("@")[0].split(":")[0].replace(/\D/g, "");
             const cleanOwnLid = meLid ? meLid.split("@")[0].split(":")[0] : "";
 
-            const contacts = await prisma.contact.findMany({
-                where: { sessionId: dbSessionId },
-                select: { jid: true, lid: true }
-            });
+            const [contacts, sessionPrivacyRow] = await Promise.all([
+                prisma.contact.findMany({
+                    where: { sessionId: dbSessionId },
+                    select: { jid: true, lid: true }
+                }),
+                prisma.session.findUnique({
+                    where: { id: dbSessionId },
+                    select: { config: true }
+                }),
+            ]);
+
+            const statusPrivacy = resolveStatusPrivacySettings((sessionPrivacyRow?.config as any)?.statusPrivacy);
+            const privacyMatcher = buildStatusPrivacyMatcher(statusPrivacy);
 
             // Separar listas por domínio (LID vs PN) - WhatsApp rejeita stanzas que misturam @lid e @s.whatsapp.net
             const lidTargets = new Set<string>();
@@ -339,7 +349,12 @@ export async function executeScheduledMessage(msg: any, tz: string): Promise<boo
             if (cleanOwnLid) lidTargets.add(`${cleanOwnLid}@lid`);
             if (cleanOwnPhone) pnTargets.add(`${cleanOwnPhone}@s.whatsapp.net`);
 
+            let blockedByPrivacy = 0;
             for (const c of contacts) {
+                if (!privacyMatcher.isAllowed(c)) {
+                    blockedByPrivacy += 1;
+                    continue;
+                }
                 if (c.lid && c.lid.endsWith("@lid")) {
                     const cl = c.lid.split("@")[0].split(":")[0];
                     if (cl) lidTargets.add(`${cl}@lid`);
@@ -348,7 +363,7 @@ export async function executeScheduledMessage(msg: any, tz: string): Promise<boo
                 }
             }
 
-            logger.info("Scheduler", `Preparando Status: ${lidTargets.size} LIDs, ${pnTargets.size} PNs (meId=${meId}, meLid=${meLid})`);
+            logger.info("Scheduler", `Preparando Status: ${lidTargets.size} LIDs, ${pnTargets.size} PNs, ${blockedByPrivacy} bloqueado(s) pela lista de privacidade (modo=${statusPrivacy.mode}, meId=${meId}, meLid=${meLid})`);
 
             // Buscar devices via USync (separadamente para evitar mistura de domínios)
             const rawPnDevices = pnTargets.size > 0 ? await getUSyncDevices(Array.from(pnTargets), true, false) : [];

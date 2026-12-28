@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { toast } from "sonner";
+import { StatusPrivacyDialog } from "@/components/whatsapp/status-privacy-dialog";
+import { useSession as useWaSession } from "@/components/dashboard/session-provider";
 import {
     Rocket,
     FolderSync,
@@ -187,6 +189,7 @@ const CHANNEL_LABEL: Record<string, string> = {
 };
 
 export default function AutoPilotPage() {
+    const { sessionId: activeHeaderSessionId } = useWaSession();
     const [loading, setLoading] = useState(true);
     const [libraries, setLibraries] = useState<ContentLibraryRow[]>([]);
     const [subscribedLibraries, setSubscribedLibraries] = useState<ContentLibraryRow[]>([]);
@@ -757,6 +760,12 @@ export default function AutoPilotPage() {
                 </div>
 
                 <div className="flex flex-wrap gap-2">
+                    {(activeHeaderSessionId || waSessions[0]?.sessionId) && (
+                        <StatusPrivacyDialog
+                            sessionId={activeHeaderSessionId || waSessions[0]?.sessionId || ""}
+                            size="default"
+                        />
+                    )}
                     <Button variant="outline" onClick={() => setLibModalOpen(true)}>
                         <FolderSync className="h-4 w-4 mr-2" />
                         Novo Repositório / Drive

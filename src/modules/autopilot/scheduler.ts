@@ -125,7 +125,7 @@ async function getSystemTimezone(): Promise<string> {
 /**
  * Sincroniza uma biblioteca conectada a uma pasta pública do Google Drive.
  */
-export async function syncLibraryFromDrive(libraryId: string): Promise<{ added: number; skipped: number }> {
+export async function syncLibraryFromDrive(libraryId: string): Promise<{ added: number; updated: number; skipped: number }> {
     const library = await prisma.contentLibrary.findUnique({ where: { id: libraryId } });
     if (!library) {
         throw new Error("Biblioteca não encontrada.");
@@ -140,9 +140,21 @@ export async function syncLibraryFromDrive(libraryId: string): Promise<{ added: 
         const entries = await listGoogleDriveFolderFiles(library.driveFolderId);
         const existingItems = await prisma.contentItem.findMany({
             where: { libraryId: library.id, driveFileId: { not: null } },
-            select: { driveFileId: true },
+            select: {
+                id: true,
+                driveFileId: true,
+                title: true,
+                caption: true,
+                productUrl: true,
+                priceText: true,
+                couponCode: true,
+            },
         });
-        const existingIds = new Set(existingItems.map((i) => i.driveFileId).filter(Boolean) as string[]);
+        const existingByDriveId = new Map(
+            existingItems
+                .filter((i) => Boolean(i.driveFileId))
+                .map((i) => [i.driveFileId as string, i])
+        );
 
         // Carrega arquivos .txt sidecar (ex.: perfume.mp4 + perfume.txt)
         const textEntries = entries.filter((e) => e.mediaType === "TEXT");
@@ -159,11 +171,43 @@ export async function syncLibraryFromDrive(libraryId: string): Promise<{ added: 
 
         const mediaEntries = entries.filter((e) => e.mediaType === "IMAGE" || e.mediaType === "VIDEO");
         let added = 0;
+        let updated = 0;
         let skipped = 0;
 
         for (const entry of mediaEntries) {
-            if (existingIds.has(entry.id)) {
-                skipped += 1;
+            const existing = existingByDriveId.get(entry.id);
+            const sidecar = sidecarMap.get(baseMediaKey(entry.name)) || {};
+            const descMeta = entry.description ? parseMetadataText(entry.description) : {};
+            const cleanTitle = path.parse(entry.name).name.replace(/[_-]+/g, " ").trim() || entry.name;
+
+            if (existing) {
+                const nextCaption = sidecar.caption || descMeta.caption || existing.caption;
+                const nextProductUrl = sidecar.productUrl || descMeta.productUrl || existing.productUrl;
+                const nextPriceText = sidecar.priceText || descMeta.priceText || existing.priceText;
+                const nextCouponCode = sidecar.couponCode || descMeta.couponCode || existing.couponCode;
+
+                const changed =
+                    cleanTitle !== existing.title ||
+                    nextCaption !== existing.caption ||
+                    nextProductUrl !== existing.productUrl ||
+                    nextPriceText !== existing.priceText ||
+                    nextCouponCode !== existing.couponCode;
+
+                if (changed) {
+                    await prisma.contentItem.update({
+                        where: { id: existing.id },
+                        data: {
+                            title: cleanTitle,
+                            caption: nextCaption,
+                            productUrl: nextProductUrl,
+                            priceText: nextPriceText,
+                            couponCode: nextCouponCode,
+                        },
+                    });
+                    updated += 1;
+                } else {
+                    skipped += 1;
+                }
                 continue;
             }
 
@@ -174,10 +218,6 @@ export async function syncLibraryFromDrive(libraryId: string): Promise<{ added: 
                 const targetPath = path.join(AUTOPILOT_MEDIA_DIR, safeFilename);
                 await fs.writeFile(targetPath, buffer);
 
-                const sidecar = sidecarMap.get(baseMediaKey(entry.name)) || {};
-                const descMeta = entry.description ? parseMetadataText(entry.description) : {};
-
-                const cleanTitle = path.parse(entry.name).name.replace(/[_-]+/g, " ").trim() || entry.name;
                 const caption = sidecar.caption || descMeta.caption || null;
                 const productUrl = sidecar.productUrl || descMeta.productUrl || null;
                 const priceText = sidecar.priceText || descMeta.priceText || null;
@@ -214,7 +254,7 @@ export async function syncLibraryFromDrive(libraryId: string): Promise<{ added: 
         });
 
         logger.info("AutoPilot", `Biblioteca "${library.name}" sincronizada: +${added} itens, ${skipped} ignorados.`);
-        return { added, skipped };
+        return { added, updated, skipped };
     } catch (err: any) {
         const msg = err?.message || "Erro ao sincronizar pasta do Google Drive.";
         await prisma.contentLibrary.update({
