@@ -16,6 +16,19 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.19.1",
+        date: "2026-12-28",
+        title: "Avanço Automático de 'Novo Lead' para 'Em Atendimento' ao Atribuir Consultor",
+        summary: "Quando um gestor ou consultor atribui um responsável a um card que está na 1ª coluna (Novo Lead), o MarcFlow move o card automaticamente para a próxima etapa (Em Atendimento).",
+        items: [
+            {
+                category: "improvement",
+                title: "Avanço automático de etapa no CRM ao atribuir consultor",
+                description: "Evita que leads já atribuídos e em atendimento fiquem parados na coluna 'Novo Lead' — mantendo a fila limpa e o funil sempre organizado com registro na auditoria.",
+            },
+        ],
+    },
+    {
         version: "v2.19.0",
         date: "2026-12-28",
         title: "Nova Página Inicial de Vendas & Tela de Login Profissional",

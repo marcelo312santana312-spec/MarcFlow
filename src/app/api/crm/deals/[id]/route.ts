@@ -227,6 +227,27 @@ export async function PATCH(
             if (!input.status) {
                 data.status = stage.isWon ? "WON" : stage.isLost ? "LOST" : "OPEN";
             }
+        } else if (
+            input.assignedUserId &&
+            existing.stage.order === 0 &&
+            !existing.stage.isWon &&
+            !existing.stage.isLost &&
+            existing.status === "OPEN"
+        ) {
+            // Ao atribuir consultor em um card na 1ª etapa ("Novo Lead"), move automaticamente para a próxima etapa ("Em Atendimento")
+            const nextStage = await prisma.pipelineStage.findFirst({
+                where: {
+                    pipelineId: existing.pipelineId,
+                    order: { gt: existing.stage.order },
+                    isWon: false,
+                    isLost: false,
+                },
+                orderBy: { order: "asc" },
+            });
+            if (nextStage) {
+                targetStage = nextStage;
+                data.stageId = nextStage.id;
+            }
         }
 
         if (input.status !== undefined) {
@@ -251,7 +272,7 @@ export async function PATCH(
         }
 
         const actorName = user.name || user.email;
-        const stageChanged = Boolean(input.stageId && input.stageId !== existing.stageId);
+        const stageChanged = targetStage.id !== existing.stageId;
 
         if (input.restore === true && existing.archivedAt) {
             await recordDealAudit({
