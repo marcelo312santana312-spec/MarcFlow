@@ -18,7 +18,7 @@ import { bindPpGuard } from "./store/ppguard";
 import { antispam } from "./antispam";
 import { logger } from "@/lib/logger";
 
-const MAX_RECONNECT_ATTEMPTS = 3;
+const MAX_RECONNECT_ATTEMPTS = 12;
 const GROUP_SYNC_COOLDOWN_MS = 6 * 3600_000; // 6 horas entre syncs completos de grupos
 const lastGroupSyncBySession = new Map<string, number>();
 
@@ -278,7 +278,11 @@ export class WhatsAppInstance {
                         data: { status: "DISCONNECTED", qr: null }
                     }).catch(() => {});
 
-                    const delayMs = code === 440 ? 12_000 : 3_000;
+                    const backoffStepsMs = [3_000, 5_000, 10_000, 20_000, 30_000, 60_000];
+                    const delayMs =
+                        code === 440
+                            ? 12_000
+                            : backoffStepsMs[Math.min(this.reconnectCount - 1, backoffStepsMs.length - 1)];
                     logger.warn("Instance",
                         `Session ${this.sessionId} disconnected (code=${code ?? "unknown"}, reason=${lastDisconnect?.error?.message || "unknown"}). Reconnecting (${this.reconnectCount}/${MAX_RECONNECT_ATTEMPTS}) in ${delayMs / 1000}s...`
                     );

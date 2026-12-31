@@ -16,6 +16,24 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.20.1",
+        date: "2026-12-31",
+        title: "Estabilidade 24/7: Correção Definitiva de Travamento de Mensagens e Queda a cada 50 min",
+        summary: "Corrigido o bug do protocolo Baileys v7 que não confirmava (ACK) eventos de Status recebidos do WhatsApp — causa do erro 'Stream Errored (ack)' a cada 50 minutos e do travamento silencioso do recebimento de novas mensagens.",
+        items: [
+            {
+                category: "fix",
+                title: "Handler oficial de ACK para nós <status> no Baileys (fim do Stream Errored ack)",
+                description: "O protocolo agora confirma imediatamente todos os nós top-level <status> (online e offline) enviados pelos servidores do WhatsApp, impedindo que a fila de entrega de mensagens trave e eliminando as quedas de 50 em 50 minutos em todas as sessões.",
+            },
+            {
+                category: "improvement",
+                title: "Reconexão resiliente 24/7 com backoff progressivo",
+                description: "Sessões com quedas transitórias de rede agora tentam reconectar até 12 vezes com backoff progressivo (3s → 5s → 10s → 20s → 30s → 60s), mantendo a automação ativa 24/7 sem parar por oscilações breves.",
+            },
+        ],
+    },
+    {
         version: "v2.20.0",
         date: "2026-12-31",
         title: "Máquina de Vendas: Editar Link & Descrição com IA nos Vídeos + Cliques /go/ no Status",
