@@ -16,6 +16,19 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.20.2",
+        date: "2026-12-31",
+        title: "Auto-Healer 24/7: Watchdog Automático de Recuperação de Sessões WhatsApp",
+        summary: "Novo monitor automático que verifica a cada 5 minutos todas as sessões ativas e executa recuperação silenciosa (soft-reconnect) caso detecte WebSocket morto, sessão ausente na memória ou recebimento travado.",
+        items: [
+            {
+                category: "feature",
+                title: "Auto-Healer 24/7 para sessões WhatsApp (verificação a cada 5 minutos)",
+                description: "Monitora continuamente sessões CONNECTED/DISCONNECTED com credenciais válidas: reabre sessões que tenham caído da memória, detecta WebSockets fechados silenciosamente e executa soft-reconnect com cooldown inteligente (45 min, máx. 3x/6h) se detectar recebimento travado — mantendo robôs e links de afiliado operando 24/7 sem intervenção manual.",
+            },
+        ],
+    },
+    {
         version: "v2.20.1",
         date: "2026-12-31",
         title: "Estabilidade 24/7: Correção Definitiva de Travamento de Mensagens e Queda a cada 50 min",

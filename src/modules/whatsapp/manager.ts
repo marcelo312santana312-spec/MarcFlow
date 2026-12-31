@@ -97,6 +97,10 @@ export class WhatsAppManager {
         return this.sessions.get(sessionId);
     }
 
+    public getAllInstances(): WhatsAppInstance[] {
+        return Array.from(this.sessions.values());
+    }
+
     /** Remove instance from memory manager (cleanup after stop/logout) */
     public removeInstance(sessionId: string) {
         const inst = this.sessions.get(sessionId);

@@ -382,10 +382,33 @@ export class WhatsAppInstance {
         }
     }
 
+    /** Soft reconnect mantendo credenciais (usado pelo Auto-Healer 24/7) */
+    async softReconnect(reason: string) {
+        if (this.isStopped || this.isInitializing) {
+            return false;
+        }
+        logger.warn("AutoHealer", `[${this.sessionId}] Executando soft-reconnect (${reason})...`);
+        this.clearReconnectTimer();
+        this.reconnectCount = 0;
+        await this.init();
+        return true;
+    }
+
+    /** Verifica se o WebSocket subjacente está morto apesar do status CONNECTED */
+    isSocketDead(): boolean {
+        if (!this.socket) return true;
+        const ws = (this.socket as any).ws;
+        if (!ws) return false;
+        if (typeof ws.isClosed === "boolean" && ws.isClosed) return true;
+        if (typeof ws.readyState === "number" && ws.readyState >= 2) return true; // CLOSING / CLOSED
+        return false;
+    }
+
     /** Clean shutdown without triggering reconnect */
     async shutdown() {
         this.isStopped = true;
-        this.socket?.end(undefined);
+        this.clearReconnectTimer();
+        this.teardownCurrentSocket();
         this.socket = null;
         this.reconnectCount = 0;
     }

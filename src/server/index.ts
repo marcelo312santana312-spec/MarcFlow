@@ -85,6 +85,7 @@ app.prepare().then(() => {
 
   // Start Scheduler
   import("../modules/whatsapp/scheduler").then(m => m.startScheduler());
+  import("../modules/whatsapp/auto-healer").then(m => m.startSessionAutoHealer()).catch(e => logger.error("AutoHealer", "could not start auto-healer", e));
   import("../modules/instagram/scheduler").then(m => m.startInstagramScheduler()).catch(e => logger.error("Instagram", "could not start instagram scheduler", e));
   import("../modules/autopilot/scheduler").then(m => m.startAutoPilotScheduler()).catch(e => logger.error("AutoPilot", "could not start autopilot scheduler", e));
   import("../modules/celebration/scheduler").then(m => m.startCelebrationScheduler()).catch(e => logger.error("Celebration", "could not start celebration scheduler", e));
