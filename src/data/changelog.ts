@@ -16,6 +16,19 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.19.2",
+        date: "2026-12-31",
+        title: "Google Drive: Reconhecimento de Vídeos e Imagens Renomeados sem Extensão",
+        summary: "Corrigida a sincronização de pastas públicas do Google Drive quando vídeos ou fotos são renomeados sem a extensão (.mp4 / .jpg) no título.",
+        items: [
+            {
+                category: "fix",
+                title: "Sincronização do Google Drive lê o MIME real do arquivo mesmo sem extensão no nome",
+                description: "Ao renomear um vídeo no Google Drive removendo o '.mp4' (ex.: 'Ganhe um cashback'), o MarcFlow agora identifica o tipo real (video/mp4, image/jpeg) pelos metadados do Drive e importa/atualiza o nome normalmente.",
+            },
+        ],
+    },
+    {
         version: "v2.19.1",
         date: "2026-12-28",
         title: "Avanço Automático de 'Novo Lead' para 'Em Atendimento' ao Atribuir Consultor",

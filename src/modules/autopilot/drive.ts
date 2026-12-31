@@ -101,20 +101,36 @@ export function parseEmbeddedFolderHtml(html: string): DriveFileEntry[] {
     const entries: DriveFileEntry[] = [];
     const seen = new Set<string>();
 
-    // Padrão típico do embeddedfolderview: id="entry-<FILE_ID>" ... <div class="flip-entry-title">nome.mp4</div>
-    const entryRegex = /id="entry-([a-zA-Z0-9_-]{15,80})"[\s\S]*?<div class="flip-entry-title">([^<]+)<\/div>/gi;
+    // Padrão típico do embeddedfolderview: id="entry-<FILE_ID>" ... <div class="flip-entry-title">nome</div>
+    // Nota: ao renomear no Google Drive, a extensão (.mp4/.jpg) pode ser removida do título,
+    // mas o MIME real vem no ícone (drive-thirdparty.googleusercontent.com/16/type/video/mp4).
+    const entryRegex = /id="entry-([a-zA-Z0-9_-]{15,80})"([\s\S]*?)<div class="flip-entry-title">([^<]+)<\/div>/gi;
     let match: RegExpExecArray | null;
     while ((match = entryRegex.exec(html)) !== null) {
         const id = match[1];
-        const name = decodeHtmlEntities(match[2].trim());
+        const block = match[2] || "";
+        const name = decodeHtmlEntities(match[3].trim());
         if (!id || !name || seen.has(id)) continue;
-        const kind = classifyDriveFile(name);
+
+        const iconMimeMatch = block.match(
+            /drive-thirdparty\.googleusercontent\.com\/\d+\/type\/([a-z0-9.+-]+\/[a-z0-9.+-]+)/i
+        );
+        const altTypeMatch = block.match(/\balt="(Video|Image)"/i);
+        const detectedMime =
+            iconMimeMatch?.[1]?.toLowerCase() ||
+            (altTypeMatch?.[1]?.toLowerCase() === "video"
+                ? "video/mp4"
+                : altTypeMatch?.[1]?.toLowerCase() === "image"
+                  ? "image/jpeg"
+                  : "");
+
+        const kind = classifyDriveFile(name, detectedMime);
         if (!kind) continue;
         seen.add(id);
         entries.push({
             id,
             name,
-            mimeType: guessMimeFromName(name, kind),
+            mimeType: detectedMime || guessMimeFromName(name, kind),
             mediaType: kind,
         });
     }
