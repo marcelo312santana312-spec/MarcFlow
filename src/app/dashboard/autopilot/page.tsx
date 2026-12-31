@@ -232,6 +232,88 @@ export default function AutoPilotPage() {
     const [uploadingItem, setUploadingItem] = useState(false);
     const fileRef = useRef<HTMLInputElement | null>(null);
 
+    // Modal: Editar Link & Legenda + IA de uma Mídia
+    const [editItem, setEditItem] = useState<ContentItemRow | null>(null);
+    const [editItemForm, setEditItemForm] = useState({
+        title: "",
+        caption: "",
+        productUrl: "",
+        priceText: "",
+        couponCode: "",
+    });
+    const [savingItem, setSavingItem] = useState(false);
+    const [generatingAiCaption, setGeneratingAiCaption] = useState(false);
+
+    const openEditItemModal = (item: ContentItemRow) => {
+        setEditItem(item);
+        setEditItemForm({
+            title: item.title || "",
+            caption: item.caption || "",
+            productUrl: item.productUrl || "",
+            priceText: item.priceText || "",
+            couponCode: item.couponCode || "",
+        });
+    };
+
+    const handleSaveEditItem = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!editItem) return;
+        setSavingItem(true);
+        try {
+            const res = await fetch(`/api/autopilot/items/${editItem.id}`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    title: editItemForm.title.trim() || editItem.title,
+                    caption: editItemForm.caption.trim() || null,
+                    productUrl: editItemForm.productUrl.trim() || null,
+                    priceText: editItemForm.priceText.trim() || null,
+                    couponCode: editItemForm.couponCode.trim() || null,
+                }),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || "Erro ao salvar mídia");
+            toast.success("Link e legenda salvos! Na próxima postagem o link já vai convertido e rastreado.");
+            setEditItem(null);
+            await loadAll();
+        } catch (err: any) {
+            toast.error(err?.message || "Erro ao salvar mídia");
+        } finally {
+            setSavingItem(false);
+        }
+    };
+
+    const handleGenerateAiCaption = async () => {
+        if (!editItem) return;
+        setGeneratingAiCaption(true);
+        try {
+            const res = await fetch(`/api/autopilot/items/${editItem.id}/ai-caption`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    title: editItemForm.title.trim() || editItem.title,
+                    productUrl: editItemForm.productUrl.trim(),
+                    priceText: editItemForm.priceText.trim(),
+                    couponCode: editItemForm.couponCode.trim(),
+                }),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || "Erro ao gerar descrição com IA");
+            if (data.caption) {
+                setEditItemForm((prev) => ({ ...prev, caption: data.caption }));
+                toast.success(
+                    data.usedAi
+                        ? "Descrição curta gerada com IA!"
+                        : "Descrição pronta gerada! (Você pode ajustar como preferir)"
+                );
+            }
+        } catch (err: any) {
+            toast.error(err?.message || "Falha ao gerar descrição com IA");
+        } finally {
+            setGeneratingAiCaption(false);
+        }
+    };
+
     // Modal: Nova / Editar Regra Automática
     const [ruleModalOpen, setRuleModalOpen] = useState(false);
     const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
@@ -1119,7 +1201,7 @@ export default function AutoPilotPage() {
                                                                     />
                                                                 )}
                                                             </div>
-                                                            <div className="p-2 space-y-0.5">
+                                                            <div className="p-2 space-y-1">
                                                                 <div className="flex items-center justify-between gap-1">
                                                                     <span className="text-xs font-medium truncate" title={item.title}>
                                                                         {item.title}
@@ -1133,15 +1215,47 @@ export default function AutoPilotPage() {
                                                                 {item.priceText && (
                                                                     <p className="text-[11px] font-semibold text-emerald-700">{item.priceText}</p>
                                                                 )}
+                                                                <div className="flex items-center gap-1 flex-wrap">
+                                                                    {item.productUrl ? (
+                                                                        <span className="inline-flex items-center gap-0.5 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
+                                                                            <Link2 className="h-2.5 w-2.5" />
+                                                                            Link OK
+                                                                        </span>
+                                                                    ) : (
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => openEditItemModal(item)}
+                                                                            className="inline-flex items-center gap-0.5 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300 hover:bg-amber-500/25 transition-colors"
+                                                                        >
+                                                                            <Pencil className="h-2.5 w-2.5" />
+                                                                            + Link &amp; IA
+                                                                        </button>
+                                                                    )}
+                                                                    {item.caption && (
+                                                                        <span className="inline-flex items-center rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                                                                            Legenda
+                                                                        </span>
+                                                                    )}
+                                                                </div>
                                                             </div>
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => void handleDeleteItem(item.id)}
-                                                                className="absolute top-1.5 right-1.5 rounded-full bg-black/70 p-1 text-white opacity-0 group-hover:opacity-100 transition-opacity"
-                                                                title="Remover mídia"
-                                                            >
-                                                                <Trash2 className="h-3 w-3" />
-                                                            </button>
+                                                            <div className="absolute top-1.5 right-1.5 flex items-center gap-1">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => openEditItemModal(item)}
+                                                                    className="rounded-full bg-emerald-600/90 hover:bg-emerald-600 p-1.5 text-white shadow-sm opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
+                                                                    title="Editar link e legenda (com IA)"
+                                                                >
+                                                                    <Pencil className="h-3 w-3" />
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => void handleDeleteItem(item.id)}
+                                                                    className="rounded-full bg-black/70 hover:bg-red-600 p-1.5 text-white shadow-sm opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
+                                                                    title="Remover mídia"
+                                                                >
+                                                                    <Trash2 className="h-3 w-3" />
+                                                                </button>
+                                                            </div>
                                                         </div>
                                                     ))}
                                                 </div>
@@ -1735,6 +1849,114 @@ export default function AutoPilotPage() {
                                 {editingRuleId
                                     ? `Salvar e Agendar (${ruleForm.daysAhead >= 28 ? "Mês todo" : ruleForm.daysAhead >= 6 ? "Semana toda" : "2 dias"})`
                                     : `Salvar e Agendar (${ruleForm.daysAhead >= 28 ? "Mês todo" : ruleForm.daysAhead >= 6 ? "Semana toda" : "2 dias"})`}
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            {/* Modal: Editar Link & Legenda + IA de uma Mídia */}
+            <Dialog open={Boolean(editItem)} onOpenChange={(open) => !open && setEditItem(null)}>
+                <DialogContent className="max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2">
+                            <Pencil className="h-4 w-4 text-emerald-600" />
+                            Editar Link &amp; Legenda da Mídia
+                        </DialogTitle>
+                        <DialogDescription>
+                            Cole o link do produto (Mercado Livre ou Shopee) e clique em{" "}
+                            <strong>Gerar descrição com IA</strong>. Na hora de postar no Status, o MarcFlow converte
+                            para seu link de afiliado e rastreia os cliques automaticamente!
+                        </DialogDescription>
+                    </DialogHeader>
+                    <form onSubmit={handleSaveEditItem} className="space-y-3">
+                        <div className="space-y-1">
+                            <Label className="text-xs">Nome / Título do Produto</Label>
+                            <Input
+                                value={editItemForm.title}
+                                onChange={(e) => setEditItemForm((p) => ({ ...p, title: e.target.value }))}
+                                placeholder="Ex.: Liquidificador Turbo 1200W"
+                                required
+                            />
+                        </div>
+
+                        <div className="space-y-1">
+                            <Label className="text-xs flex items-center gap-1.5">
+                                <Link2 className="h-3.5 w-3.5 text-emerald-600" />
+                                Link do Produto (Mercado Livre, Shopee ou loja)
+                            </Label>
+                            <Input
+                                value={editItemForm.productUrl}
+                                onChange={(e) => setEditItemForm((p) => ({ ...p, productUrl: e.target.value }))}
+                                placeholder="https://produto.mercadolivre.com.br/... ou https://meli.la/..."
+                            />
+                            <p className="text-[11px] text-muted-foreground">
+                                Links do Mercado Livre e Shopee viram seu link oficial de afiliado + link curto{" "}
+                                <code>/go/...</code> com contagem de cliques no Status.
+                            </p>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2.5">
+                            <div className="space-y-1">
+                                <Label className="text-xs">Preço (opcional)</Label>
+                                <Input
+                                    value={editItemForm.priceText}
+                                    onChange={(e) => setEditItemForm((p) => ({ ...p, priceText: e.target.value }))}
+                                    placeholder="Ex.: R$ 149,90"
+                                />
+                            </div>
+                            <div className="space-y-1">
+                                <Label className="text-xs">Cupom (opcional)</Label>
+                                <Input
+                                    value={editItemForm.couponCode}
+                                    onChange={(e) => setEditItemForm((p) => ({ ...p, couponCode: e.target.value }))}
+                                    placeholder="Ex.: OFERTA10"
+                                />
+                            </div>
+                        </div>
+
+                        <div className="space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                                <Label className="text-xs">Descrição / Legenda do Status</Label>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="secondary"
+                                    disabled={generatingAiCaption}
+                                    onClick={() => void handleGenerateAiCaption()}
+                                    className="h-7 text-xs gap-1.5 bg-emerald-600/15 text-emerald-700 hover:bg-emerald-600/25 dark:text-emerald-300"
+                                >
+                                    {generatingAiCaption ? (
+                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                    ) : (
+                                        <Sparkles className="h-3.5 w-3.5" />
+                                    )}
+                                    {generatingAiCaption ? "Gerando..." : "Gerar descrição com IA"}
+                                </Button>
+                            </div>
+                            <Textarea
+                                rows={4}
+                                value={editItemForm.caption}
+                                onChange={(e) => setEditItemForm((p) => ({ ...p, caption: e.target.value }))}
+                                placeholder="Ex.: 🔥 Achadinho imperdível! Facilita o seu dia a dia com super desconto..."
+                            />
+                            <p className="text-[11px] text-muted-foreground">
+                                Não precisa colar o link aqui — o MarcFlow adiciona o preço, cupom e o link clicável
+                                logo abaixo automaticamente!
+                            </p>
+                        </div>
+
+                        <DialogFooter>
+                            <Button type="button" variant="outline" onClick={() => setEditItem(null)}>
+                                Cancelar
+                            </Button>
+                            <Button type="submit" disabled={savingItem}>
+                                {savingItem ? (
+                                    <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                                ) : (
+                                    <Check className="h-4 w-4 mr-2" />
+                                )}
+                                Salvar Link e Legenda
                             </Button>
                         </DialogFooter>
                     </form>

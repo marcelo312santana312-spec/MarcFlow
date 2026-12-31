@@ -16,6 +16,24 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.20.0",
+        date: "2026-12-31",
+        title: "Máquina de Vendas: Editar Link & Descrição com IA nos Vídeos + Cliques /go/ no Status",
+        summary: "Agora você pode colar o link do Mercado Livre ou Shopee direto em cada vídeo da biblioteca, gerar uma descrição curta com IA em 1 clique e rastrear todos os cliques do Status no Ranking de Cliques.",
+        items: [
+            {
+                category: "feature",
+                title: "Modal Editar Link & Legenda com botão 'Gerar descrição com IA'",
+                description: "Em cada vídeo ou imagem da Máquina de Vendas, clique em '+ Link & IA' (ou no ícone de lápis) para colar o link do Mercado Livre/Shopee, informar preço/cupom e gerar uma legenda persuasiva curta com IA sem precisar criar arquivos .txt no Google Drive.",
+            },
+            {
+                category: "feature",
+                title: "Rastreamento automático de cliques (/go/...) nas postagens do Status",
+                description: "Ao agendar vídeos ou fotos com 'Converter links Shopee/ML para afiliado' ativo, o link de venda é convertido com sua conta de afiliado e envolvido no encurtador /go/... para contabilizar cliques reais no Ranking de Cliques.",
+            },
+        ],
+    },
+    {
         version: "v2.19.3",
         date: "2026-12-31",
         title: "Estabilidade WhatsApp: Blindagem contra Loop de Conflito (code=440)",

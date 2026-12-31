@@ -400,6 +400,8 @@ export async function runAutoPostRule(
             resellerCoupon: rule.resellerCoupon,
             convertAffiliateLinks: rule.convertAffiliateLinks,
             affiliateSettings: sessionAffiliateSettings,
+            sessionId: waSessionRecord?.sessionId || null,
+            trackClicks: Boolean(rule.convertAffiliateLinks && waSessionRecord?.sessionId),
         });
 
         let slotCreatedAnything = false;

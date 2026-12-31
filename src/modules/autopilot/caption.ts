@@ -4,6 +4,7 @@ import {
 } from "@/modules/affiliate/generators";
 import { resolveAffiliateEnv, StoredAffiliateSettings } from "@/modules/affiliate/config";
 import { extractUrlsFromText, validateAndResolveCandidateUrl } from "@/modules/affiliate/url-validator";
+import { createTrackedAffiliateLink } from "@/modules/affiliate/click-tracker";
 
 export interface AutoPilotCaptionInput {
     itemTitle: string;
@@ -17,6 +18,8 @@ export interface AutoPilotCaptionInput {
     resellerCoupon?: string | null;
     convertAffiliateLinks?: boolean;
     affiliateSettings?: StoredAffiliateSettings | null;
+    sessionId?: string | null;
+    trackClicks?: boolean;
 }
 
 /**
@@ -27,7 +30,8 @@ export async function resolveProductOrAffiliateLink(
     rawUrl: string | null | undefined,
     resellerFallbackLink: string | null | undefined,
     convertAffiliateLinks: boolean,
-    affiliateSettings?: StoredAffiliateSettings | null
+    affiliateSettings?: StoredAffiliateSettings | null,
+    tracking?: { sessionId?: string | null; title?: string; trackClicks?: boolean }
 ): Promise<string> {
     const baseUrl = (rawUrl || "").trim() || (resellerFallbackLink || "").trim();
     if (!baseUrl) return "";
@@ -59,6 +63,18 @@ export async function resolveProductOrAffiliateLink(
             productId: validation.productId,
         });
         if (result.ok && result.affiliateUrl) {
+            if (tracking?.trackClicks && tracking?.sessionId) {
+                const tracked = await createTrackedAffiliateLink({
+                    sessionId: tracking.sessionId,
+                    platform: validation.platform,
+                    title: tracking.title || "Oferta Status",
+                    affiliateUrl: result.affiliateUrl,
+                    source: "manual",
+                });
+                if (tracked?.trackedUrl) {
+                    return tracked.trackedUrl;
+                }
+            }
             return result.affiliateUrl;
         }
         return baseUrl;
@@ -72,11 +88,18 @@ export async function resolveProductOrAffiliateLink(
  * {produto}, {preco}, {link}, {cupom}, {whatsapp}, {legenda}
  */
 export async function buildAutoPilotCaption(input: AutoPilotCaptionInput): Promise<string> {
+    const trackingOpts = {
+        sessionId: input.sessionId,
+        title: input.itemTitle,
+        trackClicks: Boolean(input.trackClicks),
+    };
+
     const resolvedLink = await resolveProductOrAffiliateLink(
         input.itemProductUrl,
         input.resellerLink,
         Boolean(input.convertAffiliateLinks),
-        input.affiliateSettings
+        input.affiliateSettings,
+        trackingOpts
     );
 
     let baseCaption = (input.itemCaption || "").trim();
@@ -89,7 +112,8 @@ export async function buildAutoPilotCaption(input: AutoPilotCaptionInput): Promi
                 u,
                 null,
                 true,
-                input.affiliateSettings
+                input.affiliateSettings,
+                trackingOpts
             );
             if (converted && converted !== u) {
                 baseCaption = baseCaption.split(u).join(converted);
