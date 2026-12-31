@@ -16,6 +16,19 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.19.3",
+        date: "2026-12-31",
+        title: "Estabilidade WhatsApp: Blindagem contra Loop de Conflito (code=440)",
+        summary: "Corrigido o bug de sockets duplicados durante reconexões que podia gerar loop infinito de desconexão (code=440 Stream Errored conflict) e atrasar o sincronismo de mensagens.",
+        items: [
+            {
+                category: "fix",
+                title: "Eliminação definitiva de sockets zumbis e loop de conflito (code=440)",
+                description: "Cada reconexão agora encerra e limpa o socket anterior antes de abrir um novo, ignora eventos de conexões antigas e aplica backoff seguro contra conflitos repetidos — mantendo o sincronismo estável mesmo em sessões com centenas de grupos.",
+            },
+        ],
+    },
+    {
         version: "v2.19.2",
         date: "2026-12-31",
         title: "Google Drive: Reconhecimento de Vídeos e Imagens Renomeados sem Extensão",

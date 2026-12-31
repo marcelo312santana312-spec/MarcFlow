@@ -36,6 +36,10 @@ export class WhatsAppInstance {
 
     isStopped: boolean = false;
     private reconnectCount: number = 0;
+    private socketGen: number = 0;
+    private reconnectTimer: NodeJS.Timeout | null = null;
+    private isInitializing: boolean = false;
+    private recentConflictTimestamps: number[] = [];
     /** Called when instance auto-stops or logs out — lets manager remove it from Map */
     onRemovedFromManager: (() => void) | null = null;
 
@@ -45,7 +49,39 @@ export class WhatsAppInstance {
         this.io = io;
     }
 
+    private clearReconnectTimer() {
+        if (this.reconnectTimer) {
+            clearTimeout(this.reconnectTimer);
+            this.reconnectTimer = null;
+        }
+    }
+
+    private teardownCurrentSocket() {
+        const prev = this.socket;
+        this.socket = null;
+        if (prev) {
+            try {
+                prev.ev.removeAllListeners("connection.update");
+                prev.ev.removeAllListeners("creds.update");
+                prev.ev.removeAllListeners("messages.upsert");
+                prev.end(undefined);
+            } catch {
+                // ignora erro ao encerrar socket antigo
+            }
+        }
+    }
+
     async init() {
+        if (this.isInitializing) {
+            logger.warn("Instance", `Session ${this.sessionId} init already in progress, skipping duplicate call.`);
+            return;
+        }
+        this.isInitializing = true;
+        this.clearReconnectTimer();
+        this.teardownCurrentSocket();
+        const myGen = ++this.socketGen;
+
+        try {
         const sessionData = await prisma.session.findUnique({
             where: { sessionId: this.sessionId },
             include: { botConfig: true }
@@ -54,15 +90,17 @@ export class WhatsAppInstance {
             logger.warn("Instance", `Session ${this.sessionId} not found in DB, aborting init`);
             return;
         }
+        if (this.isStopped || myGen !== this.socketGen) return;
         this.config = sessionData?.config || {};
         const botConfig = (sessionData as any)?.botConfig;
 
         const { state, saveCreds } = await usePrismaAuthState(this.sessionId);
         const { version } = await fetchLatestBaileysVersion();
+        if (this.isStopped || myGen !== this.socketGen) return;
 
         const dbSessionId = sessionData.id;
 
-        this.socket = makeWASocket({
+        const sock = makeWASocket({
             version,
             logger: pino({ level: process.env.BAILEYS_LOG_LEVEL || "error" }) as any,
             printQRInTerminal: false,
@@ -98,10 +136,12 @@ export class WhatsAppInstance {
             retryRequestDelayMs: 500,
         });
 
+        this.socket = sock;
+
         // Apply Anti-Spam Wrapper to sendMessage (manual human chat sends can pass { _skipAntiSpam: true })
-        const originalSendMessage = this.socket.sendMessage.bind(this.socket);
+        const originalSendMessage = sock.sendMessage.bind(sock);
         const sessionId = this.sessionId;
-        this.socket.sendMessage = async function (jid: string, content: any, options?: any) {
+        sock.sendMessage = async function (jid: string, content: any, options?: any) {
             const skipAntiSpam = Boolean(options?._skipAntiSpam);
             let cleanOptions = options;
             if (options && "_skipAntiSpam" in options) {
@@ -115,21 +155,26 @@ export class WhatsAppInstance {
         } as any;
 
         // Bind Store for DB Sync & Auto-Reply/Affiliate immediately so offline queue on open isn't missed
-        bindSessionStore(this.socket, this.sessionId, this.io);
-        void bindAutoReply(this.socket, this.sessionId);
+        bindSessionStore(sock, this.sessionId, this.io);
+        void bindAutoReply(sock, this.sessionId);
 
         // Bind Contact Sync
-        bindContactSync(this.socket, this.sessionId);
-        bindChatState(this.socket, this.sessionId, this.io);
+        bindContactSync(sock, this.sessionId);
+        bindChatState(sock, this.sessionId, this.io);
 
-        this.socket.ev.on("creds.update", saveCreds);
+        sock.ev.on("creds.update", saveCreds);
 
-        this.socket.ev.on("connection.update", async (update) => {
-            await this.handleConnectionUpdate(update);
+        sock.ev.on("connection.update", async (update) => {
+            if (myGen !== this.socketGen || this.socket !== sock) return;
+            await this.handleConnectionUpdate(update, myGen);
         });
+        } finally {
+            this.isInitializing = false;
+        }
     }
 
-    async handleConnectionUpdate(update: Partial<ConnectionState>) {
+    async handleConnectionUpdate(update: Partial<ConnectionState>, gen?: number) {
+        if (gen !== undefined && gen !== this.socketGen) return;
         const { connection, lastDisconnect, qr } = update;
 
         try {
@@ -197,7 +242,31 @@ export class WhatsAppInstance {
                     return;
                 }
 
-                // Unexpected disconnect: retry with limit
+                // Unexpected disconnect: retry with limit (and anti-loop protection for code=440 conflict)
+                this.clearReconnectTimer();
+                if (code === 440) {
+                    const now = Date.now();
+                    this.recentConflictTimestamps = this.recentConflictTimestamps.filter((ts) => now - ts <= 120_000);
+                    this.recentConflictTimestamps.push(now);
+                    if (this.recentConflictTimestamps.length >= 4) {
+                        this.status = "STOPPED";
+                        this.teardownCurrentSocket();
+                        this.reconnectCount = 0;
+                        this.isStopped = true;
+                        this.io?.to(this.sessionId).emit("connection.update", { status: "STOPPED", qr: null });
+                        await prisma.session.update({
+                            where: { sessionId: this.sessionId },
+                            data: { status: "STOPPED", qr: null }
+                        }).catch(() => {});
+                        logger.error(
+                            "Instance",
+                            `Session ${this.sessionId} pausada por conflito repetido (code=440, 4x em 2 min). Verifique se a mesma sessão está aberta em outro servidor/ambiente.`
+                        );
+                        this.onRemovedFromManager?.();
+                        return;
+                    }
+                }
+
                 this.reconnectCount++;
                 const remaining = MAX_RECONNECT_ATTEMPTS - this.reconnectCount + 1;
 
@@ -209,12 +278,16 @@ export class WhatsAppInstance {
                         data: { status: "DISCONNECTED", qr: null }
                     }).catch(() => {});
 
+                    const delayMs = code === 440 ? 12_000 : 3_000;
                     logger.warn("Instance",
-                        `Session ${this.sessionId} disconnected (code=${code ?? "unknown"}, reason=${lastDisconnect?.error?.message || "unknown"}). Reconnecting (${this.reconnectCount}/${MAX_RECONNECT_ATTEMPTS})...`
+                        `Session ${this.sessionId} disconnected (code=${code ?? "unknown"}, reason=${lastDisconnect?.error?.message || "unknown"}). Reconnecting (${this.reconnectCount}/${MAX_RECONNECT_ATTEMPTS}) in ${delayMs / 1000}s...`
                     );
-                    setTimeout(() => {
-                        if (!this.isStopped) this.init();
-                    }, 3000);
+                    this.reconnectTimer = setTimeout(() => {
+                        this.reconnectTimer = null;
+                        if (!this.isStopped && (gen === undefined || gen === this.socketGen)) {
+                            void this.init();
+                        }
+                    }, delayMs);
                 } else {
                     // Max retries exceeded — auto-stop
                     this.status = "STOPPED";
