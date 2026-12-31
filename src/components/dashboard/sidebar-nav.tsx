@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { Workflow, ChevronDown, Search, X } from "lucide-react";
+import { Workflow, ChevronDown, Search, X, Pin } from "lucide-react";
 import {
     LayoutDashboard,
     MessageSquare,
@@ -138,6 +138,46 @@ export const navGroups: NavGroup[] = [
     },
 ];
 
+const PINNED_MENU_KEY = "marcflow_pinned_menu_items";
+const PINNED_MENU_EVENT = "marcflow:pinned-menu-changed";
+
+export function usePinnedMenu() {
+    const [pinnedHrefs, setPinnedHrefs] = useState<string[]>([]);
+
+    useEffect(() => {
+        const read = () => {
+            try {
+                const raw = localStorage.getItem(PINNED_MENU_KEY);
+                const parsed = raw ? JSON.parse(raw) : [];
+                setPinnedHrefs(Array.isArray(parsed) ? parsed.filter((x) => typeof x === "string") : []);
+            } catch {
+                setPinnedHrefs([]);
+            }
+        };
+        read();
+        window.addEventListener(PINNED_MENU_EVENT, read);
+        window.addEventListener("storage", read);
+        return () => {
+            window.removeEventListener(PINNED_MENU_EVENT, read);
+            window.removeEventListener("storage", read);
+        };
+    }, []);
+
+    const togglePin = (href: string) => {
+        setPinnedHrefs((prev) => {
+            const exists = prev.includes(href);
+            const next = exists ? prev.filter((h) => h !== href) : [...prev, href];
+            try {
+                localStorage.setItem(PINNED_MENU_KEY, JSON.stringify(next));
+                window.dispatchEvent(new Event(PINNED_MENU_EVENT));
+            } catch {}
+            return next;
+        });
+    };
+
+    return { pinnedHrefs, togglePin };
+}
+
 function normalizeMenuSearch(str: string): string {
     return str
         .normalize("NFD")
@@ -155,6 +195,7 @@ export function SidebarNav() {
     const [menuSearch, setMenuSearch] = useState("");
     const searchInputRef = useRef<HTMLInputElement>(null);
     const pendingFocusRef = useRef(false);
+    const { pinnedHrefs, togglePin } = usePinnedMenu();
 
     const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({
         "Recursos Extras": true,
@@ -211,6 +252,25 @@ export function SidebarNav() {
         if (href === "/dashboard") return pathname === "/dashboard";
         return pathname.startsWith(href);
     };
+
+    const allVisibleItemsMap = new Map<string, NavItem>();
+    for (const group of navGroups) {
+        for (const item of group.items) {
+            if (item.superadminOnly && userRole !== "SUPERADMIN") continue;
+            if (item.allowedRoles && (!userRole || !item.allowedRoles.includes(userRole))) continue;
+            allVisibleItemsMap.set(item.href, item);
+        }
+    }
+
+    const pinnedItems = pinnedHrefs
+        .map((href) => allVisibleItemsMap.get(href))
+        .filter((item): item is NavItem => {
+            if (!item) return false;
+            if (normalizedQuery) {
+                return normalizeMenuSearch(item.label).includes(normalizedQuery);
+            }
+            return true;
+        });
 
     return (
         <TooltipProvider delayDuration={0}>
@@ -274,6 +334,29 @@ export function SidebarNav() {
                     </div>
                 )}
 
+                {pinnedItems.length > 0 && (
+                    <div className="mb-2 pb-2 border-b border-white/[0.06]">
+                        {!isCollapsed && (
+                            <div className="flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#3BE38C]">
+                                <Pin size={11} className="fill-current" />
+                                <span>Fixados</span>
+                            </div>
+                        )}
+                        <div className="space-y-0.5">
+                            {pinnedItems.map((item) => (
+                                <NavLink
+                                    key={`pinned-${item.href}`}
+                                    item={item}
+                                    active={isActive(item.href)}
+                                    isCollapsed={isCollapsed}
+                                    isPinned={true}
+                                    onTogglePin={togglePin}
+                                />
+                            ))}
+                        </div>
+                    </div>
+                )}
+
                 {navGroups.map((group) => {
                     const visibleItems = group.items.filter((item) => {
                         if (item.superadminOnly && userRole !== "SUPERADMIN") return false;
@@ -297,6 +380,8 @@ export function SidebarNav() {
                                         item={item}
                                         active={isActive(item.href)}
                                         isCollapsed={isCollapsed}
+                                        isPinned={pinnedHrefs.includes(item.href)}
+                                        onTogglePin={togglePin}
                                     />
                                 ))}
                             </div>
@@ -346,6 +431,8 @@ export function SidebarNav() {
                                             item={item}
                                             active={isActive(item.href)}
                                             isCollapsed={isCollapsed}
+                                            isPinned={pinnedHrefs.includes(item.href)}
+                                            onTogglePin={togglePin}
                                         />
                                     ))}
                                 </div>
@@ -358,30 +445,63 @@ export function SidebarNav() {
     );
 }
 
-function NavLink({ item, active, isCollapsed }: { item: NavItem; active: boolean; isCollapsed: boolean }) {
+function NavLink({
+    item,
+    active,
+    isCollapsed,
+    isPinned,
+    onTogglePin,
+}: {
+    item: NavItem;
+    active: boolean;
+    isCollapsed: boolean;
+    isPinned: boolean;
+    onTogglePin: (href: string) => void;
+}) {
     const Icon = item.icon;
 
     const linkContent = (
-        <Link
-            href={item.href}
-            target={item.external ? "_blank" : undefined}
-            className={`
-                flex items-center rounded-lg text-[15px]
-                transition-all duration-200 group relative
-                ${isCollapsed ? "justify-center px-2 py-2.5" : "gap-4 px-4 py-2.5"}
-                ${active
-                    ? "bg-[#14452E] text-white font-medium"
-                    : "text-[#C9D1CE] hover:bg-white/[0.06] hover:text-white"
-                }
-            `}
-        >
-            <Icon
-                size={isCollapsed ? 21 : 20}
-                strokeWidth={1.6}
-                className={`flex-shrink-0 transition-colors duration-200 ${active ? "text-[#3BE38C]" : "text-[#AEB8B4] group-hover:text-white"}`}
-            />
-            {!isCollapsed && <span className="truncate">{item.label}</span>}
-        </Link>
+        <div className="group/nav relative flex items-center">
+            <Link
+                href={item.href}
+                target={item.external ? "_blank" : undefined}
+                className={`
+                    flex-1 min-w-0 flex items-center rounded-lg text-[15px]
+                    transition-all duration-200 group relative
+                    ${isCollapsed ? "justify-center px-2 py-2.5" : "gap-4 pl-4 pr-9 py-2.5"}
+                    ${active
+                        ? "bg-[#14452E] text-white font-medium"
+                        : "text-[#C9D1CE] hover:bg-white/[0.06] hover:text-white"
+                    }
+                `}
+            >
+                <Icon
+                    size={isCollapsed ? 21 : 20}
+                    strokeWidth={1.6}
+                    className={`flex-shrink-0 transition-colors duration-200 ${active ? "text-[#3BE38C]" : "text-[#AEB8B4] group-hover:text-white"}`}
+                />
+                {!isCollapsed && <span className="truncate">{item.label}</span>}
+            </Link>
+            {!isCollapsed && (
+                <button
+                    type="button"
+                    onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        onTogglePin(item.href);
+                    }}
+                    title={isPinned ? "Desfixar do topo do menu" : "Fixar no topo do menu"}
+                    aria-label={isPinned ? `Desfixar ${item.label}` : `Fixar ${item.label}`}
+                    className={`absolute right-2 p-1 rounded-md transition-all cursor-pointer ${
+                        isPinned
+                            ? "text-[#3BE38C] opacity-90 hover:bg-white/10"
+                            : "text-[#7C8783] opacity-0 group-hover/nav:opacity-100 hover:text-white hover:bg-white/10"
+                    }`}
+                >
+                    <Pin size={13} className={isPinned ? "fill-current" : ""} />
+                </button>
+            )}
+        </div>
     );
 
     if (isCollapsed) {

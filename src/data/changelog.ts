@@ -16,6 +16,19 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.20.3",
+        date: "2026-12-31",
+        title: "Menu Inteligente: Fixar Telas Favoritas no Topo do Menu",
+        summary: "Agora você pode fixar suas telas mais usadas (ex.: Links de Afiliados, Máquina de Vendas, Conversas) no topo do menu lateral e do menu mobile em 1 clique.",
+        items: [
+            {
+                category: "feature",
+                title: "Seção 'Fixados' no topo do menu (Desktop e Mobile)",
+                description: "Passe o mouse sobre qualquer tela no menu lateral (ou toque no alfinete no celular) para fixá-la na seção 'Fixados' logo abaixo da busca rápida, mantendo seus atalhos sempre à mão.",
+            },
+        ],
+    },
+    {
         version: "v2.20.2",
         date: "2026-12-31",
         title: "Auto-Healer 24/7: Watchdog Automático de Recuperação de Sessões WhatsApp",

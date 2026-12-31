@@ -5,11 +5,11 @@ import { MarcFlowLogo } from "@/components/brand/marcflow-logo";
 import { useState } from "react";
 import { Sheet, SheetContent, SheetTrigger, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
-import { Menu, ChevronDown, LogOut, Search, X } from "lucide-react";
+import { Menu, ChevronDown, LogOut, Search, X, Pin } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
-import { navGroups } from "./sidebar-nav";
+import { navGroups, usePinnedMenu } from "./sidebar-nav";
 import pkg from "../../../package.json";
 
 function normalizeMenuSearch(str: string): string {
@@ -23,6 +23,7 @@ export function MobileNav({ appName = "MarcFlow", logoUrl }: { appName?: string;
     const [open, setOpen] = useState(false);
     const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
     const [menuSearch, setMenuSearch] = useState("");
+    const { pinnedHrefs, togglePin } = usePinnedMenu();
     const pathname = usePathname();
     const { data: session } = useSession();
     // @ts-ignore
@@ -39,6 +40,24 @@ export function MobileNav({ appName = "MarcFlow", logoUrl }: { appName?: string;
         if (href.startsWith("http")) return false;
         return pathname.startsWith(href);
     };
+
+    const allVisibleMap = new Map<string, (typeof navGroups)[number]["items"][number]>();
+    for (const group of navGroups) {
+        for (const item of group.items) {
+            if (item.superadminOnly && userRole !== "SUPERADMIN") continue;
+            if (item.allowedRoles && (!userRole || !item.allowedRoles.includes(userRole))) continue;
+            allVisibleMap.set(item.href, item);
+        }
+    }
+    const pinnedItems = pinnedHrefs
+        .map((href) => allVisibleMap.get(href))
+        .filter((item): item is NonNullable<typeof item> => {
+            if (!item) return false;
+            if (normalizedQuery) {
+                return normalizeMenuSearch(item.label).includes(normalizedQuery);
+            }
+            return true;
+        });
 
     return (
         <Sheet open={open} onOpenChange={setOpen}>
@@ -88,6 +107,57 @@ export function MobileNav({ appName = "MarcFlow", logoUrl }: { appName?: string;
                 </div>
 
                 <nav className="flex-1 px-3 py-2 overflow-y-auto space-y-1">
+                    {pinnedItems.length > 0 && (
+                        <div className="mb-2 pb-2 border-b border-slate-100">
+                            <div className="flex items-center gap-1.5 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-emerald-600">
+                                <Pin size={12} className="fill-current" />
+                                <span>Fixados</span>
+                            </div>
+                            <div className="space-y-0.5">
+                                {pinnedItems.map(({ href, label, icon: Icon, external }) => (
+                                    <div key={`m-pinned-${href}`} className="relative flex items-center">
+                                        <Link
+                                            href={href}
+                                            target={external ? "_blank" : undefined}
+                                            rel={external ? "noopener noreferrer" : undefined}
+                                            onClick={() => setOpen(false)}
+                                            className={`
+                                                flex-1 min-w-0 flex items-center rounded-lg text-sm font-medium
+                                                transition-all duration-200 group relative
+                                                gap-3 pl-3 pr-9 py-2
+                                                ${isActive(href)
+                                                    ? "text-primary bg-primary/10 shadow-sm"
+                                                    : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+                                                }
+                                            `}
+                                        >
+                                            {isActive(href) && (
+                                                <div className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-6 bg-primary rounded-r-full" />
+                                            )}
+                                            <Icon
+                                                size={17}
+                                                className={`flex-shrink-0 transition-colors duration-200 ${isActive(href) ? "text-primary" : "text-muted-foreground/70 group-hover:text-foreground"}`}
+                                            />
+                                            <span className="truncate">{label}</span>
+                                        </Link>
+                                        <button
+                                            type="button"
+                                            onClick={(e) => {
+                                                e.preventDefault();
+                                                e.stopPropagation();
+                                                togglePin(href);
+                                            }}
+                                            aria-label={`Desfixar ${label}`}
+                                            className="absolute right-2 p-1.5 rounded-md text-emerald-600 hover:bg-slate-100"
+                                        >
+                                            <Pin size={13} className="fill-current" />
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+
                     {navGroups.map((group) => {
                         const visibleItems = group.items.filter((item) => {
                             if (item.superadminOnly && userRole !== "SUPERADMIN") return false;
@@ -122,33 +192,53 @@ export function MobileNav({ appName = "MarcFlow", logoUrl }: { appName?: string;
                                 )}
                                 {!isGroupCollapsed && (
                                     <div className="space-y-0.5">
-                                        {visibleItems.map(({ href, label, icon: Icon, external }) => (
-                                            <Link
-                                                key={href}
-                                                href={href}
-                                                target={external ? "_blank" : undefined}
-                                                rel={external ? "noopener noreferrer" : undefined}
-                                                onClick={() => setOpen(false)}
-                                                className={`
-                                                    flex items-center rounded-lg text-sm font-medium
-                                                    transition-all duration-200 group relative
-                                                    gap-3 px-3 py-2
-                                                    ${isActive(href)
-                                                        ? "text-primary bg-primary/10 shadow-sm"
-                                                        : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
-                                                    }
-                                                `}
-                                            >
-                                                {isActive(href) && (
-                                                    <div className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-6 bg-primary rounded-r-full" />
-                                                )}
-                                                <Icon
-                                                    size={17}
-                                                    className={`flex-shrink-0 transition-colors duration-200 ${isActive(href) ? "text-primary" : "text-muted-foreground/70 group-hover:text-foreground"}`}
-                                                />
-                                                <span className="truncate">{label}</span>
-                                            </Link>
-                                        ))}
+                                        {visibleItems.map(({ href, label, icon: Icon, external }) => {
+                                            const pinned = pinnedHrefs.includes(href);
+                                            return (
+                                                <div key={href} className="relative flex items-center">
+                                                    <Link
+                                                        href={href}
+                                                        target={external ? "_blank" : undefined}
+                                                        rel={external ? "noopener noreferrer" : undefined}
+                                                        onClick={() => setOpen(false)}
+                                                        className={`
+                                                            flex-1 min-w-0 flex items-center rounded-lg text-sm font-medium
+                                                            transition-all duration-200 group relative
+                                                            gap-3 pl-3 pr-9 py-2
+                                                            ${isActive(href)
+                                                                ? "text-primary bg-primary/10 shadow-sm"
+                                                                : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+                                                            }
+                                                        `}
+                                                    >
+                                                        {isActive(href) && (
+                                                            <div className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-6 bg-primary rounded-r-full" />
+                                                        )}
+                                                        <Icon
+                                                            size={17}
+                                                            className={`flex-shrink-0 transition-colors duration-200 ${isActive(href) ? "text-primary" : "text-muted-foreground/70 group-hover:text-foreground"}`}
+                                                        />
+                                                        <span className="truncate">{label}</span>
+                                                    </Link>
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                            e.preventDefault();
+                                                            e.stopPropagation();
+                                                            togglePin(href);
+                                                        }}
+                                                        aria-label={pinned ? `Desfixar ${label}` : `Fixar ${label}`}
+                                                        className={`absolute right-2 p-1.5 rounded-md transition-colors ${
+                                                            pinned
+                                                                ? "text-emerald-600"
+                                                                : "text-slate-300 hover:text-slate-600"
+                                                        }`}
+                                                    >
+                                                        <Pin size={13} className={pinned ? "fill-current" : ""} />
+                                                    </button>
+                                                </div>
+                                            );
+                                        })}
                                     </div>
                                 )}
                             </div>
