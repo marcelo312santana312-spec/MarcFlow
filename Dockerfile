@@ -1,4 +1,4 @@
-FROM node:22-alpine AS builder
+FROM node:26-alpine AS builder
 RUN apk add --no-cache openssl ca-certificates ffmpeg tzdata
 WORKDIR /app
 
@@ -23,7 +23,7 @@ RUN npx prisma generate && npm run build
 RUN npm prune --omit=dev && npm install --no-save tsx typescript
 
 # Production image
-FROM node:22-alpine AS runner
+FROM node:26-alpine AS runner
 RUN apk add --no-cache openssl ca-certificates ffmpeg tzdata chromium font-noto font-noto-emoji ttf-dejavu
 ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser
 WORKDIR /app
