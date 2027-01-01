@@ -2,6 +2,34 @@ export type ViralVideoMode = "infinite-canvas" | "world-pan";
 export type ViralVideoQuality = "720p" | "1080p";
 export type ViralVideoDurationTarget = 35 | 60;
 
+export type ViralBgPattern = "grid" | "dots" | "solid" | "gradient";
+export type ViralCaptionStyle = "stroke-bold" | "dark-pill" | "highlight-box";
+
+export interface ViralVideoCustomStyle {
+    id: string;
+    name: string;
+    description: string;
+    baseMode: ViralVideoMode;
+    theme: "light" | "dark";
+    bgColor: string;
+    cardBgColor: string;
+    textColor: string;
+    subtextColor: string;
+    accentColor: string;
+    bgPattern: ViralBgPattern;
+    captionStyle: ViralCaptionStyle;
+    recommendedVoice: string; // "puck" | "aoede" | "kore" | "antonio" | "thalita"
+    recommendedDuration: ViralVideoDurationTarget;
+    // DNA de narração, ritmo e expressões extraídas do vídeo de referência
+    narrationTone: string; // Ex.: "Energético, urgente e direto ao ponto, estilo review viral"
+    hookPattern: string; // Ex.: "Pergunta provocativa seguida de quebra de expectativa nos primeiros 3s"
+    signatureExpressions: string[]; // Ex.: ["Olha só isso", "Para tudo", "Anota aí"]
+    pacingWpm: number; // Palavras por minuto do vídeo original (ex.: 165)
+    ctaStyle: string; // Ex.: "Chamada direta com urgência para o link"
+    referenceSummary?: string; // Resumo curto da análise
+    createdAt: string;
+}
+
 export type ViralSceneVisualType =
     | "hook"
     | "product"
@@ -63,6 +91,7 @@ export interface ViralVideoJobInput {
     discountText?: string | null;
     productImagesBase64?: string[]; // data URLs ou base64
     brand: ViralVideoBrandConfig;
+    customStyle?: ViralVideoCustomStyle | null;
     customScript?: ViralVideoScript | null;
     geminiApiKey?: string | null;
     groqApiKey?: string | null;

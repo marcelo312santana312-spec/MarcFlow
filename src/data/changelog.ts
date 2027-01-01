@@ -16,6 +16,19 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.21.1",
+        date: "2027-01-01",
+        title: "Estúdio IA: Copiar / Clonar Modelo de Vídeo de Referência (Visual + Narração + Expressões)",
+        summary: "Envie qualquer vídeo que você gostou (Reels, TikTok ou Status) para o MarcFlow extrair automaticamente a paleta de cores, estilo de legenda, ritmo da fala, tom e expressões — salvando como um modelo reutilizável na hora de gerar seus próximos vídeos.",
+        items: [
+            {
+                category: "feature",
+                title: "Clonador de Estilo de Vídeo (FFmpeg + Groq Whisper + Vision IA)",
+                description: "Clique em 'Copiar Modelo de Vídeo' na aba Vídeos Virais, suba um MP4/MOV de referência e o sistema analisa 6 quadros visuais + transcrição do áudio para salvar um estilo reutilizável com cores, padrão de fundo, estilo de legenda, ritmo (palavras/min), tom da narração e expressões características.",
+            },
+        ],
+    },
+    {
         version: "v2.21.0",
         date: "2027-01-01",
         title: "Estúdio IA: Skill Vídeos Virais 9:16 (Infinite Canvas & World-Pan) com Marca Personalizável",

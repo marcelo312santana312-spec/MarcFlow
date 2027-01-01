@@ -1,6 +1,7 @@
 import type {
     ViralSceneSpec,
     ViralVideoBrandConfig,
+    ViralVideoCustomStyle,
     ViralVideoMode,
     ViralVideoScript,
     WordTimestamp,
@@ -83,6 +84,7 @@ export interface RenderHtmlParams {
     script: ViralVideoScript;
     words: WordTimestamp[];
     brand: ViralVideoBrandConfig;
+    customStyle?: ViralVideoCustomStyle | null;
     productImagesBase64: string[];
     priceText?: string | null;
     discountText?: string | null;
@@ -96,11 +98,23 @@ export interface RenderHtmlParams {
  */
 export function buildViralVideoHtml(params: RenderHtmlParams): string {
     const scale = params.width / 1080; // Mantém proporção idêntica em 720p (0.6667) e 1080p (1.0)
-    const accent = /^#[0-9a-fA-F]{6}$/.test(params.brand.accentColor || "")
-        ? params.brand.accentColor
-        : params.mode === "world-pan"
-          ? "#f5b935"
-          : "#10b981";
+    const cs = params.customStyle || null;
+    const effectiveMode: ViralVideoMode = cs?.baseMode || params.mode;
+    const isDark = cs ? cs.theme === "dark" : effectiveMode === "world-pan";
+    const accent = cs?.accentColor
+        ? cs.accentColor
+        : /^#[0-9a-fA-F]{6}$/.test(params.brand.accentColor || "")
+          ? params.brand.accentColor
+          : isDark
+            ? "#f5b935"
+            : "#10b981";
+    const bgColor = cs?.bgColor || (isDark ? "#07070d" : "#f8fafc");
+    const cardBgColor = cs?.cardBgColor || (isDark ? "#111322" : "#ffffff");
+    const textColor = cs?.textColor || (isDark ? "#ffffff" : "#0f172a");
+    const subtextColor = cs?.subtextColor || (isDark ? "#cbd5e1" : "#475569");
+    const bgPattern = cs?.bgPattern || "grid";
+    const captionStyle = cs?.captionStyle || (isDark ? "dark-pill" : "stroke-bold");
+
     const badgeInitials = escapeHtml((params.brand.badgeInitials || "MS").slice(0, 4).toUpperCase());
     const topTag = escapeHtml((params.brand.topTag || "IA • BRASIL").slice(0, 30).toUpperCase());
     const ctaText = escapeHtml(params.brand.ctaText || "Link no Status →");
@@ -110,7 +124,7 @@ export function buildViralVideoHtml(params: RenderHtmlParams): string {
     const sceneDur = params.totalDurationSec / sceneCount;
 
     const payloadJson = JSON.stringify({
-        mode: params.mode,
+        mode: effectiveMode,
         totalDurationSec: params.totalDurationSec,
         sceneDur,
         accent,
@@ -123,7 +137,18 @@ export function buildViralVideoHtml(params: RenderHtmlParams): string {
         ctaSubtext: params.brand.ctaSubtext || "",
     }).replace(/</g, "\\u003c");
 
-    const isDark = params.mode === "world-pan";
+    const bgPatternCss =
+        bgPattern === "dots"
+            ? `radial-gradient(${isDark ? "rgba(255,255,255,0.12)" : "rgba(15,23,42,0.13)"} 3px, transparent 3px)`
+            : bgPattern === "solid"
+              ? "none"
+              : bgPattern === "gradient"
+                ? `radial-gradient(circle at 20% 20%, ${accent}33 0%, transparent 55%), radial-gradient(circle at 80% 80%, ${accent}24 0%, transparent 50%)`
+                : isDark
+                  ? `linear-gradient(to right, rgba(255,255,255,0.05) 2px, transparent 2px),
+                     linear-gradient(to bottom, rgba(255,255,255,0.05) 2px, transparent 2px)`
+                  : `linear-gradient(to right, rgba(15,23,42,0.06) 2px, transparent 2px),
+                     linear-gradient(to bottom, rgba(15,23,42,0.06) 2px, transparent 2px)`;
 
     // Posições das 6 estações no Infinite Canvas (coordenadas em px no palco 1080x1920)
     // ou no World-Pan (horizontal contínuo 6 * 1080 = 6480px)
@@ -282,8 +307,8 @@ export function buildViralVideoHtml(params: RenderHtmlParams): string {
     height: ${params.height}px;
     overflow: hidden;
     font-family: "Noto Sans", "DejaVu Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    background: ${isDark ? "#07070d" : "#f8fafc"};
-    color: ${isDark ? "#f8fafc" : "#0f172a"};
+    background: ${bgColor};
+    color: ${textColor};
     -webkit-font-smoothing: antialiased;
   }
   .viewport {
@@ -293,21 +318,15 @@ export function buildViralVideoHtml(params: RenderHtmlParams): string {
     transform: scale(${scale.toFixed(6)});
     transform-origin: top left;
     overflow: hidden;
-    background: ${isDark ? "#07070d" : "#f8fafc"};
+    background: ${bgColor};
   }
 
-  /* Fundo Infinite Canvas (quadriculado) ou World-Pan (dark tech parallax) */
+  /* Fundo Infinite Canvas (quadriculado) ou World-Pan (dark tech parallax) ou Estilo Clonado */
   .bg-grid {
     position: absolute;
     inset: -600px;
-    background-image: ${
-        isDark
-            ? `linear-gradient(to right, rgba(255,255,255,0.05) 2px, transparent 2px),
-               linear-gradient(to bottom, rgba(255,255,255,0.05) 2px, transparent 2px)`
-            : `linear-gradient(to right, rgba(15,23,42,0.06) 2px, transparent 2px),
-               linear-gradient(to bottom, rgba(15,23,42,0.06) 2px, transparent 2px)`
-    };
-    background-size: 64px 64px;
+    background-image: ${bgPatternCss};
+    background-size: ${bgPattern === "dots" ? "44px 44px" : bgPattern === "gradient" ? "100% 100%" : "64px 64px"};
     will-change: transform;
   }
   .bg-glow {
@@ -435,7 +454,7 @@ export function buildViralVideoHtml(params: RenderHtmlParams): string {
   }
   .station-card {
     width: 100%;
-    background: ${isDark ? "#111322" : "#ffffff"};
+    background: ${cardBgColor};
     border: 6px solid ${accent};
     border-radius: 42px;
     padding: 46px 44px;
@@ -468,13 +487,13 @@ export function buildViralVideoHtml(params: RenderHtmlParams): string {
     font-weight: 900;
     letter-spacing: -0.02em;
     margin-bottom: 18px;
-    color: ${isDark ? "#ffffff" : "#0f172a"};
+    color: ${textColor};
   }
   .station-subtext {
     font-size: 32px;
     line-height: 1.3;
     font-weight: 600;
-    color: ${isDark ? "#cbd5e1" : "#475569"};
+    color: ${subtextColor};
     margin-bottom: 34px;
   }
   .station-visual {
@@ -760,27 +779,30 @@ export function buildViralVideoHtml(params: RenderHtmlParams): string {
     justify-content: center;
     align-items: baseline;
     gap: 10px 14px;
-    padding: ${isDark ? "22px 32px" : "10px 18px"};
+    padding: ${captionStyle === "stroke-bold" ? "10px 18px" : "22px 32px"};
     border-radius: 26px;
-    background: ${isDark ? "#0d101d" : "transparent"};
-    border: ${isDark ? `3px solid rgba(255,255,255,0.14)` : "none"};
-    box-shadow: ${isDark ? "0 18px 40px rgba(0,0,0,0.65)" : "none"};
+    background: ${captionStyle === "dark-pill" ? "#0d101d" : captionStyle === "highlight-box" ? "#0f172a" : "transparent"};
+    border: ${captionStyle === "dark-pill" ? "3px solid rgba(255,255,255,0.14)" : captionStyle === "highlight-box" ? `4px solid ${accent}` : "none"};
+    box-shadow: ${captionStyle === "stroke-bold" ? "none" : "0 18px 40px rgba(0,0,0,0.65)"};
   }
   .cap-word {
-    font-size: ${isDark ? "48px" : "56px"};
+    font-size: ${captionStyle === "stroke-bold" ? "56px" : "48px"};
     font-weight: 900;
     line-height: 1.15;
     color: #ffffff;
     ${
-        isDark
-            ? `text-shadow: 0 4px 10px rgba(0,0,0,0.8);`
-            : `-webkit-text-stroke: 12px #0f172a; paint-order: stroke fill; text-shadow: 0 8px 0 #0f172a;`
+        captionStyle === "stroke-bold"
+            ? `-webkit-text-stroke: 12px #0f172a; paint-order: stroke fill; text-shadow: 0 8px 0 #0f172a;`
+            : `text-shadow: 0 4px 10px rgba(0,0,0,0.8);`
     }
     display: inline-block;
   }
   .cap-word.active {
-    color: ${accent};
-    transform: scale(1.1);
+    ${
+        captionStyle === "highlight-box"
+            ? `background: ${accent}; color: #07070d; padding: 2px 12px; border-radius: 12px; text-shadow: none;`
+            : `color: ${accent}; transform: scale(1.1);`
+    }
   }
 </style>
 </head>

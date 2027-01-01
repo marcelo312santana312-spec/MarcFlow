@@ -155,6 +155,7 @@ async function processNextInQueue() {
                       priceText: input.priceText,
                       discountText: input.discountText,
                       brand: input.brand,
+                      customStyle: input.customStyle || null,
                       geminiApiKey: input.geminiApiKey,
                       groqApiKey: input.groqApiKey,
                       openRouterApiKey: input.openRouterApiKey,
@@ -174,6 +175,7 @@ async function processNextInQueue() {
             text: script.narration,
             voiceId: input.voiceId,
             outputMp3Path: narrationPath,
+            narrationTone: input.customStyle?.narrationTone || null,
             geminiApiKey: input.geminiApiKey,
         });
         const totalDurationSec = Math.max(12, Math.min(75, ttsResult.durationSec + 0.8));
@@ -231,6 +233,7 @@ async function processNextInQueue() {
             script,
             words,
             brand: input.brand,
+            customStyle: input.customStyle || null,
             productImagesBase64: input.productImagesBase64 || [],
             priceText: input.priceText,
             discountText: input.discountText,

@@ -75,6 +75,7 @@ export async function synthesizeViralNarration(opts: {
     text: string;
     voiceId: string;
     outputMp3Path: string;
+    narrationTone?: string | null;
     geminiApiKey?: string | null;
 }): Promise<{ ok: boolean; durationSec: number; provider: string }> {
     const cleanText = cleanNarrationText(opts.text);
@@ -91,11 +92,14 @@ export async function synthesizeViralNarration(opts: {
             const geminiVoice =
                 voiceKey === "kore" ? "Kore" : voiceKey === "aoede" ? "Aoede" : "Puck";
             const ai = new GoogleGenAI({ apiKey: geminiKey });
+            const toneDirective = opts.narrationTone
+                ? `Use exatamente este tom e estilo de locução: ${opts.narrationTone}.`
+                : "Fale de forma clara, envolvente, ágil e natural para um vídeo viral curto.";
             const ttsRes = await ai.models.generateContent({
                 model: "gemini-2.5-flash-preview-tts",
                 contents: [
                     {
-                        text: `Fale em português brasileiro de forma clara, envolvente, ágil e natural para um vídeo viral curto: ${cleanText}`,
+                        text: `Fale em português brasileiro. ${toneDirective} Texto: ${cleanText}`,
                     },
                 ],
                 config: {

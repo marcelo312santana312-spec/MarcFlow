@@ -7,9 +7,18 @@ import { decryptNullableSecret } from "@/lib/crypto-secrets";
 import { AUTOPILOT_MEDIA_DIR, ensureAutoPilotMediaDir } from "@/modules/autopilot/scheduler";
 import { generateSafeMediaFilename } from "@/modules/autopilot/drive";
 import { fetchProductMetadataForVideo, generateViralVideoScript } from "@/modules/viral-video/script-generator";
+import { analyzeAndCloneVideoStyle } from "@/modules/viral-video/style-cloner";
 import { enqueueViralVideoJob, getViralVideoJob, listViralVideoJobs } from "@/modules/viral-video/job-manager";
 import { resolveChromiumExecutablePath } from "@/modules/viral-video/renderer";
-import type { ViralVideoBrandConfig, ViralVideoDurationTarget, ViralVideoMode, ViralVideoQuality } from "@/modules/viral-video/types";
+import type {
+    ViralVideoBrandConfig,
+    ViralVideoCustomStyle,
+    ViralVideoDurationTarget,
+    ViralVideoMode,
+    ViralVideoQuality,
+} from "@/modules/viral-video/types";
+
+const MAX_REF_VIDEO_BYTES = 45 * 1024 * 1024; // 45 MB
 
 const DEFAULT_BRAND: ViralVideoBrandConfig = {
     badgeInitials: "MS",
@@ -58,12 +67,16 @@ async function resolveSessionAndKeys(sessionId: string) {
         decryptNullableSecret(session.botConfig?.openRouterApiKey) || process.env.OPENROUTER_API_KEY || null;
 
     const savedBrand = sanitizeBrand((session.config as any)?.viralBrand);
+    const savedStyles: ViralVideoCustomStyle[] = Array.isArray((session.config as any)?.viralStyles)
+        ? (session.config as any).viralStyles
+        : [];
     return {
         session,
         geminiApiKey,
         groqApiKey,
         openRouterApiKey,
         savedBrand,
+        savedStyles,
     };
 }
 
@@ -97,6 +110,7 @@ export async function GET(
     return NextResponse.json({
         status: true,
         brand: resolved?.savedBrand || DEFAULT_BRAND,
+        styles: resolved?.savedStyles || [],
         jobs: listViralVideoJobs(sessionId),
         libraries,
         chromiumReady: Boolean(resolveChromiumExecutablePath()),
@@ -117,8 +131,71 @@ export async function POST(
     const resolved = await resolveSessionAndKeys(sessionId);
     if (!resolved) return NextResponse.json({ error: "Sessão não encontrada" }, { status: 404 });
 
+    const contentType = (request.headers.get("content-type") || "").toLowerCase();
+
+    // 0. Clonar Estilo de Vídeo de Referência (multipart/form-data com arquivo MP4/MOV)
+    if (contentType.includes("multipart/form-data")) {
+        const formData = await request.formData().catch(() => null);
+        if (!formData) {
+            return NextResponse.json({ error: "Envio multipart inválido." }, { status: 400 });
+        }
+        const file = formData.get("video");
+        const styleName = String(formData.get("styleName") || "").trim() || "Estilo Clonado";
+        if (!(file instanceof File)) {
+            return NextResponse.json({ error: "Selecione um vídeo de referência (MP4, MOV ou WEBM)." }, { status: 400 });
+        }
+        if (file.size === 0 || file.size > MAX_REF_VIDEO_BYTES) {
+            return NextResponse.json({ error: "O vídeo de referência deve ter até 45 MB." }, { status: 400 });
+        }
+
+        const buf = Buffer.from(await file.arrayBuffer());
+        const cloned = await analyzeAndCloneVideoStyle({
+            videoBuffer: buf,
+            styleName,
+            geminiApiKey: resolved.geminiApiKey,
+            groqApiKey: resolved.groqApiKey,
+            openRouterApiKey: resolved.openRouterApiKey,
+        });
+
+        const currentConfig =
+            resolved.session.config && typeof resolved.session.config === "object"
+                ? { ...(resolved.session.config as Record<string, any>) }
+                : {};
+        const nextStyles = [cloned, ...resolved.savedStyles.filter((s) => s.id !== cloned.id)].slice(0, 20);
+        currentConfig.viralStyles = nextStyles;
+
+        await prisma.session.update({
+            where: { id: resolved.session.id },
+            data: { config: currentConfig },
+        });
+
+        return NextResponse.json({
+            status: true,
+            style: cloned,
+            styles: nextStyles,
+            message: `Estilo "${cloned.name}" clonado e salvo com sucesso!`,
+        });
+    }
+
     const body = await request.json().catch(() => ({}));
     const action = String(body.action || "");
+
+    // Excluir um estilo clonado
+    if (action === "delete-style") {
+        const styleId = String(body.styleId || "").trim();
+        if (!styleId) return NextResponse.json({ error: "styleId obrigatório." }, { status: 400 });
+        const currentConfig =
+            resolved.session.config && typeof resolved.session.config === "object"
+                ? { ...(resolved.session.config as Record<string, any>) }
+                : {};
+        const nextStyles = resolved.savedStyles.filter((s) => s.id !== styleId);
+        currentConfig.viralStyles = nextStyles;
+        await prisma.session.update({
+            where: { id: resolved.session.id },
+            data: { config: currentConfig },
+        });
+        return NextResponse.json({ status: true, styles: nextStyles });
+    }
 
     // 1. Puxar foto + título + preço a partir de link do Mercado Livre / Shopee
     if (action === "fetch-product") {
@@ -160,14 +237,19 @@ export async function POST(
         }
 
         const brand = sanitizeBrand(body.brand || resolved.savedBrand);
+        const customStyleId = String(body.customStyleId || "").trim();
+        const customStyle = customStyleId
+            ? resolved.savedStyles.find((s) => s.id === customStyleId) || null
+            : null;
         const script = await generateViralVideoScript({
-            mode,
+            mode: customStyle?.baseMode || mode,
             durationTarget,
             topicOrAngle: topicOrAngle || productTitle || "",
             productTitle,
             priceText: String(body.priceText || "").trim() || null,
             discountText: String(body.discountText || "").trim() || null,
             brand,
+            customStyle,
             geminiApiKey: resolved.geminiApiKey,
             groqApiKey: resolved.groqApiKey,
             openRouterApiKey: resolved.openRouterApiKey,
@@ -209,11 +291,16 @@ export async function POST(
             .update({ where: { id: resolved.session.id }, data: { config: currentConfig } })
             .catch(() => {});
 
+        const customStyleId = String(body.customStyleId || "").trim();
+        const customStyle = customStyleId
+            ? resolved.savedStyles.find((s) => s.id === customStyleId) || null
+            : null;
+
         const job = enqueueViralVideoJob({
             sessionId,
             dbSessionId: resolved.session.id,
             userId: user.id,
-            mode,
+            mode: customStyle?.baseMode || mode,
             durationTarget,
             quality,
             voiceId,
@@ -224,6 +311,7 @@ export async function POST(
             discountText,
             productImagesBase64,
             brand,
+            customStyle,
             customScript: body.customScript || null,
             geminiApiKey: resolved.geminiApiKey,
             groqApiKey: resolved.groqApiKey,

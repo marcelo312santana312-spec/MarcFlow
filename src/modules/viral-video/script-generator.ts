@@ -4,6 +4,7 @@ import { validateAndResolveCandidateUrl } from "@/modules/affiliate/url-validato
 import type {
     ViralSceneSpec,
     ViralVideoBrandConfig,
+    ViralVideoCustomStyle,
     ViralVideoDurationTarget,
     ViralVideoMode,
     ViralVideoScript,
@@ -299,6 +300,7 @@ export async function generateViralVideoScript(params: {
     priceText?: string | null;
     discountText?: string | null;
     brand: ViralVideoBrandConfig;
+    customStyle?: ViralVideoCustomStyle | null;
     geminiApiKey?: string | null;
     groqApiKey?: string | null;
     openRouterApiKey?: string | null;
@@ -306,6 +308,15 @@ export async function generateViralVideoScript(params: {
     const fallback = buildFallbackScript(params);
     const wordRange = params.durationTarget >= 55 ? "155 a 185 palavras" : "95 a 120 palavras";
     const isProduct = Boolean(params.productTitle || params.priceText);
+    const cs = params.customStyle;
+    const styleDnaBlock = cs
+        ? `\nESTILO CLONADO ATIVO ("${cs.name}") — REPRODUZA ESTE ESTILO COM FIDELIDADE:
+- Tom e energia da narração: ${cs.narrationTone}
+- Ritmo de fala alvo: ~${cs.pacingWpm} palavras/minuto
+- Padrão de gancho (primeiros 3s): ${cs.hookPattern}
+- Expressões / bordões característicos para usar naturalmente no texto: ${cs.signatureExpressions.join(", ")}
+- Estilo de chamada para ação (CTA): ${cs.ctaStyle}`
+        : "";
 
     const systemPrompt = `Você é um roteirista especialista em vídeos curtos virais 9:16 (Reels, TikTok e WhatsApp Status) no estilo Infinite Canvas / World-Pan em Português do Brasil.
 REGRAS ESTRITAS:
@@ -315,7 +326,7 @@ REGRAS ESTRITAS:
 4. ${params.priceText ? `OBRIGATÓRIO: fale o preço "${params.priceText}" na narração de forma natural (e destaque no card da cena 5 e cena 6).` : "Foque em benefícios práticos e desejáveis."}
 5. ${params.discountText ? `Destaque também o desconto "${params.discountText}".` : ""}
 6. Termine a narração com uma chamada direta para "${params.brand.ctaText}".
-7. Crie EXATAMENTE 6 cenas ("scenes") que acompanham a ordem da narração, com headlines bem curtos (3 a 6 palavras) que ficam lindos na tela do celular.`;
+7. Crie EXATAMENTE 6 cenas ("scenes") que acompanham a ordem da narração, com headlines bem curtos (3 a 6 palavras) que ficam lindos na tela do celular.${styleDnaBlock}`;
 
     const userPrompt = `Crie o roteiro JSON para um vídeo viral (${params.mode}, duração alvo ${params.durationTarget}s):
 - Tipo: ${isProduct ? "Vídeo de venda de produto / afiliado" : "Vídeo informativo / viral"}

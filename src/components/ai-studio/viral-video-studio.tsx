@@ -23,9 +23,12 @@ import {
     Film,
     Layers,
     Compass,
+    CopyPlus,
+    Trash2,
 } from "lucide-react";
 import type {
     ViralVideoBrandConfig,
+    ViralVideoCustomStyle,
     ViralVideoDurationTarget,
     ViralVideoJobState,
     ViralVideoMode,
@@ -63,6 +66,14 @@ export function ViralVideoStudio({
     onSendWhatsapp?: (item: StudioMediaItem) => void;
 }) {
     const [mode, setMode] = useState<ViralVideoMode>("infinite-canvas");
+    const [customStyles, setCustomStyles] = useState<ViralVideoCustomStyle[]>([]);
+    const [selectedCustomStyleId, setSelectedCustomStyleId] = useState<string | null>(null);
+    const [showClonePanel, setShowClonePanel] = useState(false);
+    const [cloneName, setCloneName] = useState("");
+    const [cloneFile, setCloneFile] = useState<File | null>(null);
+    const [cloningStyle, setCloningStyle] = useState(false);
+    const cloneFileRef = useRef<HTMLInputElement>(null);
+
     const [durationTarget, setDurationTarget] = useState<ViralVideoDurationTarget>(35);
     const [quality, setQuality] = useState<ViralVideoQuality>("720p");
     const [voiceId, setVoiceId] = useState("puck");
@@ -104,6 +115,7 @@ export function ViralVideoStudio({
             const data = await res.json();
             if (data.status) {
                 if (data.brand) setBrand(data.brand);
+                if (Array.isArray(data.styles)) setCustomStyles(data.styles);
                 if (Array.isArray(data.jobs)) {
                     setJobs(data.jobs);
                     const running = data.jobs.find(
@@ -210,6 +222,63 @@ export function ViralVideoStudio({
         if (fileInputRef.current) fileInputRef.current.value = "";
     };
 
+    const handleCloneStyle = async () => {
+        if (!sessionId) return toast.error("Selecione uma sessão do WhatsApp.");
+        if (!cloneFile) return toast.error("Selecione um vídeo MP4/MOV de referência.");
+        setCloningStyle(true);
+        try {
+            const fd = new FormData();
+            fd.append("video", cloneFile);
+            fd.append("styleName", cloneName.trim() || cloneFile.name.replace(/\.[^.]+$/, "").slice(0, 32));
+            const res = await fetch(`/api/ai-studio/${sessionId}/viral-video`, {
+                method: "POST",
+                body: fd,
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || "Falha ao clonar estilo");
+            if (Array.isArray(data.styles)) setCustomStyles(data.styles);
+            if (data.style) {
+                selectCustomStyle(data.style);
+            }
+            setCloneName("");
+            setCloneFile(null);
+            if (cloneFileRef.current) cloneFileRef.current.value = "";
+            setShowClonePanel(false);
+            toast.success(data.message || "Estilo clonado! Cores, ritmo, narração e expressões salvos.");
+        } catch (err: any) {
+            toast.error(err?.message || "Erro ao analisar o vídeo de referência.");
+        } finally {
+            setCloningStyle(false);
+        }
+    };
+
+    const selectCustomStyle = (style: ViralVideoCustomStyle) => {
+        setSelectedCustomStyleId(style.id);
+        setMode(style.baseMode);
+        setVoiceId(style.recommendedVoice || "puck");
+        setDurationTarget(style.recommendedDuration === 60 ? 60 : 35);
+        setBrand((prev) => ({ ...prev, accentColor: style.accentColor || prev.accentColor }));
+    };
+
+    const handleDeleteCustomStyle = async (styleId: string) => {
+        if (!sessionId) return;
+        try {
+            const res = await fetch(`/api/ai-studio/${sessionId}/viral-video`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ action: "delete-style", styleId }),
+            });
+            const data = await res.json();
+            if (data.status) {
+                setCustomStyles(data.styles || []);
+                if (selectedCustomStyleId === styleId) setSelectedCustomStyleId(null);
+                toast.success("Estilo removido.");
+            }
+        } catch {
+            toast.error("Erro ao remover estilo.");
+        }
+    };
+
     const handlePreviewScript = async () => {
         if (!sessionId) return toast.error("Selecione uma sessão.");
         if (!topicOrAngle.trim() && !productTitle.trim()) {
@@ -229,6 +298,7 @@ export function ViralVideoStudio({
                     priceText: priceText.trim(),
                     discountText: discountText.trim(),
                     brand,
+                    customStyleId: selectedCustomStyleId,
                 }),
             });
             const data = await res.json();
@@ -265,6 +335,7 @@ export function ViralVideoStudio({
                     discountText: discountText.trim() || null,
                     productImagesBase64: imagesBase64,
                     brand,
+                    customStyleId: selectedCustomStyleId,
                     customScript: scriptPreview,
                 }),
             });
@@ -540,59 +611,212 @@ export function ViralVideoStudio({
                 )}
             </div>
 
-            {/* 3. Modo Visual + Duração + Qualidade + Voz */}
-            <div className="grid sm:grid-cols-2 gap-3">
-                <div className="space-y-1.5">
+            {/* 3. Modo Visual + Estilos Clonados + Duração + Qualidade + Voz */}
+            <div className="space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <Label className="text-xs font-semibold uppercase tracking-wider text-slate-600">
-                        3. Estilo de Animação (Skill v3)
+                        3. Estilo de Vídeo, Narração &amp; Expressões
                     </Label>
-                    <div className="grid grid-cols-2 gap-2">
-                        <button
-                            type="button"
-                            onClick={() => {
-                                setMode("infinite-canvas");
-                                if (brand.accentColor === "#f5b935") {
-                                    setBrand((p) => ({ ...p, accentColor: "#10b981" }));
-                                }
-                            }}
-                            className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                                mode === "infinite-canvas"
-                                    ? "border-emerald-600 bg-emerald-50/70 dark:bg-emerald-950/30"
-                                    : "border-slate-200 dark:border-slate-800 hover:bg-muted/40"
-                            }`}
-                        >
-                            <div className="flex items-center gap-1.5 text-xs font-semibold">
-                                <Layers className="h-3.5 w-3.5 text-emerald-600" />
-                                Infinite Canvas
-                            </div>
-                            <p className="text-[10px] text-muted-foreground mt-0.5">
-                                Claro quadriculado, zoom, cabos e cards (ideal p/ produtos)
-                            </p>
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => {
-                                setMode("world-pan");
-                                if (brand.accentColor === "#10b981") {
-                                    setBrand((p) => ({ ...p, accentColor: "#f5b935" }));
-                                }
-                            }}
-                            className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                                mode === "world-pan"
-                                    ? "border-amber-500 bg-amber-50/70 dark:bg-amber-950/30"
-                                    : "border-slate-200 dark:border-slate-800 hover:bg-muted/40"
-                            }`}
-                        >
-                            <div className="flex items-center gap-1.5 text-xs font-semibold">
-                                <Compass className="h-3.5 w-3.5 text-amber-500" />
-                                World-Pan Dark
-                            </div>
-                            <p className="text-[10px] text-muted-foreground mt-0.5">
-                                Dark tech, parallax lateral, boneco SVG e cabines 1-2-3
-                            </p>
-                        </button>
-                    </div>
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setShowClonePanel((v) => !v)}
+                        className="h-7 text-xs gap-1.5 border-purple-500/40 text-purple-700 dark:text-purple-300 hover:bg-purple-500/10"
+                    >
+                        <CopyPlus className="h-3.5 w-3.5" />
+                        Copiar Modelo de Vídeo (Clonar Estilo)
+                    </Button>
                 </div>
+
+                {/* Painel de Clonagem de Vídeo de Referência */}
+                {showClonePanel && (
+                    <div className="rounded-xl border border-purple-500/30 bg-purple-500/5 p-3.5 space-y-3">
+                        <div className="space-y-0.5">
+                            <p className="text-xs font-semibold text-purple-800 dark:text-purple-300 flex items-center gap-1.5">
+                                <CopyPlus className="h-3.5 w-3.5" />
+                                Copiar Estilo de um Vídeo que Você Gostou
+                            </p>
+                            <p className="text-[11px] text-muted-foreground">
+                                Envie um vídeo de referência (Reels, TikTok ou Status, até 45 MB). A IA analisa os quadros visuais (cores, fundo, legenda) e transcreve a fala (ritmo, tom e expressões) para salvar como um modelo reutilizável!
+                            </p>
+                        </div>
+                        <div className="grid sm:grid-cols-2 gap-2.5">
+                            <div className="space-y-1">
+                                <Label className="text-[11px]">Nome do Modelo / Estilo</Label>
+                                <Input
+                                    value={cloneName}
+                                    onChange={(e) => setCloneName(e.target.value)}
+                                    placeholder="Ex.: Estilo Review Rápido, Estilo Tech Viral..."
+                                    className="h-8 text-xs bg-background"
+                                />
+                            </div>
+                            <div className="space-y-1">
+                                <Label className="text-[11px]">Vídeo de Referência (MP4 / MOV)</Label>
+                                <input
+                                    ref={cloneFileRef}
+                                    type="file"
+                                    accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm"
+                                    onChange={(e) => setCloneFile(e.target.files?.[0] || null)}
+                                    className="block w-full text-xs text-muted-foreground file:mr-2 file:py-1 file:px-2.5 file:rounded-md file:border file:border-input file:text-xs file:font-medium file:bg-background hover:file:bg-muted cursor-pointer"
+                                />
+                            </div>
+                        </div>
+                        <div className="flex items-center justify-end gap-2">
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => setShowClonePanel(false)}
+                                className="h-8 text-xs"
+                            >
+                                Cancelar
+                            </Button>
+                            <Button
+                                type="button"
+                                size="sm"
+                                disabled={cloningStyle || !cloneFile}
+                                onClick={() => void handleCloneStyle()}
+                                className="h-8 text-xs gap-1.5 bg-purple-600 hover:bg-purple-700 text-white"
+                            >
+                                {cloningStyle ? (
+                                    <>
+                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                        Analisando quadros, fala e expressões...
+                                    </>
+                                ) : (
+                                    <>
+                                        <Sparkles className="h-3.5 w-3.5" />
+                                        Analisar &amp; Salvar Modelo
+                                    </>
+                                )}
+                            </Button>
+                        </div>
+                    </div>
+                )}
+
+                {/* Grade de estilos: 2 oficiais + todos os clonados pelo cliente */}
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setSelectedCustomStyleId(null);
+                            setMode("infinite-canvas");
+                            if (brand.accentColor === "#f5b935") {
+                                setBrand((p) => ({ ...p, accentColor: "#10b981" }));
+                            }
+                        }}
+                        className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                            !selectedCustomStyleId && mode === "infinite-canvas"
+                                ? "border-emerald-600 bg-emerald-50/70 dark:bg-emerald-950/30 ring-1 ring-emerald-600/30"
+                                : "border-slate-200 dark:border-slate-800 hover:bg-muted/40"
+                        }`}
+                    >
+                        <div className="flex items-center gap-1.5 text-xs font-semibold">
+                            <Layers className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                            <span className="truncate">Infinite Canvas</span>
+                        </div>
+                        <p className="text-[10px] text-muted-foreground mt-0.5 line-clamp-2">
+                            Claro quadriculado, zoom, cabos e cards (ideal p/ produtos)
+                        </p>
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setSelectedCustomStyleId(null);
+                            setMode("world-pan");
+                            if (brand.accentColor === "#10b981") {
+                                setBrand((p) => ({ ...p, accentColor: "#f5b935" }));
+                            }
+                        }}
+                        className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                            !selectedCustomStyleId && mode === "world-pan"
+                                ? "border-amber-500 bg-amber-50/70 dark:bg-amber-950/30 ring-1 ring-amber-500/30"
+                                : "border-slate-200 dark:border-slate-800 hover:bg-muted/40"
+                        }`}
+                    >
+                        <div className="flex items-center gap-1.5 text-xs font-semibold">
+                            <Compass className="h-3.5 w-3.5 text-amber-500 shrink-0" />
+                            <span className="truncate">World-Pan Dark</span>
+                        </div>
+                        <p className="text-[10px] text-muted-foreground mt-0.5 line-clamp-2">
+                            Dark tech, parallax lateral, boneco SVG e cabines 1-2-3
+                        </p>
+                    </button>
+
+                    {customStyles.map((st) => {
+                        const isSel = selectedCustomStyleId === st.id;
+                        return (
+                            <div
+                                key={st.id}
+                                onClick={() => selectCustomStyle(st)}
+                                className={`group relative p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                                    isSel
+                                        ? "border-purple-600 bg-purple-50/70 dark:bg-purple-950/30 ring-1 ring-purple-600/30"
+                                        : "border-slate-200 dark:border-slate-800 hover:bg-muted/40"
+                                }`}
+                            >
+                                <div className="flex items-center justify-between gap-1">
+                                    <div className="flex items-center gap-1.5 min-w-0">
+                                        <span
+                                            className="h-3 w-3 rounded-full shrink-0 border border-black/20"
+                                            style={{ backgroundColor: st.accentColor }}
+                                        />
+                                        <span className="text-xs font-semibold truncate">{st.name}</span>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            void handleDeleteCustomStyle(st.id);
+                                        }}
+                                        className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-red-500/15 text-muted-foreground hover:text-red-600 transition-opacity"
+                                        title="Excluir estilo"
+                                    >
+                                        <Trash2 className="h-3 w-3" />
+                                    </button>
+                                </div>
+                                <p className="text-[10px] text-muted-foreground mt-0.5 line-clamp-2">
+                                    {st.description}
+                                </p>
+                            </div>
+                        );
+                    })}
+                </div>
+
+                {/* Resumo do DNA do estilo clonado ativo */}
+                {selectedCustomStyleId && (() => {
+                    const activeSt = customStyles.find((s) => s.id === selectedCustomStyleId);
+                    if (!activeSt) return null;
+                    return (
+                        <div className="rounded-lg border border-purple-500/25 bg-purple-500/5 px-3 py-2 text-[11px] space-y-1">
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                                <span className="font-semibold text-purple-800 dark:text-purple-300">
+                                    🧬 Modelo ativo: {activeSt.name} (~{activeSt.pacingWpm} pal/min • {activeSt.theme === "dark" ? "Dark" : "Claro"})
+                                </span>
+                                <div className="flex items-center gap-1">
+                                    {[activeSt.bgColor, activeSt.cardBgColor, activeSt.accentColor].map((c, i) => (
+                                        <span
+                                            key={i}
+                                            className="h-3.5 w-3.5 rounded-full border border-black/20"
+                                            style={{ backgroundColor: c }}
+                                            title={c}
+                                        />
+                                    ))}
+                                </div>
+                            </div>
+                            <p className="text-muted-foreground">
+                                <strong>Narração:</strong> {activeSt.narrationTone}
+                            </p>
+                            {activeSt.signatureExpressions.length > 0 && (
+                                <p className="text-muted-foreground">
+                                    <strong>Expressões:</strong> {activeSt.signatureExpressions.join(" • ")}
+                                </p>
+                            )}
+                        </div>
+                    );
+                })()}
 
                 <div className="grid grid-cols-3 gap-2">
                     <div className="space-y-1">
