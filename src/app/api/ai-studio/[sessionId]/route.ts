@@ -32,7 +32,7 @@ export interface AiStudioMediaItem {
 
 function getStudioDir(sessionId: string): string {
     const safeSession = sessionId.replace(/[^a-zA-Z0-9_-]/g, "");
-    return path.join(process.cwd(), "public", "ai-studio", safeSession);
+    return path.join(process.cwd(), "data", "ai-studio", safeSession);
 }
 
 function buildFileUrl(sessionId: string, filename: string): string {

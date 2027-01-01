@@ -153,6 +153,34 @@ export async function runMediaRetentionCleanup(force = false): Promise<{
             // diretório pode não existir ainda
         }
 
+        // 4. Limpeza automática de vídeos/mídias temporárias do Estúdio IA (> 24h sem Google Drive)
+        const AI_STUDIO_DIR = path.join(process.cwd(), "data", "ai-studio");
+        const aiStudioRetentionHours = Math.max(6, Number(process.env.AI_STUDIO_RETENTION_HOURS) || 24);
+        const aiStudioCutoffMs = now - aiStudioRetentionHours * 60 * 60 * 1000;
+        try {
+            const sessionDirs = await fs.readdir(AI_STUDIO_DIR);
+            for (const sDir of sessionDirs) {
+                const fullSessionDir = path.join(AI_STUDIO_DIR, sDir);
+                const files = await fs.readdir(fullSessionDir).catch(() => []);
+                for (const fname of files) {
+                    if (fname === "index.json") continue;
+                    const fpath = path.join(fullSessionDir, fname);
+                    try {
+                        const st = await fs.stat(fpath);
+                        if (st.isFile() && st.mtimeMs < aiStudioCutoffMs) {
+                            await fs.unlink(fpath);
+                            deletedFiles += 1;
+                            freedBytes += st.size || 0;
+                        }
+                    } catch {
+                        // ignora
+                    }
+                }
+            }
+        } catch {
+            // diretório pode não existir ainda
+        }
+
         const freedMb = Math.round((freedBytes / (1024 * 1024)) * 10) / 10;
         if (deletedFiles > 0) {
             logger.info(

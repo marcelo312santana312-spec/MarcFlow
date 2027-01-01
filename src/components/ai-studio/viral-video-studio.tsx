@@ -25,6 +25,10 @@ import {
     Compass,
     CopyPlus,
     Trash2,
+    Cloud,
+    CloudOff,
+    ExternalLink,
+    FolderOpen,
 } from "lucide-react";
 import type {
     ViralVideoBrandConfig,
@@ -52,6 +56,16 @@ interface StudioMediaItem {
 interface LibraryOption {
     id: string;
     name: string;
+}
+
+interface DriveStatusState {
+    connected: boolean;
+    accountEmail: string | null;
+    accountName: string | null;
+    folderUrl: string | null;
+    folderId: string | null;
+    googleOAuthReady: boolean;
+    redirectUri: string;
 }
 
 const ACCENT_PRESETS = ["#10b981", "#f5b935", "#ff4757", "#3b82f6", "#8b5cf6", "#ec4899"];
@@ -94,6 +108,11 @@ export function ViralVideoStudio({
     });
     const [showBrandBox, setShowBrandBox] = useState(false);
 
+    const [driveStatus, setDriveStatus] = useState<DriveStatusState | null>(null);
+    const [driveFolderInput, setDriveFolderInput] = useState("");
+    const [savingDriveFolder, setSavingDriveFolder] = useState(false);
+    const [disconnectingDrive, setDisconnectingDrive] = useState(false);
+
     const [fetchingProduct, setFetchingProduct] = useState(false);
     const [previewingScript, setPreviewingScript] = useState(false);
     const [scriptPreview, setScriptPreview] = useState<ViralVideoScript | null>(null);
@@ -116,6 +135,10 @@ export function ViralVideoStudio({
             if (data.status) {
                 if (data.brand) setBrand(data.brand);
                 if (Array.isArray(data.styles)) setCustomStyles(data.styles);
+                if (data.drive) {
+                    setDriveStatus(data.drive);
+                    setDriveFolderInput(data.drive.folderUrl || "");
+                }
                 if (Array.isArray(data.jobs)) {
                     setJobs(data.jobs);
                     const running = data.jobs.find(
@@ -138,6 +161,67 @@ export function ViralVideoStudio({
     useEffect(() => {
         void loadInitial();
     }, [loadInitial]);
+
+    // Feedback quando retorna do OAuth do Google Drive
+    useEffect(() => {
+        if (typeof window === "undefined") return;
+        const params = new URLSearchParams(window.location.search);
+        const driveFlag = params.get("drive");
+        if (!driveFlag) return;
+        if (driveFlag === "connected") {
+            toast.success("Google Drive conectado! Cole o link da sua pasta para salvar vídeos lá automaticamente.");
+            void loadInitial();
+        } else if (driveFlag === "not_configured") {
+            toast.error("GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET não configurados no servidor.");
+        } else if (driveFlag === "error") {
+            toast.error("Falha ao conectar Google Drive. Verifique a URL de redirect no Google Cloud.");
+        }
+        params.delete("drive");
+        const cleanUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ""}`;
+        window.history.replaceState({}, "", cleanUrl);
+    }, [loadInitial]);
+
+    const handleSaveDriveFolder = async () => {
+        if (!sessionId) return;
+        setSavingDriveFolder(true);
+        try {
+            const res = await fetch(`/api/ai-studio/${sessionId}/viral-video`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ action: "save-drive-folder", folderUrl: driveFolderInput.trim() }),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || "Erro ao salvar pasta do Drive");
+            if (data.drive) setDriveStatus(data.drive);
+            toast.success(data.message || "Pasta do Google Drive salva!");
+        } catch (err: any) {
+            toast.error(err?.message || "Erro ao salvar pasta do Drive.");
+        } finally {
+            setSavingDriveFolder(false);
+        }
+    };
+
+    const handleDisconnectDrive = async () => {
+        if (!sessionId) return;
+        setDisconnectingDrive(true);
+        try {
+            const res = await fetch(`/api/ai-studio/${sessionId}/viral-video`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ action: "disconnect-drive" }),
+            });
+            const data = await res.json();
+            if (data.drive) {
+                setDriveStatus(data.drive);
+                setDriveFolderInput("");
+            }
+            toast.success("Google Drive desconectado.");
+        } catch {
+            toast.error("Erro ao desconectar Google Drive.");
+        } finally {
+            setDisconnectingDrive(false);
+        }
+    };
 
     // Polling leve enquanto há job em andamento
     useEffect(() => {
@@ -406,6 +490,77 @@ export function ViralVideoStudio({
                     <Palette className="h-3.5 w-3.5" />
                     Marca ({brand.badgeInitials})
                 </Button>
+            </div>
+
+            {/* Armazenamento no Google Drive do Cliente (Zero uso de disco no servidor) */}
+            <div className="rounded-xl border border-sky-500/25 bg-sky-500/5 p-3.5 space-y-2.5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="space-y-0.5">
+                        <p className="text-xs font-semibold text-sky-900 dark:text-sky-300 flex items-center gap-1.5">
+                            <Cloud className="h-3.5 w-3.5" />
+                            {driveStatus?.connected
+                                ? `Google Drive Conectado (${driveStatus.accountEmail || "Conta Google"})`
+                                : "Salvar Vídeos Direto no Seu Google Drive"}
+                        </p>
+                        <p className="text-[11px] text-muted-foreground">
+                            {driveStatus?.connected
+                                ? "Todo vídeo gerado vai automaticamente para a sua pasta do Google Drive (com .txt de link/legenda) sem ocupar espaço no servidor."
+                                : "Conecte seu Google Drive e cole o link da pasta para guardar seus vídeos lá. Sem Drive conectado, vídeos ficam disponíveis por 24h no servidor."}
+                        </p>
+                    </div>
+                    {driveStatus?.connected ? (
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={disconnectingDrive}
+                            onClick={() => void handleDisconnectDrive()}
+                            className="h-8 text-xs gap-1.5 shrink-0 text-red-600 hover:text-red-700"
+                        >
+                            {disconnectingDrive ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CloudOff className="h-3.5 w-3.5" />}
+                            Desconectar Drive
+                        </Button>
+                    ) : (
+                        <Button
+                            type="button"
+                            size="sm"
+                            disabled={!sessionId}
+                            onClick={() => {
+                                if (!sessionId) return;
+                                window.location.href = `/api/google-drive/connect?sessionId=${encodeURIComponent(sessionId)}`;
+                            }}
+                            className="h-8 text-xs gap-1.5 shrink-0 bg-sky-600 hover:bg-sky-700 text-white"
+                        >
+                            <Cloud className="h-3.5 w-3.5" />
+                            Conectar Google Drive
+                        </Button>
+                    )}
+                </div>
+
+                {driveStatus?.connected && (
+                    <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                        <div className="relative flex-1">
+                            <FolderOpen className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            <Input
+                                value={driveFolderInput}
+                                onChange={(e) => setDriveFolderInput(e.target.value)}
+                                placeholder="Cole o link da pasta do Google Drive (ex.: https://drive.google.com/drive/folders/...)"
+                                className="h-8 pl-8 text-xs bg-background"
+                            />
+                        </div>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            disabled={savingDriveFolder}
+                            onClick={() => void handleSaveDriveFolder()}
+                            className="h-8 text-xs shrink-0"
+                        >
+                            {savingDriveFolder ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" /> : null}
+                            Salvar Pasta
+                        </Button>
+                    </div>
+                )}
             </div>
 
             {/* Personalização da Marca (por cliente do SaaS) */}
@@ -949,71 +1104,91 @@ export function ViralVideoStudio({
 
                     {activeJob.status === "done" && activeJob.resultItem && (
                         <div className="pt-2 border-t flex flex-col sm:flex-row sm:items-center gap-2">
-                            {libraries.length > 0 && (
-                                <div className="flex items-center gap-1.5 flex-1">
-                                    <select
-                                        value={selectedLibraryId}
-                                        onChange={(e) => setSelectedLibraryId(e.target.value)}
-                                        className="h-8 rounded-lg border bg-background px-2 text-xs flex-1 min-w-0"
+                            {activeJob.resultItem.savedToDrive && activeJob.resultItem.driveWebViewLink ? (
+                                <div className="flex items-center justify-between gap-2 w-full flex-wrap">
+                                    <span className="text-xs text-sky-700 dark:text-sky-300 font-medium flex items-center gap-1.5">
+                                        <Cloud className="h-4 w-4" />
+                                        Salvo automaticamente no seu Google Drive (0 MB no servidor)
+                                    </span>
+                                    <a
+                                        href={activeJob.resultItem.driveWebViewLink}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold"
                                     >
-                                        {libraries.map((lib) => (
-                                            <option key={lib.id} value={lib.id}>
-                                                {lib.name}
-                                            </option>
-                                        ))}
-                                    </select>
-                                    <Button
-                                        type="button"
-                                        size="sm"
-                                        disabled={sendingAutoId === activeJob.id}
-                                        onClick={() => void handleSendToAutoPilot(activeJob)}
-                                        className="h-8 text-xs gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white shrink-0"
-                                    >
-                                        {sendingAutoId === activeJob.id ? (
-                                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                        ) : (
-                                            <Rocket className="h-3.5 w-3.5" />
-                                        )}
-                                        Enviar p/ Máquina de Vendas
-                                    </Button>
+                                        <ExternalLink className="h-3.5 w-3.5" />
+                                        Abrir no Google Drive
+                                    </a>
                                 </div>
+                            ) : (
+                                <>
+                                    {libraries.length > 0 && (
+                                        <div className="flex items-center gap-1.5 flex-1">
+                                            <select
+                                                value={selectedLibraryId}
+                                                onChange={(e) => setSelectedLibraryId(e.target.value)}
+                                                className="h-8 rounded-lg border bg-background px-2 text-xs flex-1 min-w-0"
+                                            >
+                                                {libraries.map((lib) => (
+                                                    <option key={lib.id} value={lib.id}>
+                                                        {lib.name}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                disabled={sendingAutoId === activeJob.id}
+                                                onClick={() => void handleSendToAutoPilot(activeJob)}
+                                                className="h-8 text-xs gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white shrink-0"
+                                            >
+                                                {sendingAutoId === activeJob.id ? (
+                                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                                ) : (
+                                                    <Rocket className="h-3.5 w-3.5" />
+                                                )}
+                                                Enviar p/ Máquina de Vendas
+                                            </Button>
+                                        </div>
+                                    )}
+                                    <div className="flex items-center gap-1.5">
+                                        {onSendWhatsapp && (
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="outline"
+                                                className="h-8 text-xs gap-1"
+                                                onClick={() =>
+                                                    activeJob.resultItem &&
+                                                    onSendWhatsapp({
+                                                        id: activeJob.resultItem.id,
+                                                        type: "video",
+                                                        prompt: activeJob.resultItem.title,
+                                                        caption: activeJob.resultItem.caption,
+                                                        model: activeJob.mode,
+                                                        aspectRatio: "9:16",
+                                                        filename: activeJob.resultItem.filename,
+                                                        url: activeJob.resultItem.url,
+                                                        localPath: activeJob.resultItem.localPath,
+                                                        createdAt: activeJob.finishedAt || new Date().toISOString(),
+                                                    })
+                                                }
+                                            >
+                                                <Send className="h-3.5 w-3.5" />
+                                                WhatsApp
+                                            </Button>
+                                        )}
+                                        <a
+                                            href={activeJob.resultItem.url}
+                                            download={activeJob.resultItem.filename}
+                                            className="inline-flex items-center gap-1 h-8 px-2.5 rounded-md border text-xs font-medium hover:bg-muted"
+                                        >
+                                            <Download className="h-3.5 w-3.5" />
+                                            MP4
+                                        </a>
+                                    </div>
+                                </>
                             )}
-                            <div className="flex items-center gap-1.5">
-                                {onSendWhatsapp && (
-                                    <Button
-                                        type="button"
-                                        size="sm"
-                                        variant="outline"
-                                        className="h-8 text-xs gap-1"
-                                        onClick={() =>
-                                            activeJob.resultItem &&
-                                            onSendWhatsapp({
-                                                id: activeJob.resultItem.id,
-                                                type: "video",
-                                                prompt: activeJob.resultItem.title,
-                                                caption: activeJob.resultItem.caption,
-                                                model: activeJob.mode,
-                                                aspectRatio: "9:16",
-                                                filename: activeJob.resultItem.filename,
-                                                url: activeJob.resultItem.url,
-                                                localPath: activeJob.resultItem.localPath,
-                                                createdAt: activeJob.finishedAt || new Date().toISOString(),
-                                            })
-                                        }
-                                    >
-                                        <Send className="h-3.5 w-3.5" />
-                                        WhatsApp
-                                    </Button>
-                                )}
-                                <a
-                                    href={activeJob.resultItem.url}
-                                    download={activeJob.resultItem.filename}
-                                    className="inline-flex items-center gap-1 h-8 px-2.5 rounded-md border text-xs font-medium hover:bg-muted"
-                                >
-                                    <Download className="h-3.5 w-3.5" />
-                                    MP4
-                                </a>
-                            </div>
                         </div>
                     )}
                 </div>
@@ -1044,27 +1219,41 @@ export function ViralVideoStudio({
                                 </div>
                                 {j.status === "done" && j.resultItem && (
                                     <div className="flex items-center gap-1 shrink-0">
-                                        {libraries.length > 0 && (
-                                            <Button
-                                                type="button"
-                                                size="sm"
-                                                variant="secondary"
-                                                disabled={sendingAutoId === j.id}
-                                                onClick={() => void handleSendToAutoPilot(j)}
-                                                className="h-7 text-[11px] gap-1"
+                                        {j.resultItem.savedToDrive && j.resultItem.driveWebViewLink ? (
+                                            <a
+                                                href={j.resultItem.driveWebViewLink}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="inline-flex items-center gap-1 h-7 px-2 rounded-md bg-sky-600/15 text-sky-700 dark:text-sky-300 text-[11px] font-medium hover:bg-sky-600/25"
                                             >
-                                                <Rocket className="h-3 w-3" />
-                                                Máquina
-                                            </Button>
+                                                <Cloud className="h-3 w-3" />
+                                                Drive
+                                            </a>
+                                        ) : (
+                                            <>
+                                                {libraries.length > 0 && (
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant="secondary"
+                                                        disabled={sendingAutoId === j.id}
+                                                        onClick={() => void handleSendToAutoPilot(j)}
+                                                        className="h-7 text-[11px] gap-1"
+                                                    >
+                                                        <Rocket className="h-3 w-3" />
+                                                        Máquina
+                                                    </Button>
+                                                )}
+                                                <a
+                                                    href={j.resultItem.url}
+                                                    download={j.resultItem.filename}
+                                                    className="inline-flex items-center justify-center h-7 w-7 rounded-md border hover:bg-muted"
+                                                    title="Baixar MP4"
+                                                >
+                                                    <Download className="h-3 w-3" />
+                                                </a>
+                                            </>
                                         )}
-                                        <a
-                                            href={j.resultItem.url}
-                                            download={j.resultItem.filename}
-                                            className="inline-flex items-center justify-center h-7 w-7 rounded-md border hover:bg-muted"
-                                            title="Baixar MP4"
-                                        >
-                                            <Download className="h-3 w-3" />
-                                        </a>
                                     </div>
                                 )}
                             </div>

@@ -134,5 +134,8 @@ export interface ViralVideoJobState {
         caption: string;
         productUrl?: string | null;
         priceText?: string | null;
+        savedToDrive?: boolean;
+        driveFileId?: string | null;
+        driveWebViewLink?: string | null;
     };
 }

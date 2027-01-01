@@ -7,6 +7,7 @@ import { generateViralVideoScript } from "./script-generator";
 import { extractWordTimestamps, mixNarrationWithSfx, synthesizeViralNarration } from "./audio-pipeline";
 import { buildViralVideoHtml } from "./templates";
 import { renderHtmlToMp4 } from "./renderer";
+import { uploadViralVideoToSessionDrive } from "@/modules/google-drive/uploader";
 import type { ViralVideoJobInput, ViralVideoJobState } from "./types";
 
 const MAX_HISTORY_PER_SESSION = 15;
@@ -27,7 +28,7 @@ const queue = (gViral.__viralVideoQueue ??= []);
 
 function getStudioDir(sessionId: string): string {
     const safeSession = sessionId.replace(/[^a-zA-Z0-9_-]/g, "");
-    return path.join(process.cwd(), "public", "ai-studio", safeSession);
+    return path.join(process.cwd(), "data", "ai-studio", safeSession);
 }
 
 function buildFileUrl(sessionId: string, filename: string): string {
@@ -263,27 +264,61 @@ async function processNextInQueue() {
 
         const stat = await fs.stat(outputMp4Path);
         const itemId = `viral_${Date.now()}`;
-        const localPath = `public/ai-studio/${input.sessionId.replace(/[^a-zA-Z0-9_-]/g, "")}/${filename}`;
-        const url = buildFileUrl(input.sessionId, filename);
+        const localPath = `data/ai-studio/${input.sessionId.replace(/[^a-zA-Z0-9_-]/g, "")}/${filename}`;
+        let finalUrl = buildFileUrl(input.sessionId, filename);
+        let savedToDrive = false;
+        let driveFileId: string | null = null;
+        let driveWebViewLink: string | null = null;
 
-        await appendToAiStudioGallery(input.sessionId, {
-            id: itemId,
-            prompt: script.title,
-            caption: script.caption,
-            model: input.mode === "infinite-canvas" ? "viral-infinite-canvas" : "viral-world-pan",
-            filename,
-            localPath,
-        });
+        // Se o cliente conectou Google Drive, envia o MP4 (+ .txt sidecar) para o Drive e libera espaço do servidor!
+        try {
+            updateJob(jobId, {
+                progress: 98,
+                stepLabel: "Enviando vídeo para o Google Drive (se conectado)...",
+            });
+            const mp4Buf = await fs.readFile(outputMp4Path);
+            const driveRes = await uploadViralVideoToSessionDrive({
+                sessionId: input.sessionId,
+                mp4Buffer: mp4Buf,
+                title: script.title,
+                caption: script.caption,
+                productUrl: input.productUrl,
+                priceText: input.priceText,
+            });
+            if (driveRes.uploaded && driveRes.webViewLink) {
+                savedToDrive = true;
+                driveFileId = driveRes.fileId || null;
+                driveWebViewLink = driveRes.webViewLink;
+                finalUrl = driveRes.webViewLink;
+                // Apaga o MP4 pesado do servidor Azure — fica 100% no Google Drive do cliente!
+                await fs.unlink(outputMp4Path).catch(() => {});
+            }
+        } catch (driveErr: any) {
+            logger.warn("ViralVideo", `Upload para Drive falhou (mantendo cópia 24h local): ${driveErr?.message || driveErr}`);
+        }
+
+        if (!savedToDrive) {
+            await appendToAiStudioGallery(input.sessionId, {
+                id: itemId,
+                prompt: script.title,
+                caption: script.caption,
+                model: input.mode === "infinite-canvas" ? "viral-infinite-canvas" : "viral-world-pan",
+                filename,
+                localPath,
+            });
+        }
 
         updateJob(jobId, {
             status: "done",
             progress: 100,
-            stepLabel: "Vídeo viral pronto!",
+            stepLabel: savedToDrive
+                ? "Vídeo salvo no seu Google Drive! (0 MB no servidor)"
+                : "Vídeo viral pronto! (Disponível no servidor por 24h)",
             finishedAt: new Date().toISOString(),
             resultItem: {
                 id: itemId,
                 filename,
-                url,
+                url: finalUrl,
                 localPath,
                 durationSec: Number(totalDurationSec.toFixed(1)),
                 sizeBytes: stat.size,
@@ -291,6 +326,9 @@ async function processNextInQueue() {
                 caption: script.caption,
                 productUrl: input.productUrl || null,
                 priceText: input.priceText || null,
+                savedToDrive,
+                driveFileId,
+                driveWebViewLink,
             },
         });
 

@@ -35,13 +35,15 @@ export async function GET(
             return NextResponse.json({ status: false, message: "Tipo de arquivo não permitido" }, { status: 403 });
         }
 
-        const baseDir = path.resolve(process.cwd(), "public", "ai-studio", safeSession);
-        const filePath = path.resolve(baseDir, safeFile);
-        if (!filePath.startsWith(baseDir + path.sep)) {
+        const primaryDir = path.resolve(process.cwd(), "data", "ai-studio", safeSession);
+        const legacyDir = path.resolve(process.cwd(), "public", "ai-studio", safeSession);
+        const primaryPath = path.resolve(primaryDir, safeFile);
+        const legacyPath = path.resolve(legacyDir, safeFile);
+        if (!primaryPath.startsWith(primaryDir + path.sep) || !legacyPath.startsWith(legacyDir + path.sep)) {
             return NextResponse.json({ status: false, message: "Caminho inválido" }, { status: 400 });
         }
 
-        const buffer = await fs.readFile(filePath);
+        const buffer = await fs.readFile(primaryPath).catch(() => fs.readFile(legacyPath));
 
         return new NextResponse(new Uint8Array(buffer), {
             status: 200,

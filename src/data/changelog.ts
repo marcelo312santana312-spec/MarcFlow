@@ -16,6 +16,24 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.21.2",
+        date: "2027-01-01",
+        title: "Estúdio IA: Salvar Vídeos Direto no Google Drive do Cliente + Auto-Limpeza 24h",
+        summary: "Cada cliente agora pode conectar seu próprio Google Drive e colar o link da pasta para receber os vídeos virais automaticamente lá (sem ocupar espaço no servidor), além de limpeza automática de 24h para arquivos temporários.",
+        items: [
+            {
+                category: "feature",
+                title: "Upload automático para o Google Drive do cliente (escopo seguro drive.file)",
+                description: "Conecte o Google Drive na aba Vídeos Virais e cole o link da pasta desejada: ao terminar o render, o MP4 e o arquivo .txt com link/legenda são enviados direto para o Drive do cliente e removidos imediatamente do servidor.",
+            },
+            {
+                category: "improvement",
+                title: "Volume persistente (/app/data/ai-studio) + retenção automática de 24h",
+                description: "Mídias geradas sem Google Drive conectado ficam em volume persistente por 24 horas para download ou envio à Máquina de Vendas e são removidas automaticamente após esse prazo para proteger o disco.",
+            },
+        ],
+    },
+    {
         version: "v2.21.1",
         date: "2027-01-01",
         title: "Estúdio IA: Copiar / Clonar Modelo de Vídeo de Referência (Visual + Narração + Expressões)",

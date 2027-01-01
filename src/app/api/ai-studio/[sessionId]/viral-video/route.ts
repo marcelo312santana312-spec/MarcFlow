@@ -10,6 +10,10 @@ import { fetchProductMetadataForVideo, generateViralVideoScript } from "@/module
 import { analyzeAndCloneVideoStyle } from "@/modules/viral-video/style-cloner";
 import { enqueueViralVideoJob, getViralVideoJob, listViralVideoJobs } from "@/modules/viral-video/job-manager";
 import { resolveChromiumExecutablePath } from "@/modules/viral-video/renderer";
+import {
+    extractPublicDriveStatus,
+    parseGoogleDriveFolderId,
+} from "@/modules/google-drive/uploader";
 import type {
     ViralVideoBrandConfig,
     ViralVideoCustomStyle,
@@ -111,6 +115,7 @@ export async function GET(
         status: true,
         brand: resolved?.savedBrand || DEFAULT_BRAND,
         styles: resolved?.savedStyles || [],
+        drive: extractPublicDriveStatus(resolved?.session?.config),
         jobs: listViralVideoJobs(sessionId),
         libraries,
         chromiumReady: Boolean(resolveChromiumExecutablePath()),
@@ -179,6 +184,56 @@ export async function POST(
 
     const body = await request.json().catch(() => ({}));
     const action = String(body.action || "");
+
+    // Salvar link/ID da pasta do Google Drive do cliente
+    if (action === "save-drive-folder") {
+        const folderUrl = String(body.folderUrl || "").trim();
+        const folderId = folderUrl ? parseGoogleDriveFolderId(folderUrl) : null;
+        if (folderUrl && !folderId) {
+            return NextResponse.json(
+                { error: "Link da pasta do Google Drive inválido. Cole a URL completa da pasta (drive.google.com/drive/folders/...)." },
+                { status: 400 }
+            );
+        }
+        const currentConfig =
+            resolved.session.config && typeof resolved.session.config === "object"
+                ? { ...(resolved.session.config as Record<string, any>) }
+                : {};
+        currentConfig.googleDrive = {
+            ...(currentConfig.googleDrive || {}),
+            folderUrl: folderUrl || null,
+            folderId,
+        };
+        await prisma.session.update({
+            where: { id: resolved.session.id },
+            data: { config: currentConfig },
+        });
+        return NextResponse.json({
+            status: true,
+            drive: extractPublicDriveStatus(currentConfig),
+            message: folderId
+                ? "Pasta do Google Drive salva! Novos vídeos irão direto para ela (0 MB no servidor)."
+                : "Pasta limpa — novos vídeos serão salvos na raiz do seu Google Drive.",
+        });
+    }
+
+    // Desconectar Google Drive da sessão
+    if (action === "disconnect-drive") {
+        const currentConfig =
+            resolved.session.config && typeof resolved.session.config === "object"
+                ? { ...(resolved.session.config as Record<string, any>) }
+                : {};
+        delete currentConfig.googleDrive;
+        await prisma.session.update({
+            where: { id: resolved.session.id },
+            data: { config: currentConfig },
+        });
+        return NextResponse.json({
+            status: true,
+            drive: extractPublicDriveStatus(currentConfig),
+            message: "Google Drive desconectado desta sessão.",
+        });
+    }
 
     // Excluir um estilo clonado
     if (action === "delete-style") {
@@ -337,8 +392,9 @@ export async function POST(
         }
 
         const safeSession = sessionId.replace(/[^a-zA-Z0-9_-]/g, "");
-        const sourcePath = path.join(process.cwd(), "public", "ai-studio", safeSession, filename);
-        const buf = await fs.readFile(sourcePath).catch(() => null);
+        const primaryPath = path.join(process.cwd(), "data", "ai-studio", safeSession, filename);
+        const legacyPath = path.join(process.cwd(), "public", "ai-studio", safeSession, filename);
+        const buf = await fs.readFile(primaryPath).catch(() => fs.readFile(legacyPath).catch(() => null));
         if (!buf) {
             return NextResponse.json({ error: "Arquivo de vídeo não encontrado na galeria." }, { status: 404 });
         }
