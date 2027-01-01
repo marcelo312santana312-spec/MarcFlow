@@ -169,6 +169,25 @@ export class WhatsAppManager {
         if (!instance) throw new Error("Instance not found or not running");
         return await instance.requestPairingCode(phoneNumber);
     }
+
+    /**
+     * Encerra todos os sockets do WhatsApp de forma limpa durante desligamento/deploy (SIGTERM),
+     * preservando credenciais e mantendo o status no banco para reconexão automática no próximo boot.
+     */
+    async shutdownAllForExit() {
+        const list = Array.from(this.sessions.values());
+        logger.info("Manager", `Graceful shutdown: encerrando ${list.length} sessão(ões) WhatsApp sem alterar status...`);
+        await Promise.allSettled(
+            list.map(async (inst) => {
+                try {
+                    await inst.shutdown();
+                } catch (e) {
+                    logger.warn("Manager", `Erro ao encerrar sessão ${inst.sessionId} no shutdown:`, e);
+                }
+            })
+        );
+        this.sessions.clear();
+    }
 }
 
 const globalForWhatsapp = global as unknown as { waManager: WhatsAppManager };

@@ -17,10 +17,15 @@ export interface ChangelogRelease {
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
         version: "v2.20.4",
-        date: "2026-12-31",
-        title: "Transcrição de Áudio: Groq Whisper como Padrão e Logs Mais Limpos",
-        summary: "Groq Whisper (whisper-large-v3-turbo) agora é o provedor principal de transcrição de áudios do WhatsApp, eliminando atrasos e erros HTTP 402 do OpenRouter.",
+        date: "2027-01-01",
+        title: "Groq Whisper Padrão, Graceful Shutdown em Deploys e Logs Mais Limpos",
+        summary: "Groq Whisper (whisper-large-v3-turbo) agora é o provedor principal de transcrição de áudios, e o servidor passa a executar Graceful Shutdown seguro em deploys para proteger as sessões do WhatsApp.",
         items: [
+            {
+                category: "improvement",
+                title: "Graceful Shutdown (SIGTERM) para deploys sem corromper sessões WhatsApp",
+                description: "Antes de encerrar o container durante atualizações, o servidor agora fecha todos os WebSockets do WhatsApp de forma limpa, preserva credenciais/status e aguarda finalizar gravações pendentes no banco (AuthState), reduzindo o risco de Bad MAC ou desconexões em restarts.",
+            },
             {
                 category: "improvement",
                 title: "Groq Whisper definido como padrão nº 1 para transcrição de áudios",

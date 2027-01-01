@@ -8,6 +8,7 @@ import next from "next";
 import { Server } from "socket.io";
 import { setupSocket } from "./socket";
 import { waManager } from "../modules/whatsapp/manager";
+import { prisma } from "../lib/prisma";
 import { logger } from "../lib/logger";
 import pkg from "../../package.json";
 
@@ -97,6 +98,37 @@ app.prepare().then(() => {
 
   server.listen(port, () => {
     logger.banner(pkg.name.toUpperCase(), pkg.version, port);
-
   });
+
+  // Graceful Shutdown (SIGTERM / SIGINT): fecha sockets WhatsApp e aguarda flush do AuthState antes de encerrar
+  let isShuttingDown = false;
+  const handleGracefulShutdown = async (signal: string) => {
+    if (isShuttingDown) return;
+    isShuttingDown = true;
+    logger.warn("Server", `Sinal ${signal} recebido. Iniciando Graceful Shutdown seguro...`);
+
+    // Timeout de segurança para nunca travar o docker stop
+    const forceTimer = setTimeout(() => {
+      logger.warn("Server", "Graceful Shutdown atingiu tempo limite (7s). Encerrando processo.");
+      process.exit(0);
+    }, 7_000);
+    forceTimer.unref();
+
+    try {
+      server.close();
+      io.close();
+      await waManager.shutdownAllForExit();
+      // Breve janela para finalizar upserts pendentes de AuthState/Message no MySQL
+      await new Promise((r) => setTimeout(r, 600));
+      await prisma.$disconnect().catch(() => {});
+      logger.success("Server", "Graceful Shutdown concluído com segurança.");
+    } catch (err) {
+      logger.error("Server", "Erro durante Graceful Shutdown:", err);
+    } finally {
+      process.exit(0);
+    }
+  };
+
+  process.once("SIGTERM", () => void handleGracefulShutdown("SIGTERM"));
+  process.once("SIGINT", () => void handleGracefulShutdown("SIGINT"));
 });
