@@ -89,7 +89,7 @@ export function ViralVideoStudio({
     onVideoCreated?: (item: StudioMediaItem) => void;
     onSendWhatsapp?: (item: StudioMediaItem) => void;
 }) {
-    const [mode, setMode] = useState<ViralVideoMode>("infinite-canvas");
+    const [mode, setMode] = useState<ViralVideoMode>("before-after");
     const [customStyles, setCustomStyles] = useState<ViralVideoCustomStyle[]>([]);
     const [selectedCustomStyleId, setSelectedCustomStyleId] = useState<string | null>(null);
     const [showClonePanel, setShowClonePanel] = useState(false);
@@ -936,14 +936,39 @@ export function ViralVideoStudio({
                     </div>
                 )}
 
-                {/* Grade de estilos: 2 oficiais + todos os clonados pelo cliente */}
+                {/* Grade de estilos: 3 oficiais (Antes vs Depois Pro como padrão) + estilos clonados */}
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                     <button
                         type="button"
                         onClick={() => {
                             setSelectedCustomStyleId(null);
+                            setMode("before-after");
+                            setBrand((p) => ({ ...p, accentColor: "#facc15" }));
+                        }}
+                        className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                            !selectedCustomStyleId && mode === "before-after"
+                                ? "border-yellow-500 bg-yellow-50/70 dark:bg-yellow-950/30 ring-1 ring-yellow-500/40"
+                                : "border-slate-200 dark:border-slate-800 hover:bg-muted/40"
+                        }`}
+                    >
+                        <div className="flex items-center gap-1.5 text-xs font-semibold">
+                            <Sparkles className="h-3.5 w-3.5 text-yellow-500 shrink-0" />
+                            <span className="truncate">Antes vs Depois Pro</span>
+                            <Badge className="text-[9px] px-1 py-0 h-4 bg-yellow-500 text-black hover:bg-yellow-500">
+                                PADRÃO
+                            </Badge>
+                        </div>
+                        <p className="text-[10px] text-muted-foreground mt-0.5 line-clamp-2">
+                            Dark + grade 3D, timer circular, carrossel ANTES×DEPOIS, avatar pixel falando e CTA Direct
+                        </p>
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setSelectedCustomStyleId(null);
                             setMode("infinite-canvas");
-                            if (brand.accentColor === "#f5b935") {
+                            if (brand.accentColor === "#f5b935" || brand.accentColor === "#facc15") {
                                 setBrand((p) => ({ ...p, accentColor: "#10b981" }));
                             }
                         }}
@@ -983,31 +1008,6 @@ export function ViralVideoStudio({
                         </div>
                         <p className="text-[10px] text-muted-foreground mt-0.5 line-clamp-2">
                             Dark tech, parallax lateral, boneco SVG e cabines 1-2-3
-                        </p>
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={() => {
-                            setSelectedCustomStyleId(null);
-                            setMode("before-after");
-                            setBrand((p) => ({ ...p, accentColor: "#facc15" }));
-                        }}
-                        className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                            !selectedCustomStyleId && mode === "before-after"
-                                ? "border-yellow-500 bg-yellow-50/70 dark:bg-yellow-950/30 ring-1 ring-yellow-500/40"
-                                : "border-slate-200 dark:border-slate-800 hover:bg-muted/40"
-                        }`}
-                    >
-                        <div className="flex items-center gap-1.5 text-xs font-semibold">
-                            <Sparkles className="h-3.5 w-3.5 text-yellow-500 shrink-0" />
-                            <span className="truncate">Antes vs Depois Pro</span>
-                            <Badge className="text-[9px] px-1 py-0 h-4 bg-yellow-500 text-black hover:bg-yellow-500">
-                                NOVO
-                            </Badge>
-                        </div>
-                        <p className="text-[10px] text-muted-foreground mt-0.5 line-clamp-2">
-                            Dark + grade 3D, timer circular, carrossel ANTES×DEPOIS, avatar pixel falando e CTA Direct
                         </p>
                     </button>
 

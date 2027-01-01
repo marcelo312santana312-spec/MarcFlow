@@ -27,6 +27,11 @@ export const CHANGELOG_RELEASES: ChangelogRelease[] = [
                 description: "Cada cena contrasta visualmente ANTES (vermelho com carimbo de impacto) × DEPOIS (verde neon com gráficos subindo, barras comparativas, cursor clicando e popups +1) com transições em carrossel horizontal 3D a 30 fps.",
             },
             {
+                category: "improvement",
+                title: "'Antes vs Depois Pro' definido como formato padrão + Cena 1 dinâmica para produtos",
+                description: "O modo Antes vs Depois Dark Pro agora é o primeiro card (padrão) ao abrir Vídeos Virais, e o card ANTES da Cena 1 se adapta automaticamente a produtos físicos e serviços com alerta visual limpo.",
+            },
+            {
                 category: "feature",
                 title: "Avatar Pixel-Art 2D articulado falando sincronizado com o áudio",
                 description: "O avatar no canto inferior esquerdo (sem caixinha) movimenta a boca no ritmo exato das palavras narradas e pisca naturalmente, acompanhado por legendas limpas branco + amarelo elétrico (#facc15).",

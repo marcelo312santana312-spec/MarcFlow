@@ -162,8 +162,11 @@ export function buildBeforeAfterHtml(params: RenderHtmlParams): string {
                 </section>`;
             }
 
-            // CENA 1: REGRA 1 — MOMENTO UAU (ANTES formulário/dor vs DEPOIS foto real ou preview pronto!)
+            // CENA 1: REGRA 1 — MOMENTO UAU (ANTES dor/risco real vs DEPOIS foto real ou preview pronto!)
             if (idx === 1) {
+                const beforeDetail = escapeHtml(
+                    sc.beforeMetric || sc.subtext || "Sem solução prática no dia a dia"
+                );
                 return `<section class="ba-scene" id="sc-1" data-idx="1">
                   <div class="rule-head">
                     <div class="rule-num">1</div>
@@ -175,10 +178,12 @@ export function buildBeforeAfterHtml(params: RenderHtmlParams): string {
                       <div class="ba-label lbl-before">ANTES</div>
                       <div class="ba-card card-before">
                         <div class="ui-head-red">${bTitle}</div>
-                        <div class="fake-input">Nome completo...</div>
-                        <div class="fake-input">E-mail...</div>
-                        <div class="fake-input">Senha difícil...</div>
-                        <div class="fake-btn-off">Esperar...</div>
+                        <div class="before-alert-box">
+                          <div class="before-alert-ico">⚠️</div>
+                          <div class="before-alert-val">${beforeDetail}</div>
+                        </div>
+                        <div class="wire-line w80"></div>
+                        <div class="wire-line w60"></div>
                         <div class="red-stamp" id="stamp-1">${bStamp}</div>
                       </div>
                     </div>
@@ -667,6 +672,13 @@ export function buildBeforeAfterHtml(params: RenderHtmlParams): string {
     width: 100%; text-align: center; background: rgba(255,255,255,0.10); color: #94a3b8;
     border-radius: 14px; padding: 15px; font-size: 24px; font-weight: 800; margin-top: 8px;
   }
+  .before-alert-box {
+    width: 100%; background: rgba(239, 68, 68, 0.10); border: 2px solid rgba(239, 68, 68, 0.35);
+    border-radius: 20px; padding: 24px 18px; margin-bottom: 20px;
+    display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center;
+  }
+  .before-alert-ico { font-size: 46px; line-height: 1; }
+  .before-alert-val { font-size: 32px; font-weight: 900; color: #fecaca; line-height: 1.15; }
   .after-photo-box {
     position: relative; width: 100%; height: 350px; border-radius: 22px;
     overflow: hidden; border: 3px solid rgba(34,197,94,0.6); background: #0f172a;
