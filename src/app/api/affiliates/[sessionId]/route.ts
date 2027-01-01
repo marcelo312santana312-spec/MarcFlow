@@ -267,6 +267,8 @@ export async function GET(
                           themeColor: portal.themeColor,
                           accessPin: portal.accessPin || "",
                           rateLimitPerMin: portal.rateLimitPerMin,
+                          groupInviteUrl: portal.groupInviteUrl || "",
+                          groupButtonLabel: portal.groupButtonLabel || "",
                           isActive: portal.isActive,
                       }
                     : null,
@@ -462,6 +464,30 @@ export async function PUT(
                 select: { userId: true },
             });
 
+            const rawGroupUrl = String(body.portal.groupInviteUrl || "").trim();
+            let safeGroupInviteUrl: string | null = null;
+            if (rawGroupUrl) {
+                const candidate = /^https?:\/\//i.test(rawGroupUrl) ? rawGroupUrl : `https://${rawGroupUrl}`;
+                try {
+                    const parsedUrl = new URL(candidate);
+                    if (parsedUrl.protocol !== "https:" && parsedUrl.protocol !== "http:") {
+                        return NextResponse.json(
+                            { status: false, message: "O link do grupo deve começar com https:// (ex.: https://chat.whatsapp.com/...)." },
+                            { status: 400 }
+                        );
+                    }
+                    safeGroupInviteUrl = parsedUrl.toString().slice(0, 500);
+                } catch {
+                    return NextResponse.json(
+                        { status: false, message: "Link do grupo inválido. Cole o link completo de convite (ex.: https://chat.whatsapp.com/...)." },
+                        { status: 400 }
+                    );
+                }
+            }
+            const safeGroupButtonLabel = body.portal.groupButtonLabel
+                ? String(body.portal.groupButtonLabel).trim().slice(0, 60)
+                : null;
+
             await prisma.affiliatePortal.upsert({
                 where: { sessionId },
                 create: {
@@ -473,6 +499,8 @@ export async function PUT(
                     themeColor: String(body.portal.themeColor || "#10b981"),
                     accessPin: body.portal.accessPin ? String(body.portal.accessPin).trim().slice(0, 24) : null,
                     rateLimitPerMin: Math.min(60, Math.max(3, Number(body.portal.rateLimitPerMin || 12))),
+                    groupInviteUrl: safeGroupInviteUrl,
+                    groupButtonLabel: safeGroupButtonLabel,
                     isActive: body.portal.isActive !== false,
                 },
                 update: {
@@ -482,6 +510,8 @@ export async function PUT(
                     themeColor: String(body.portal.themeColor || "#10b981"),
                     accessPin: body.portal.accessPin ? String(body.portal.accessPin).trim().slice(0, 24) : null,
                     rateLimitPerMin: Math.min(60, Math.max(3, Number(body.portal.rateLimitPerMin || 12))),
+                    groupInviteUrl: safeGroupInviteUrl,
+                    groupButtonLabel: safeGroupButtonLabel,
                     isActive: body.portal.isActive !== false,
                 },
             });

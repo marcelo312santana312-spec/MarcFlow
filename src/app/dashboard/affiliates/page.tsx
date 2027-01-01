@@ -292,6 +292,8 @@ export default function AffiliatesPage() {
         themeColor: "#10b981",
         accessPin: "",
         rateLimitPerMin: 12,
+        groupInviteUrl: "",
+        groupButtonLabel: "",
         isActive: true,
     });
 
@@ -456,6 +458,8 @@ export default function AffiliatesPage() {
                         themeColor: d.portal.themeColor || "#10b981",
                         accessPin: d.portal.accessPin || "",
                         rateLimitPerMin: Number(d.portal.rateLimitPerMin || 12),
+                        groupInviteUrl: d.portal.groupInviteUrl || "",
+                        groupButtonLabel: d.portal.groupButtonLabel || "",
                         isActive: d.portal.isActive !== false,
                     });
                 } else {

@@ -13,6 +13,7 @@ import {
     ShoppingBag,
     Sparkles,
     Tag,
+    Users,
     X,
 } from "lucide-react";
 
@@ -36,6 +37,8 @@ export interface PublicVitrinePortal {
     title: string;
     subtitle: string | null;
     themeColor: string;
+    groupInviteUrl?: string | null;
+    groupButtonLabel?: string | null;
 }
 
 function formatBrl(v: number): string {
@@ -201,13 +204,26 @@ export function PublicVitrineClient({
                                 </p>
                             </div>
                         </div>
-                        <a
-                            href={`/a/${portal.slug}`}
-                            className="shrink-0 inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-                        >
-                            <Link2 className="h-3.5 w-3.5" />
-                            <span className="hidden sm:inline">Conversor</span>
-                        </a>
+                        <div className="flex items-center gap-2 shrink-0">
+                            {portal.groupInviteUrl && (
+                                <a
+                                    href={portal.groupInviteUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition-colors"
+                                >
+                                    <Users className="h-3.5 w-3.5 shrink-0" />
+                                    <span>{portal.groupButtonLabel || "Entrar no Grupo VIP"}</span>
+                                </a>
+                            )}
+                            <a
+                                href={`/a/${portal.slug}`}
+                                className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                            >
+                                <Link2 className="h-3.5 w-3.5" />
+                                <span className="hidden sm:inline">Conversor</span>
+                            </a>
+                        </div>
                     </div>
 
                     {/* Barra Inteligente: Busca OU Conversão Instantânea de Link */}
@@ -377,7 +393,35 @@ export function PublicVitrineClient({
             </header>
 
             {/* Grid de Ofertas */}
-            <main className="max-w-5xl mx-auto px-4 py-6">
+            <main className="max-w-5xl mx-auto px-4 py-6 space-y-5">
+                {portal.groupInviteUrl && (
+                    <div className="rounded-2xl border border-emerald-500/30 bg-gradient-to-r from-emerald-600 to-teal-600 text-white p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-md">
+                        <div className="flex items-start sm:items-center gap-3 min-w-0">
+                            <div className="h-11 w-11 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+                                <Users className="h-6 w-6 text-white" />
+                            </div>
+                            <div className="min-w-0">
+                                <p className="text-sm sm:text-base font-extrabold leading-tight">
+                                    Receba cupons e ofertas relâmpago antes de acabar!
+                                </p>
+                                <p className="text-xs text-emerald-50/90 mt-0.5">
+                                    Entre grátis no nosso grupo exclusivo e receba os melhores achadinhos todos os dias no seu celular.
+                                </p>
+                            </div>
+                        </div>
+                        <a
+                            href={portal.groupInviteUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="shrink-0 inline-flex items-center justify-center gap-2 rounded-xl bg-white text-emerald-700 hover:bg-emerald-50 font-extrabold text-xs sm:text-sm px-4 py-2.5 shadow-sm transition-transform hover:scale-[1.02]"
+                        >
+                            <Users className="h-4 w-4" />
+                            <span>{portal.groupButtonLabel || "Entrar no Grupo VIP"}</span>
+                            <ExternalLink className="h-3.5 w-3.5" />
+                        </a>
+                    </div>
+                )}
+
                 {filtered.length === 0 ? (
                     <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-10 text-center space-y-2">
                         <ShoppingBag className="h-10 w-10 mx-auto text-zinc-300 dark:text-zinc-700" />

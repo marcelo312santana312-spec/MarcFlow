@@ -27,6 +27,7 @@ import {
     QrCode,
     Save,
     ShieldCheck,
+    Users,
 } from "lucide-react";
 
 export interface AffiliatePortalState {
@@ -36,6 +37,8 @@ export interface AffiliatePortalState {
     themeColor: string;
     accessPin: string;
     rateLimitPerMin: number;
+    groupInviteUrl: string;
+    groupButtonLabel: string;
     isActive: boolean;
 }
 
@@ -114,12 +117,20 @@ export function AffiliatePublicPortalCard({
                             QR Code
                         </Button>
                         {configuredOnce && (
-                            <Button type="button" size="sm" variant="outline" className="h-7 text-xs" asChild>
-                                <a href={`/a/${effectiveSlug}`} target="_blank" rel="noopener noreferrer">
-                                    <ExternalLink className="h-3.5 w-3.5 mr-1" />
-                                    Abrir Site
-                                </a>
-                            </Button>
+                            <>
+                                <Button type="button" size="sm" variant="outline" className="h-7 text-xs" asChild>
+                                    <a href={`/a/${effectiveSlug}`} target="_blank" rel="noopener noreferrer">
+                                        <ExternalLink className="h-3.5 w-3.5 mr-1" />
+                                        Abrir Conversor
+                                    </a>
+                                </Button>
+                                <Button type="button" size="sm" variant="outline" className="h-7 text-xs border-emerald-500/40 text-emerald-700 dark:text-emerald-300" asChild>
+                                    <a href={`/ofertas/${effectiveSlug}`} target="_blank" rel="noopener noreferrer">
+                                        <ExternalLink className="h-3.5 w-3.5 mr-1" />
+                                        Abrir Vitrine
+                                    </a>
+                                </Button>
+                            </>
                         )}
                     </div>
                 </div>
@@ -170,6 +181,26 @@ export function AffiliatePublicPortalCard({
                             onChange={(e) =>
                                 onChange({ ...portal, rateLimitPerMin: Number(e.target.value || 12) })
                             }
+                        />
+                    </div>
+                    <div className="space-y-1 sm:col-span-2 lg:col-span-3">
+                        <Label className="text-xs flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-semibold">
+                            <Users className="h-3.5 w-3.5" />
+                            Link do seu Grupo VIP de Ofertas (WhatsApp / Telegram — aparece como botão na Vitrine)
+                        </Label>
+                        <Input
+                            placeholder="https://chat.whatsapp.com/... (deixe vazio para não exibir o botão)"
+                            value={portal.groupInviteUrl}
+                            onChange={(e) => onChange({ ...portal, groupInviteUrl: e.target.value })}
+                        />
+                    </div>
+                    <div className="space-y-1">
+                        <Label className="text-xs">Texto do botão do grupo</Label>
+                        <Input
+                            placeholder="Entrar no Grupo VIP"
+                            maxLength={60}
+                            value={portal.groupButtonLabel}
+                            onChange={(e) => onChange({ ...portal, groupButtonLabel: e.target.value })}
                         />
                     </div>
                 </div>

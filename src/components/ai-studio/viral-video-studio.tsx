@@ -362,10 +362,35 @@ export function ViralVideoStudio({
             if (!res.ok) throw new Error(data.error || "Falha ao buscar produto");
             if (data.product?.title) setProductTitle(data.product.title);
             if (data.product?.priceText) setPriceText(data.product.priceText);
-            if (data.product?.imageBase64) {
-                setImagesBase64((prev) => [data.product.imageBase64, ...prev.slice(0, 4)]);
+            if (data.product?.discountText) setDiscountText(data.product.discountText);
+            if (data.product?.description) {
+                setTopicOrAngle(data.product.description);
             }
-            toast.success("Dados e foto do produto carregados!");
+            const fetchedImgs: string[] = Array.isArray(data.product?.imagesBase64) && data.product.imagesBase64.length > 0
+                ? data.product.imagesBase64
+                : data.product?.imageBase64
+                  ? [data.product.imageBase64]
+                  : [];
+            if (fetchedImgs.length > 0) {
+                setImagesBase64((prev) => {
+                    const merged = [...fetchedImgs];
+                    for (const old of prev) {
+                        if (!merged.includes(old) && merged.length < 5) merged.push(old);
+                    }
+                    return merged.slice(0, 5);
+                });
+            }
+            const loadedParts = [
+                data.product?.title ? "nome" : null,
+                data.product?.priceText ? "preço" : null,
+                data.product?.description ? "descrição" : null,
+                fetchedImgs.length > 0 ? `${fetchedImgs.length} foto(s)` : null,
+            ].filter(Boolean);
+            toast.success(
+                data.product?.priceText
+                    ? `Carregado: ${loadedParts.join(", ")}!`
+                    : `Carregado: ${loadedParts.join(", ")}. Confira ou informe o preço se quiser destacá-lo.`
+            );
         } catch (err: any) {
             toast.error(err?.message || "Não foi possível importar o produto.");
         } finally {

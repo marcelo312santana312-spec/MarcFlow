@@ -16,6 +16,32 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.23.2",
+        date: "2027-01-01",
+        title: "Vitrine de Ofertas: Botão e Banner Personalizáveis para Entrar no Grupo VIP",
+        summary: "Cada cliente agora pode cadastrar o link do seu Grupo VIP (WhatsApp, Telegram ou Comunidade) e personalizar o texto do botão na configuração do Site Público, exibindo um botão no topo e um banner chamativo na Vitrine de Ofertas (/ofertas/...) para atrair novos membros.",
+        items: [
+            {
+                category: "feature",
+                title: "Botão e Banner de Grupo VIP personalizáveis na Vitrine Pública",
+                description: "Adicionados os campos 'Link do Grupo VIP' e 'Texto do botão do grupo' em Afiliados → Site Público. Quando preenchido, a Vitrine exibe automaticamente o botão no cabeçalho fixo e o banner promocional para levar visitantes direto para o grupo do cliente.",
+            },
+        ],
+    },
+    {
+        version: "v2.23.1",
+        date: "2027-01-01",
+        title: "Estúdio IA: Extração Completa de Produto ML/Shopee (API Oficial + Preço, Descrição e Fotos HD)",
+        summary: "Corrigido o botão 'Puxar Foto & Dados' no Estúdio IA: bloqueados títulos de login como 'Mercado Libre', integrada consulta à API oficial do Mercado Livre (OAuth + Cookie afiliado) e Shopee GraphQL, extraindo título, preço, desconto, descrição/ficha técnica e até 4 fotos HD automaticamente.",
+        items: [
+            {
+                category: "fix",
+                title: "Fim do título 'Mercado Libre' e importação automática de preço, desconto e descrição",
+                description: "O importador agora lê o ID do anúncio (incluindo wid= no link), consulta a API oficial do Mercado Livre/Shopee e JSON-LD com fallback inteligente pelo slug da URL, preenchendo nome, preço, desconto, descrição e até 4 fotos.",
+            },
+        ],
+    },
+    {
         version: "v2.23.0",
         date: "2027-01-01",
         title: "Estúdio IA: Novo Modo 'Antes vs Depois Dark Pro' (Carrossel 3D, Timer Circular, Avatar Falando e CTA Direct)",

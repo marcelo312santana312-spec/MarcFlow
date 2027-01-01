@@ -22,6 +22,8 @@ export default async function PublicVitrinePage({
             title: true,
             subtitle: true,
             themeColor: true,
+            groupInviteUrl: true,
+            groupButtonLabel: true,
             isActive: true,
         },
     });
@@ -45,6 +47,8 @@ export default async function PublicVitrinePage({
                 title: portal.title,
                 subtitle: portal.subtitle,
                 themeColor: portal.themeColor || "#10b981",
+                groupInviteUrl: portal.groupInviteUrl || null,
+                groupButtonLabel: portal.groupButtonLabel || null,
             }}
             offers={offers.map((o) => ({
                 id: o.id,

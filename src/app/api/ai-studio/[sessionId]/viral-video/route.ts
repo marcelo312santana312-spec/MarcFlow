@@ -271,11 +271,12 @@ export async function POST(
         return NextResponse.json({ status: true, styles: nextStyles });
     }
 
-    // 1. Puxar foto + título + preço a partir de link do Mercado Livre / Shopee
+    // 1. Puxar foto + título + descrição + preço a partir de link do Mercado Livre / Shopee
     if (action === "fetch-product") {
         const url = String(body.productUrl || "").trim();
         if (!url) return NextResponse.json({ error: "Informe o link do produto." }, { status: 400 });
-        const preview = await fetchProductMetadataForVideo(url);
+        const affiliateSettings = ((resolved.session.config as any)?.affiliate as any) || null;
+        const preview = await fetchProductMetadataForVideo(url, affiliateSettings);
         if (!preview) {
             return NextResponse.json(
                 { error: "Não foi possível ler automaticamente esse link. Você pode digitar o nome e subir a foto manualmente." },
