@@ -104,7 +104,7 @@ export function ViralVideoStudio({
 
     const [environmentId, setEnvironmentId] = useState<ViralEnvironmentId>("auto");
     const [customEnvironmentBase64, setCustomEnvironmentBase64] = useState<string | null>(null);
-    const [characterId, setCharacterId] = useState<ViralCharacterId>("3d-male");
+    const [characterId, setCharacterId] = useState<ViralCharacterId>("none");
     const [customCharacterBase64, setCustomCharacterBase64] = useState<string | null>(null);
     const envUploadRef = useRef<HTMLInputElement>(null);
     const charUploadRef = useRef<HTMLInputElement>(null);
@@ -1242,7 +1242,7 @@ export function ViralVideoStudio({
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <Label className="text-xs font-semibold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
                             <UserRound className="h-3.5 w-3.5 text-purple-600" />
-                            Apresentador / Boneco 2D &amp; 3D (3 poses dinâmicas)
+                            Apresentador 2D &amp; 3D (opcional — entra sem caixinha no Gancho e no CTA)
                         </Label>
                         <div>
                             <input
@@ -1353,7 +1353,7 @@ export function ViralVideoStudio({
                                             </Badge>
                                         </div>
                                         <div className="text-[10px] text-muted-foreground leading-tight line-clamp-1">
-                                            3 poses • Hook/CTA
+                                            Recortado • Gancho &amp; CTA
                                         </div>
                                     </div>
                                 </button>

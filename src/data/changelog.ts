@@ -16,6 +16,24 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.22.6",
+        date: "2027-01-01",
+        title: "Estúdio IA: Apresentador Integrado Sem Caixinha (Gancho & CTA), Padrão Limpo e Legendas Folgadas",
+        summary: "Removida a moldura quadrada do apresentador no canto: agora o padrão é 100% limpo ('Só Produto') e, quando ativado, o personagem 2D/3D entra recortado sem fundo branco apenas no Gancho e no CTA final. Ajustado também o espaçamento das legendas em destaque.",
+        items: [
+            {
+                category: "improvement",
+                title: "Apresentador 2D/3D recortado integrado apenas no Gancho e no CTA",
+                description: "Eliminado o card estático no canto: o padrão agora é 'Só Produto' (palco 100% limpo) e, ao escolher um apresentador, ele entra sem caixa branca com recorte suave apenas na abertura e no clique do CTA.",
+            },
+            {
+                category: "fix",
+                title: "Espaçamento corrigido em palavras longas das legendas sincronizadas",
+                description: "Aumentado o espaçamento horizontal entre palavras e suavizado o zoom elástico para evitar que palavras longas encostem nas vizinhas.",
+            },
+        ],
+    },
+    {
         version: "v2.22.5",
         date: "2027-01-01",
         title: "Estúdio IA: Barras/Cilindros de Progresso 100% Preenchidos + Contador Animado",

@@ -687,35 +687,35 @@ export function buildViralVideoHtml(params: RenderHtmlParams): string {
     opacity: ${isDark ? "0.45" : "0.55"};
   }
 
-  /* Apresentador 2D/3D flutuante estilo estúdio (3 poses sincronizadas: hook -> present -> cta) */
+  /* Apresentador 2D/3D integrado ao palco SEM caixinha (entra apenas no Gancho e no CTA) */
   #presenter-wrap {
-    position: absolute; right: 36px; bottom: 336px; z-index: 58;
-    width: 238px; height: 238px;
-    border-radius: 36px;
-    border: 5px solid ${borderColor};
-    box-shadow: 0 12px 0 ${shadowColor};
-    background: #f8fafc;
-    overflow: hidden;
+    position: absolute; right: 14px; bottom: 292px; z-index: 38;
+    width: 320px; height: 320px;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    overflow: visible;
     pointer-events: none;
-    transform-origin: bottom right;
+    transform-origin: bottom center;
+    display: none;
+    opacity: 0;
   }
   #presenter-wrap img.presenter-pose {
     position: absolute; inset: 0; width: 100%; height: 100%;
-    object-fit: cover; object-position: center top;
+    object-fit: contain; object-position: center bottom;
     opacity: 0;
-  }
-  #presenter-badge {
-    position: absolute; left: 10px; bottom: 10px; z-index: 4;
-    background: rgba(15, 23, 42, 0.88); color: #ffffff;
-    border-radius: 999px; padding: 5px 12px;
-    font-size: 16px; font-weight: 900; letter-spacing: 0.04em;
-    display: inline-flex; align-items: center; gap: 6px;
-  }
-  #presenter-live-dot {
-    width: 8px; height: 8px; border-radius: 50%; background: #22c55e;
+    ${
+        isDark
+            ? `-webkit-mask-image: radial-gradient(ellipse 68% 72% at 50% 44%, #000 58%, transparent 100%);
+               mask-image: radial-gradient(ellipse 68% 72% at 50% 44%, #000 58%, transparent 100%);
+               filter: drop-shadow(0 12px 24px rgba(0,0,0,0.45));`
+            : `mix-blend-mode: multiply;
+               -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 76%, transparent 100%);
+               mask-image: linear-gradient(to bottom, #000 0%, #000 76%, transparent 100%);`
+    }
   }
 
-  /* Legendas — SEM backdrop-filter, com pop suave por palavra */
+  /* Legendas — SEM backdrop-filter, com pop suave por palavra e espaçamento folgado */
   #cap-wrap {
     position: absolute; left: 48px; right: 48px; bottom: 138px;
     height: 180px; display: flex; align-items: center; justify-content: center;
@@ -723,8 +723,8 @@ export function buildViralVideoHtml(params: RenderHtmlParams): string {
   }
   #cap-box {
     display: none; flex-wrap: wrap; justify-content: center; align-items: center;
-    gap: 10px 18px; max-width: 960px; text-align: center;
-    padding: ${captionStyle === "stroke-bold" ? "10px 18px" : "16px 26px"};
+    gap: 10px 26px; max-width: 960px; text-align: center;
+    padding: ${captionStyle === "stroke-bold" ? "10px 18px" : "16px 30px"};
     border-radius: 26px;
     background: ${captionStyle === "stroke-bold" ? "transparent" : "rgba(15, 23, 42, 0.90)"};
     border: ${captionStyle === "stroke-bold" ? "none" : "3px solid rgba(255, 255, 255, 0.22)"};
@@ -732,6 +732,7 @@ export function buildViralVideoHtml(params: RenderHtmlParams): string {
   }
   .cap-w {
     display: inline-block;
+    padding: 0 3px;
     font-size: ${captionStyle === "stroke-bold" ? "54px" : "48px"};
     font-weight: 900; line-height: 1.15;
     color: #ffffff;
@@ -772,10 +773,8 @@ export function buildViralVideoHtml(params: RenderHtmlParams): string {
     ${
         params.characterPoses
             ? `<div id="presenter-wrap">
-      <img class="presenter-pose" id="pose-hook" src="${params.characterPoses.hook}" alt="Hook" />
-      <img class="presenter-pose" id="pose-present" src="${params.characterPoses.present}" alt="Apresentação" />
+      <img class="presenter-pose" id="pose-hook" src="${params.characterPoses.hook}" alt="Gancho" />
       <img class="presenter-pose" id="pose-cta" src="${params.characterPoses.cta}" alt="Oferta" />
-      <div id="presenter-badge"><span id="presenter-live-dot"></span><span id="presenter-tag">DICA</span></div>
     </div>`
             : wpCharHtml
     }
@@ -1124,33 +1123,48 @@ export function buildViralVideoHtml(params: RenderHtmlParams): string {
       }
     }
 
-    // Apresentador 2D/3D (3 poses dinâmicas: Hook na cena 0 -> Apresentação cenas 1-3 -> CTA cenas 4-5)
+    // Apresentador 2D/3D integrado SEM caixinha: aparece apenas no Gancho (cena 0) e no CTA (última cena)
     const presenterWrap = document.getElementById('presenter-wrap');
     if (presenterWrap) {
-      const poseHook = document.getElementById('pose-hook');
-      const posePresent = document.getElementById('pose-present');
-      const poseCta = document.getElementById('pose-cta');
-      const presenterTag = document.getElementById('presenter-tag');
+      const isHookScene = sceneIdx === 0;
+      const isCtaScene = sceneIdx === sceneEls.length - 1;
+      if (!isHookScene && !isCtaScene) {
+        presenterWrap.style.display = 'none';
+        presenterWrap.style.opacity = '0';
+      } else {
+        presenterWrap.style.display = 'block';
+        const poseHook = document.getElementById('pose-hook');
+        const poseCta = document.getElementById('pose-cta');
+        if (poseHook) poseHook.style.opacity = isHookScene ? '1' : '0';
+        if (poseCta) poseCta.style.opacity = isCtaScene ? '1' : '0';
 
-      const activePose = sceneIdx === 0 ? 'hook' : sceneIdx >= 4 ? 'cta' : 'present';
-      if (poseHook) poseHook.style.opacity = activePose === 'hook' ? '1' : '0';
-      if (posePresent) posePresent.style.opacity = activePose === 'present' ? '1' : '0';
-      if (poseCta) poseCta.style.opacity = activePose === 'cta' ? '1' : '0';
-      if (presenterTag) {
-        presenterTag.textContent =
-          activePose === 'hook' ? 'ATENÇÃO' : activePose === 'cta' ? 'OFERTA' : 'DESTAQUE';
+        // Entrada com #17 Spring Settle subindo do rodapé + saída #03 Late Whip no fim do Gancho
+        const inP = g17_springSettle((localT - 0.16) / 0.68);
+        let op = clamp01((localT - 0.16) / 0.22);
+        let outShiftY = 0;
+        if (isHookScene && timeLeft < 0.28) {
+          const ep = g03_lateWhip(1 - timeLeft / 0.28);
+          op *= clamp01(1 - ep);
+          outShiftY = ep * 90;
+        }
+
+        // No CTA, dá um salto alegre (#11 Overshoot) sincronizado com o clique no botão
+        let clickBoost = 1;
+        if (isCtaScene) {
+          const cStart = Math.min(1.4, sceneDur * 0.25);
+          const clickT = cStart + 0.78 + 0.08;
+          if (localT >= clickT && localT <= clickT + 0.55) {
+            const cp = g11_overshoot((localT - clickT) / 0.55);
+            clickBoost = 1 + (1 - Math.abs(cp - 1) * 2) * 0.08;
+          }
+        }
+
+        const bobY = Math.sin(t * 2.5) * 6;
+        const tilt = Math.sin(t * 1.7) * 1.8;
+        presenterWrap.style.opacity = op.toFixed(3);
+        presenterWrap.style.transform =
+          'translate3d(0,' + ((1 - inP) * 110 + bobY + outShiftY).toFixed(1) + 'px,0) scale(' + ((0.82 + 0.18 * inP) * clickBoost).toFixed(4) + ') rotate(' + tilt.toFixed(2) + 'deg)';
       }
-
-      // Entrada inicial com #17 Spring Settle + pop suave a cada troca de cena + flutuação orgânica #06 Sine
-      const introP = g17_springSettle((t - 0.15) / 0.65);
-      const introOp = clamp01((t - 0.15) / 0.2);
-      const swapPop = localT < 0.45 ? 0.94 + 0.06 * g11_overshoot(localT / 0.45) : 1.0;
-      const bobY = Math.sin(t * 2.8) * 6;
-      const tilt = Math.sin(t * 1.9) * 1.6;
-      presenterWrap.style.opacity = introOp.toFixed(3);
-      presenterWrap.style.borderColor = activeColor;
-      presenterWrap.style.transform =
-        'translate3d(0,' + ((1 - introP) * 54 + bobY).toFixed(1) + 'px,0) scale(' + ((0.76 + 0.24 * introP) * swapPop).toFixed(4) + ') rotate(' + tilt.toFixed(2) + 'deg)';
     }
 
     // Boneco World-Pan (movimento orgânico #06 Sine + pivô absoluto no ombro + piscada 3.3s)
@@ -1166,7 +1180,7 @@ export function buildViralVideoHtml(params: RenderHtmlParams): string {
     if (head) head.style.transform = 'rotate(' + (Math.sin(t * 1.9) * 3.8).toFixed(1) + 'deg)';
     if (eyes) eyes.style.opacity = (t % 3.3) > 3.16 ? '0.1' : '1';
 
-    // Legendas sincronizadas: entrada suave #05 Asymmetric Flow + pop elástico #11 Overshoot na palavra ativa
+    // Legendas sincronizadas: entrada suave #05 Asymmetric Flow + pop elástico #11 Overshoot sem encostar
     const activeChunk = DATA.captions.find((c) => t >= c.start - 0.06 && t <= c.end + 0.12);
     if (activeChunk && activeChunk.words.length > 0) {
       capBox.style.display = 'inline-flex';
@@ -1180,7 +1194,7 @@ export function buildViralVideoHtml(params: RenderHtmlParams): string {
           const isActive = t >= w.start - 0.04 && t <= w.end + 0.08;
           if (!isActive) return '<span class="cap-w">' + escapeJsHtml(w.word) + '</span>';
           const wp = g11_overshoot((t - (w.start - 0.04)) / 0.14);
-          const wScale = 1.0 + 0.11 * wp;
+          const wScale = 1.0 + 0.075 * wp;
           return (
             '<span class="cap-w" style="color:' +
             activeColor +
