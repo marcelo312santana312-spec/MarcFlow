@@ -16,6 +16,24 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.22.4",
+        date: "2027-01-01",
+        title: "Estúdio IA: Biblioteca Oficial de Cenários (6 Ambientes) e Apresentadores 2D & 3D",
+        summary: "Nova base visual embutida em WebP ultraleve (0,37 MB) com 6 cenários de estúdio 9:16 com detecção automática por nicho do produto, 3 apresentadores animados (Lucas 3D, Clara 3D e Marc 2D) com 3 poses dinâmicas sincronizadas às cenas e suporte a upload do próprio cenário ou mascote.",
+        items: [
+            {
+                category: "feature",
+                title: "6 cenários 9:16 de estúdio com seleção automática pela IA",
+                description: "Casa & Cozinha, Setup Tech, Beleza & Skincare, Fitness & Esporte, Pódio 3D Comercial e Auto & Oficina — com parallax lento cinematográfico e contraste preservado para os cards e legendas.",
+            },
+            {
+                category: "feature",
+                title: "Apresentadores 2D e 3D com 3 poses dinâmicas (Hook → Destaque → Oferta)",
+                description: "Escolha entre Lucas 3D (estilo Pixar), Clara 3D, Marc 2D Neo-Brutalista, modo Só Produto ou suba seu próprio mascote/avatar e cenário personalizado.",
+            },
+        ],
+    },
+    {
         version: "v2.22.3",
         date: "2027-01-01",
         title: "Estúdio IA: Mixagem DSP 48kHz Estéreo (Whoosh, Pop, Chime, Click + Bed) e Normalizador PT-BR",

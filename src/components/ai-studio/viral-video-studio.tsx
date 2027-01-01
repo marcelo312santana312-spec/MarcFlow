@@ -29,7 +29,16 @@ import {
     CloudOff,
     ExternalLink,
     FolderOpen,
+    Image as ImageIcon,
+    UserRound,
 } from "lucide-react";
+import {
+    VIRAL_CHARACTERS,
+    VIRAL_ENVIRONMENTS,
+    detectBestEnvironmentId,
+    type ViralCharacterId,
+    type ViralEnvironmentId,
+} from "@/modules/viral-video/assets-catalog";
 import type {
     ViralVideoBrandConfig,
     ViralVideoCustomStyle,
@@ -93,6 +102,13 @@ export function ViralVideoStudio({
     const [quality, setQuality] = useState<ViralVideoQuality>("720p");
     const [voiceId, setVoiceId] = useState("antonio");
 
+    const [environmentId, setEnvironmentId] = useState<ViralEnvironmentId>("auto");
+    const [customEnvironmentBase64, setCustomEnvironmentBase64] = useState<string | null>(null);
+    const [characterId, setCharacterId] = useState<ViralCharacterId>("3d-male");
+    const [customCharacterBase64, setCustomCharacterBase64] = useState<string | null>(null);
+    const envUploadRef = useRef<HTMLInputElement>(null);
+    const charUploadRef = useRef<HTMLInputElement>(null);
+
     const [productUrl, setProductUrl] = useState("");
     const [productTitle, setProductTitle] = useState("");
     const [priceText, setPriceText] = useState("");
@@ -153,6 +169,12 @@ export function ViralVideoStudio({
                 if (typeof parsed?.selectedLibraryId === "string" && parsed.selectedLibraryId) {
                     setSelectedLibraryId(parsed.selectedLibraryId);
                 }
+                if (typeof parsed?.environmentId === "string" && parsed.environmentId) {
+                    setEnvironmentId(parsed.environmentId as ViralEnvironmentId);
+                }
+                if (typeof parsed?.characterId === "string" && parsed.characterId) {
+                    setCharacterId(parsed.characterId as ViralCharacterId);
+                }
             }
         } catch {
             // ignora localStorage inválido
@@ -161,7 +183,7 @@ export function ViralVideoStudio({
         }
     }, []);
 
-    // Salva automaticamente sempre que o usuário mudar duração, qualidade, voz, estilo ou biblioteca
+    // Salva automaticamente sempre que o usuário mudar duração, qualidade, voz, estilo, cenário, boneco ou biblioteca
     useEffect(() => {
         if (!prefsHydratedRef.current) return;
         try {
@@ -174,12 +196,14 @@ export function ViralVideoStudio({
                     voiceId,
                     selectedCustomStyleId,
                     selectedLibraryId,
+                    environmentId,
+                    characterId,
                 })
             );
         } catch {
             // ignora quota/private mode
         }
-    }, [mode, durationTarget, quality, voiceId, selectedCustomStyleId, selectedLibraryId]);
+    }, [mode, durationTarget, quality, voiceId, selectedCustomStyleId, selectedLibraryId, environmentId, characterId]);
 
     const loadInitial = useCallback(async () => {
         if (!sessionId) return;
@@ -472,6 +496,10 @@ export function ViralVideoStudio({
                     priceText: priceText.trim() || null,
                     discountText: discountText.trim() || null,
                     productImagesBase64: imagesBase64,
+                    environmentId,
+                    customEnvironmentBase64,
+                    characterId,
+                    customCharacterBase64,
                     brand,
                     customStyleId: selectedCustomStyleId,
                     customScript: scriptPreview,
@@ -1063,6 +1091,274 @@ export function ViralVideoStudio({
                             <option value="puck">Puck (Gemini Studio / Antonio)</option>
                             <option value="aoede">Aoede (Gemini Studio / Thalita)</option>
                         </select>
+                    </div>
+                </div>
+            </div>
+
+            {/* 4. Biblioteca de Cenários/Ambientes & Apresentador 2D/3D */}
+            <div className="rounded-xl border bg-muted/20 p-3.5 space-y-4">
+                {/* Cenários / Ambientes */}
+                <div className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <Label className="text-xs font-semibold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+                            <ImageIcon className="h-3.5 w-3.5 text-emerald-600" />
+                            4. Cenário / Ambiente de Fundo
+                        </Label>
+                        <div className="flex items-center gap-1.5">
+                            {environmentId === "auto" && !customEnvironmentBase64 && (() => {
+                                const detectedId = detectBestEnvironmentId(`${productTitle} ${topicOrAngle}`);
+                                const detected = VIRAL_ENVIRONMENTS.find((e) => e.id === detectedId);
+                                return detected ? (
+                                    <Badge variant="secondary" className="text-[10px] font-medium">
+                                        ✨ IA escolheu: {detected.emoji} {detected.name}
+                                    </Badge>
+                                ) : null;
+                            })()}
+                            <input
+                                ref={envUploadRef}
+                                type="file"
+                                accept="image/*"
+                                className="hidden"
+                                onChange={(e) => {
+                                    const f = e.target.files?.[0];
+                                    if (!f) return;
+                                    const r = new FileReader();
+                                    r.onload = () => {
+                                        if (typeof r.result === "string") {
+                                            setCustomEnvironmentBase64(r.result);
+                                            toast.success("Cenário personalizado carregado!");
+                                        }
+                                    };
+                                    r.readAsDataURL(f);
+                                    e.target.value = "";
+                                }}
+                            />
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() => envUploadRef.current?.click()}
+                                className="h-6 text-[11px] px-2 gap-1"
+                            >
+                                <Upload className="h-3 w-3" />
+                                Subir Cenário
+                            </Button>
+                        </div>
+                    </div>
+
+                    {customEnvironmentBase64 && (
+                        <div className="flex items-center gap-2.5 rounded-lg border border-emerald-500/40 bg-emerald-500/5 p-2">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                                src={customEnvironmentBase64}
+                                alt="Cenário próprio"
+                                className="h-12 w-8 rounded object-cover border"
+                            />
+                            <div className="flex-1 text-xs">
+                                <p className="font-semibold text-emerald-700 dark:text-emerald-300">Cenário próprio ativo</p>
+                                <p className="text-[10px] text-muted-foreground">Sua imagem será usada ao fundo com parallax suave.</p>
+                            </div>
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => setCustomEnvironmentBase64(null)}
+                                className="h-7 text-xs text-red-600"
+                            >
+                                <X className="h-3.5 w-3.5" />
+                            </Button>
+                        </div>
+                    )}
+
+                    <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setCustomEnvironmentBase64(null);
+                                setEnvironmentId("auto");
+                            }}
+                            className={`flex flex-col items-center justify-center rounded-lg border p-1.5 text-center transition-all cursor-pointer h-20 ${
+                                !customEnvironmentBase64 && environmentId === "auto"
+                                    ? "border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 ring-1 ring-emerald-600/40"
+                                    : "border-slate-200 dark:border-slate-800 hover:bg-muted/50"
+                            }`}
+                        >
+                            <Sparkles className="h-4 w-4 text-emerald-600 mb-1" />
+                            <span className="text-[10px] font-semibold leading-tight">Auto IA</span>
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setCustomEnvironmentBase64(null);
+                                setEnvironmentId("none");
+                            }}
+                            className={`flex flex-col items-center justify-center rounded-lg border p-1.5 text-center transition-all cursor-pointer h-20 ${
+                                !customEnvironmentBase64 && environmentId === "none"
+                                    ? "border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 ring-1 ring-emerald-600/40"
+                                    : "border-slate-200 dark:border-slate-800 hover:bg-muted/50"
+                            }`}
+                        >
+                            <Layers className="h-4 w-4 text-slate-500 mb-1" />
+                            <span className="text-[10px] font-semibold leading-tight">Só Grade</span>
+                        </button>
+
+                        {VIRAL_ENVIRONMENTS.map((env) => {
+                            const selected = !customEnvironmentBase64 && environmentId === env.id;
+                            return (
+                                <button
+                                    key={env.id}
+                                    type="button"
+                                    onClick={() => {
+                                        setCustomEnvironmentBase64(null);
+                                        setEnvironmentId(env.id);
+                                    }}
+                                    title={`${env.name} — ${env.shortDesc}`}
+                                    className={`relative rounded-lg border overflow-hidden transition-all cursor-pointer h-20 group ${
+                                        selected
+                                            ? "border-emerald-600 ring-2 ring-emerald-600/40"
+                                            : "border-slate-200 dark:border-slate-800 hover:border-slate-400"
+                                    }`}
+                                >
+                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                    <img
+                                        src={env.publicUrl}
+                                        alt={env.name}
+                                        className="h-full w-full object-cover group-hover:scale-105 transition-transform"
+                                    />
+                                    <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-1 py-1 text-center">
+                                        <span className="text-[9px] font-bold text-white leading-tight block truncate">
+                                            {env.emoji} {env.name}
+                                        </span>
+                                    </div>
+                                </button>
+                            );
+                        })}
+                    </div>
+                </div>
+
+                {/* Apresentador / Boneco 2D & 3D */}
+                <div className="space-y-2 pt-1 border-t border-border/60">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <Label className="text-xs font-semibold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+                            <UserRound className="h-3.5 w-3.5 text-purple-600" />
+                            Apresentador / Boneco 2D &amp; 3D (3 poses dinâmicas)
+                        </Label>
+                        <div>
+                            <input
+                                ref={charUploadRef}
+                                type="file"
+                                accept="image/*"
+                                className="hidden"
+                                onChange={(e) => {
+                                    const f = e.target.files?.[0];
+                                    if (!f) return;
+                                    const r = new FileReader();
+                                    r.onload = () => {
+                                        if (typeof r.result === "string") {
+                                            setCustomCharacterBase64(r.result);
+                                            toast.success("Mascote/Avatar próprio carregado!");
+                                        }
+                                    };
+                                    r.readAsDataURL(f);
+                                    e.target.value = "";
+                                }}
+                            />
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() => charUploadRef.current?.click()}
+                                className="h-6 text-[11px] px-2 gap-1"
+                            >
+                                <Upload className="h-3 w-3" />
+                                Subir Mascote
+                            </Button>
+                        </div>
+                    </div>
+
+                    {customCharacterBase64 && (
+                        <div className="flex items-center gap-2.5 rounded-lg border border-purple-500/40 bg-purple-500/5 p-2">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                                src={customCharacterBase64}
+                                alt="Mascote próprio"
+                                className="h-11 w-11 rounded-lg object-cover border"
+                            />
+                            <div className="flex-1 text-xs">
+                                <p className="font-semibold text-purple-700 dark:text-purple-300">Mascote/Avatar próprio ativo</p>
+                                <p className="text-[10px] text-muted-foreground">Aparecerá animado no canto estúdio durante o vídeo.</p>
+                            </div>
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => setCustomCharacterBase64(null)}
+                                className="h-7 text-xs text-red-600"
+                            >
+                                <X className="h-3.5 w-3.5" />
+                            </Button>
+                        </div>
+                    )}
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setCustomCharacterBase64(null);
+                                setCharacterId("none");
+                            }}
+                            className={`flex items-center gap-2 rounded-xl border p-2 text-left transition-all cursor-pointer ${
+                                !customCharacterBase64 && characterId === "none"
+                                    ? "border-purple-600 bg-purple-50/70 dark:bg-purple-950/30 ring-1 ring-purple-600/30"
+                                    : "border-slate-200 dark:border-slate-800 hover:bg-muted/50"
+                            }`}
+                        >
+                            <div className="h-11 w-11 rounded-lg bg-muted flex items-center justify-center shrink-0">
+                                <X className="h-4 w-4 text-muted-foreground" />
+                            </div>
+                            <div className="min-w-0">
+                                <div className="text-xs font-semibold truncate">Só Produto</div>
+                                <div className="text-[10px] text-muted-foreground leading-tight">Sem apresentador</div>
+                            </div>
+                        </button>
+
+                        {VIRAL_CHARACTERS.map((ch) => {
+                            const selected = !customCharacterBase64 && characterId === ch.id;
+                            return (
+                                <button
+                                    key={ch.id}
+                                    type="button"
+                                    onClick={() => {
+                                        setCustomCharacterBase64(null);
+                                        setCharacterId(ch.id);
+                                    }}
+                                    className={`flex items-center gap-2 rounded-xl border p-2 text-left transition-all cursor-pointer ${
+                                        selected
+                                            ? "border-purple-600 bg-purple-50/70 dark:bg-purple-950/30 ring-1 ring-purple-600/30"
+                                            : "border-slate-200 dark:border-slate-800 hover:bg-muted/50"
+                                    }`}
+                                >
+                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                    <img
+                                        src={ch.previewUrl}
+                                        alt={ch.name}
+                                        className="h-11 w-11 rounded-lg object-cover object-top border shrink-0 bg-slate-50"
+                                    />
+                                    <div className="min-w-0">
+                                        <div className="flex items-center gap-1">
+                                            <span className="text-xs font-semibold truncate">{ch.name}</span>
+                                            <Badge variant="outline" className="text-[9px] px-1 py-0 h-4">
+                                                {ch.styleTag}
+                                            </Badge>
+                                        </div>
+                                        <div className="text-[10px] text-muted-foreground leading-tight line-clamp-1">
+                                            3 poses • Hook/CTA
+                                        </div>
+                                    </div>
+                                </button>
+                            );
+                        })}
                     </div>
                 </div>
             </div>

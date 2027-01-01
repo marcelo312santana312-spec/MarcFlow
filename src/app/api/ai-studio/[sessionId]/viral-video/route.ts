@@ -345,6 +345,22 @@ export async function POST(
         const productImagesBase64 = Array.isArray(body.productImagesBase64)
             ? body.productImagesBase64.filter((x: any) => typeof x === "string" && x.startsWith("data:image/")).slice(0, 5)
             : [];
+        const allowedEnvs = ["auto", "none", "casa", "tech", "beleza", "fitness", "podio", "auto-garagem"];
+        const environmentId = allowedEnvs.includes(String(body.environmentId || ""))
+            ? (String(body.environmentId) as any)
+            : "auto";
+        const customEnvironmentBase64 =
+            typeof body.customEnvironmentBase64 === "string" && body.customEnvironmentBase64.startsWith("data:image/")
+                ? body.customEnvironmentBase64
+                : null;
+        const allowedChars = ["none", "3d-male", "3d-female", "2d-editorial"];
+        const characterId = allowedChars.includes(String(body.characterId || ""))
+            ? (String(body.characterId) as any)
+            : "none";
+        const customCharacterBase64 =
+            typeof body.customCharacterBase64 === "string" && body.customCharacterBase64.startsWith("data:image/")
+                ? body.customCharacterBase64
+                : null;
 
         if (!topicOrAngle && !productTitle && !body.customScript?.narration) {
             return NextResponse.json(
@@ -384,6 +400,10 @@ export async function POST(
             priceText,
             discountText,
             productImagesBase64,
+            environmentId,
+            customEnvironmentBase64,
+            characterId,
+            customCharacterBase64,
             brand,
             customStyle,
             customScript: body.customScript || null,

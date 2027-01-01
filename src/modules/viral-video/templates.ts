@@ -86,6 +86,12 @@ export interface RenderHtmlParams {
     brand: ViralVideoBrandConfig;
     customStyle?: ViralVideoCustomStyle | null;
     productImagesBase64: string[];
+    environmentDataUrl?: string | null;
+    characterPoses?: {
+        hook: string;
+        present: string;
+        cta: string;
+    } | null;
     priceText?: string | null;
     discountText?: string | null;
     productUrl?: string | null;
@@ -169,9 +175,14 @@ export function buildViralVideoHtml(params: RenderHtmlParams): string {
         idx === sceneCount - 1 ? "OFERTA ✓" : `0${idx} / 0${sceneCount - 1}`
     );
 
+    const hasEnvBackdrop = Boolean(params.environmentDataUrl);
+    const hasStudioPresenter = Boolean(params.characterPoses);
+
     const payloadJson = JSON.stringify({
         mode: effectiveMode,
         isDark,
+        hasEnvBackdrop,
+        hasStudioPresenter,
         totalDurationSec: params.totalDurationSec,
         sceneDur,
         accent,
@@ -639,6 +650,59 @@ export function buildViralVideoHtml(params: RenderHtmlParams): string {
     position: absolute; bottom: 320px; right: 34px; z-index: 35; pointer-events: none;
   }
 
+  /* Cenário/Ambiente fotográfico/3D ao fundo com parallax sutil e contraste garantido */
+  #env-bg {
+    position: absolute; inset: -32px; z-index: 1; pointer-events: none;
+    overflow: hidden;
+  }
+  #env-bg img {
+    width: 100%; height: 100%; object-fit: cover; display: block;
+    filter: saturate(1.08) contrast(1.03);
+    transform-origin: center center;
+  }
+  #env-scrim {
+    position: absolute; inset: 0; z-index: 2; pointer-events: none;
+    background: ${
+        isDark
+            ? `linear-gradient(180deg, rgba(7,7,13,0.72) 0%, rgba(7,7,13,0.52) 45%, rgba(7,7,13,0.82) 100%)`
+            : `linear-gradient(180deg, rgba(248,250,252,0.84) 0%, rgba(248,250,252,0.68) 46%, rgba(248,250,252,0.86) 100%)`
+    };
+  }
+  #env-grid-overlay {
+    position: absolute; inset: 0; z-index: 3; pointer-events: none;
+    background-image: ${bgPatternCss};
+    background-size: ${bgPattern === "dots" ? "44px 44px" : "72px 72px"};
+    opacity: ${isDark ? "0.45" : "0.55"};
+  }
+
+  /* Apresentador 2D/3D flutuante estilo estúdio (3 poses sincronizadas: hook -> present -> cta) */
+  #presenter-wrap {
+    position: absolute; right: 36px; bottom: 336px; z-index: 58;
+    width: 238px; height: 238px;
+    border-radius: 36px;
+    border: 5px solid ${borderColor};
+    box-shadow: 0 12px 0 ${shadowColor};
+    background: #f8fafc;
+    overflow: hidden;
+    pointer-events: none;
+    transform-origin: bottom right;
+  }
+  #presenter-wrap img.presenter-pose {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; object-position: center top;
+    opacity: 0;
+  }
+  #presenter-badge {
+    position: absolute; left: 10px; bottom: 10px; z-index: 4;
+    background: rgba(15, 23, 42, 0.88); color: #ffffff;
+    border-radius: 999px; padding: 5px 12px;
+    font-size: 16px; font-weight: 900; letter-spacing: 0.04em;
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  #presenter-live-dot {
+    width: 8px; height: 8px; border-radius: 50%; background: #22c55e;
+  }
+
   /* Legendas — SEM backdrop-filter, com pop suave por palavra */
   #cap-wrap {
     position: absolute; left: 48px; right: 48px; bottom: 138px;
@@ -676,6 +740,13 @@ export function buildViralVideoHtml(params: RenderHtmlParams): string {
 </head>
 <body>
   <div id="stage">
+    ${
+        params.environmentDataUrl
+            ? `<div id="env-bg"><img id="env-bg-img" src="${params.environmentDataUrl}" alt="Cenário" /></div>
+    <div id="env-scrim"></div>
+    <div id="env-grid-overlay"></div>`
+            : ""
+    }
     <div id="top-bar-wrap"><div id="top-bar"></div></div>
     <div id="hud">
       <div class="hud-brand"><span class="hud-dot" id="hud-dot"></span><span>${topTag}</span></div>
@@ -686,7 +757,16 @@ export function buildViralVideoHtml(params: RenderHtmlParams): string {
     </div>
 
     ${scenesHtml}
-    ${wpCharHtml}
+    ${
+        params.characterPoses
+            ? `<div id="presenter-wrap">
+      <img class="presenter-pose" id="pose-hook" src="${params.characterPoses.hook}" alt="Hook" />
+      <img class="presenter-pose" id="pose-present" src="${params.characterPoses.present}" alt="Apresentação" />
+      <img class="presenter-pose" id="pose-cta" src="${params.characterPoses.cta}" alt="Oferta" />
+      <div id="presenter-badge"><span id="presenter-live-dot"></span><span id="presenter-tag">DICA</span></div>
+    </div>`
+            : wpCharHtml
+    }
 
     <div id="cap-wrap">
       <div id="cap-box"></div>
@@ -770,6 +850,20 @@ export function buildViralVideoHtml(params: RenderHtmlParams): string {
     const bgOffX = (t * 14) % 72;
     const bgOffY = (t * 7) % 72;
     stageEl.style.backgroundPosition = bgOffX.toFixed(1) + 'px ' + bgOffY.toFixed(1) + 'px';
+
+    // Cenário fotográfico/3D ao fundo com parallax lento + respiração cinematográfica (#06 Sine)
+    const envBgImg = document.getElementById('env-bg-img');
+    if (envBgImg) {
+      const envScale = 1.04 + (t / total) * 0.08;
+      const envPanX = Math.sin(t * 0.45) * 18;
+      const envPanY = Math.cos(t * 0.35) * 12;
+      envBgImg.style.transform =
+        'translate3d(' + envPanX.toFixed(1) + 'px,' + envPanY.toFixed(1) + 'px,0) scale(' + envScale.toFixed(4) + ')';
+    }
+    const envGridOverlay = document.getElementById('env-grid-overlay');
+    if (envGridOverlay) {
+      envGridOverlay.style.backgroundPosition = bgOffX.toFixed(1) + 'px ' + bgOffY.toFixed(1) + 'px';
+    }
 
     const sceneDur = DATA.sceneDur;
     const sceneIdx = Math.max(0, Math.min(sceneEls.length - 1, Math.floor(t / sceneDur)));
@@ -999,6 +1093,35 @@ export function buildViralVideoHtml(params: RenderHtmlParams): string {
           ctaDone.style.transform = 'translateY(' + ((1 - dp) * 14).toFixed(1) + 'px)';
         }
       }
+    }
+
+    // Apresentador 2D/3D (3 poses dinâmicas: Hook na cena 0 -> Apresentação cenas 1-3 -> CTA cenas 4-5)
+    const presenterWrap = document.getElementById('presenter-wrap');
+    if (presenterWrap) {
+      const poseHook = document.getElementById('pose-hook');
+      const posePresent = document.getElementById('pose-present');
+      const poseCta = document.getElementById('pose-cta');
+      const presenterTag = document.getElementById('presenter-tag');
+
+      const activePose = sceneIdx === 0 ? 'hook' : sceneIdx >= 4 ? 'cta' : 'present';
+      if (poseHook) poseHook.style.opacity = activePose === 'hook' ? '1' : '0';
+      if (posePresent) posePresent.style.opacity = activePose === 'present' ? '1' : '0';
+      if (poseCta) poseCta.style.opacity = activePose === 'cta' ? '1' : '0';
+      if (presenterTag) {
+        presenterTag.textContent =
+          activePose === 'hook' ? 'ATENÇÃO' : activePose === 'cta' ? 'OFERTA' : 'DESTAQUE';
+      }
+
+      // Entrada inicial com #17 Spring Settle + pop suave a cada troca de cena + flutuação orgânica #06 Sine
+      const introP = g17_springSettle((t - 0.15) / 0.65);
+      const introOp = clamp01((t - 0.15) / 0.2);
+      const swapPop = localT < 0.45 ? 0.94 + 0.06 * g11_overshoot(localT / 0.45) : 1.0;
+      const bobY = Math.sin(t * 2.8) * 6;
+      const tilt = Math.sin(t * 1.9) * 1.6;
+      presenterWrap.style.opacity = introOp.toFixed(3);
+      presenterWrap.style.borderColor = activeColor;
+      presenterWrap.style.transform =
+        'translate3d(0,' + ((1 - introP) * 54 + bobY).toFixed(1) + 'px,0) scale(' + ((0.76 + 0.24 * introP) * swapPop).toFixed(4) + ') rotate(' + tilt.toFixed(2) + 'deg)';
     }
 
     // Boneco World-Pan (movimento orgânico #06 Sine + pivô absoluto no ombro + piscada 3.3s)

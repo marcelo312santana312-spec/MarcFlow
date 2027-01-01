@@ -1,6 +1,7 @@
 export type ViralVideoMode = "infinite-canvas" | "world-pan";
 export type ViralVideoQuality = "720p" | "1080p";
 export type ViralVideoDurationTarget = 35 | 60;
+export type { ViralEnvironmentId, ViralCharacterId } from "./assets-catalog";
 
 export type ViralBgPattern = "grid" | "dots" | "solid" | "gradient";
 export type ViralCaptionStyle = "stroke-bold" | "dark-pill" | "highlight-box";
@@ -90,6 +91,10 @@ export interface ViralVideoJobInput {
     priceText?: string | null;
     discountText?: string | null;
     productImagesBase64?: string[]; // data URLs ou base64
+    environmentId?: import("./assets-catalog").ViralEnvironmentId;
+    customEnvironmentBase64?: string | null;
+    characterId?: import("./assets-catalog").ViralCharacterId;
+    customCharacterBase64?: string | null;
     brand: ViralVideoBrandConfig;
     customStyle?: ViralVideoCustomStyle | null;
     customScript?: ViralVideoScript | null;

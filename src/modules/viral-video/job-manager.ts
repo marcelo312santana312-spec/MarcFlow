@@ -6,6 +6,7 @@ import { logger } from "@/lib/logger";
 import { generateViralVideoScript } from "./script-generator";
 import { AUDIO_SHIFT_SEC, extractWordTimestamps, mixNarrationWithSfx, synthesizeViralNarration } from "./audio-pipeline";
 import { buildViralVideoHtml } from "./templates";
+import { loadViralVisualAssetsDataUrls } from "./assets-loader";
 import { renderHtmlToMp4 } from "./renderer";
 import { uploadViralVideoToSessionDrive } from "@/modules/google-drive/uploader";
 import type { ViralVideoJobInput, ViralVideoJobState } from "./types";
@@ -272,6 +273,14 @@ async function processNextInQueue() {
         const height = input.quality === "1080p" ? 1920 : 1280;
         const fps = 30; // 30 fps padrão em 720p e 1080p para curvas de velocidade sedosas estilo After Effects
 
+        const visualAssets = await loadViralVisualAssetsDataUrls({
+            environmentId: input.environmentId || "auto",
+            customEnvironmentBase64: input.customEnvironmentBase64 || null,
+            characterId: input.characterId || "none",
+            customCharacterBase64: input.customCharacterBase64 || null,
+            contextText: `${input.productTitle || ""} ${input.topicOrAngle || ""} ${script.title || ""}`,
+        });
+
         const html = buildViralVideoHtml({
             mode: input.mode,
             width,
@@ -282,6 +291,8 @@ async function processNextInQueue() {
             brand: input.brand,
             customStyle: input.customStyle || null,
             productImagesBase64: input.productImagesBase64 || [],
+            environmentDataUrl: visualAssets.environmentDataUrl,
+            characterPoses: visualAssets.characterPoses,
             priceText: input.priceText,
             discountText: input.discountText,
             productUrl: input.productUrl,
