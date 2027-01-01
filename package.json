@@ -6,8 +6,8 @@
   "private": false,
   "license": "MIT",
   "scripts": {
-    "dev": "cross-env NODE_OPTIONS=\"--max-old-space-size=1024\" tsx src/server/index.ts",
-    "build": "cross-env NODE_OPTIONS=\"--max-old-space-size=1024\" next build",
+    "dev": "cross-env NODE_OPTIONS=\"--max-old-space-size=1536\" tsx src/server/index.ts",
+    "build": "cross-env NODE_OPTIONS=\"--max-old-space-size=3072\" next build",
     "start": "cross-env NODE_ENV=production NODE_OPTIONS=\"--max-old-space-size=1024\" tsx src/server/index.ts",
     "lint": "eslint",
     "test": "tsx --test src/**/*.test.ts",
