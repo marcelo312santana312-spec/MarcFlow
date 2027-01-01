@@ -456,6 +456,8 @@ export async function transcribeAudioWithOpenRouter(opts: {
                 const errText = await res.text().catch(() => "");
                 lastError = `OpenRouter (${model}) HTTP ${res.status}: ${errText.slice(0, 180)}`;
                 logger.warn("AudioTranscribe", lastError);
+                // 402 = saldo insuficiente na conta para áudio — não adianta tentar os outros modelos do OpenRouter
+                if (res.status === 402) break;
                 continue;
             }
 
@@ -546,6 +548,35 @@ export async function transcribeAudioSmart(opts: {
 }): Promise<{ transcript: string | null; provider?: string; lastError?: string }> {
     let lastError = "";
 
+    // 1. Padrão: Groq Whisper (whisper-large-v3-turbo) — mais rápido e gratuito
+    const groqKey = (opts.groqApiKey || process.env.GROQ_API_KEY || "").trim();
+    if (groqKey) {
+        const res = await transcribeAudioWithGroq({
+            audioBuffer: opts.audioBuffer,
+            mimeType: opts.mimeType,
+            apiKey: groqKey,
+        });
+        if (res.transcript) {
+            return { transcript: res.transcript, provider: "Groq Whisper" };
+        }
+        if (res.lastError) lastError = res.lastError;
+    }
+
+    // 2. Fallback: Google Gemini
+    const geminiKey = (opts.geminiApiKey || process.env.GEMINI_API_KEY || "").trim();
+    if (geminiKey && !geminiKey.startsWith("sk-")) {
+        const transcript = await transcribeAudioWithGemini({
+            audioBuffer: opts.audioBuffer,
+            mimeType: opts.mimeType,
+            apiKey: geminiKey,
+        });
+        if (transcript) {
+            return { transcript, provider: "Google Gemini" };
+        }
+        lastError = lastError || "Falha ao transcrever com Google Gemini.";
+    }
+
+    // 3. Fallback: OpenRouter
     const orKey = (opts.openRouterApiKey || process.env.OPENROUTER_API_KEY || "").trim();
     if (orKey) {
         const res = await transcribeAudioWithOpenRouter({
@@ -560,36 +591,10 @@ export async function transcribeAudioSmart(opts: {
         if (res.lastError) lastError = res.lastError;
     }
 
-    const groqKey = (opts.groqApiKey || process.env.GROQ_API_KEY || "").trim();
-    if (groqKey) {
-        const res = await transcribeAudioWithGroq({
-            audioBuffer: opts.audioBuffer,
-            mimeType: opts.mimeType,
-            apiKey: groqKey,
-        });
-        if (res.transcript) {
-            return { transcript: res.transcript, provider: "Groq Whisper" };
-        }
-        if (res.lastError) lastError = res.lastError;
-    }
-
-    const geminiKey = (opts.geminiApiKey || process.env.GEMINI_API_KEY || "").trim();
-    if (geminiKey && !geminiKey.startsWith("sk-")) {
-        const transcript = await transcribeAudioWithGemini({
-            audioBuffer: opts.audioBuffer,
-            mimeType: opts.mimeType,
-            apiKey: geminiKey,
-        });
-        if (transcript) {
-            return { transcript, provider: "Google Gemini" };
-        }
-        lastError = lastError || "Falha ao transcrever com Google Gemini.";
-    }
-
     return {
         transcript: null,
         lastError:
             lastError ||
-            "Nenhum provedor de IA (OpenRouter, Groq ou Gemini) configurado para transcrição de áudio.",
+            "Nenhum provedor de IA (Groq, Gemini ou OpenRouter) configurado para transcrição de áudio.",
     };
 }

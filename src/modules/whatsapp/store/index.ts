@@ -400,7 +400,11 @@ async function processAndSaveMessage(
     // Filter out Protocol & Empty Messages
     if (!msg.message) {
         if (msg.messageStubType) {
-            logger.warn("Store", `[${sessionId}] Mensagem sem payload (stub=${msg.messageStubType}, jid=${remoteJid}, id=${keyId}, fromMe=${fromMe})`);
+            if (msg.messageStubType === 2) {
+                logger.warn("Store", `[${sessionId}] Mensagem sem payload (stub=2 Bad MAC, jid=${remoteJid}, id=${keyId}, fromMe=${fromMe})`);
+            } else {
+                logger.debug("Store", `[${sessionId}] Stub de protocolo ignorado (stub=${msg.messageStubType}, jid=${remoteJid}, id=${keyId})`);
+            }
             if (!fromMe && !remoteJid?.endsWith("@g.us") && msg.messageStubType === 2) {
                 recordSessionStubEvent(sessionId);
                 const badMac = recordSessionBadMacEvent(sessionId);

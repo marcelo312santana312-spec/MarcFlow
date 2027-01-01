@@ -16,6 +16,24 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.20.4",
+        date: "2026-12-31",
+        title: "Transcrição de Áudio: Groq Whisper como Padrão e Logs Mais Limpos",
+        summary: "Groq Whisper (whisper-large-v3-turbo) agora é o provedor principal de transcrição de áudios do WhatsApp, eliminando atrasos e erros HTTP 402 do OpenRouter.",
+        items: [
+            {
+                category: "improvement",
+                title: "Groq Whisper definido como padrão nº 1 para transcrição de áudios",
+                description: "Os áudios recebidos agora vão direto para o Groq Whisper (rápido e gratuito), usando Gemini e OpenRouter apenas como fallback (com interrupção imediata em caso de HTTP 402).",
+            },
+            {
+                category: "improvement",
+                title: "Redução de ruído nos logs de eventos de grupo (stub=32)",
+                description: "Apenas erros reais de descriptografia (stub=2 / Bad MAC) são registrados como WARN nos logs do servidor.",
+            },
+        ],
+    },
+    {
         version: "v2.20.3",
         date: "2026-12-31",
         title: "Menu Inteligente: Fixar Telas Favoritas no Topo do Menu",
