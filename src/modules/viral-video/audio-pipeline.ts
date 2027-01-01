@@ -263,16 +263,177 @@ function buildProportionalWordTimestamps(narrationText: string, durationSec: num
     });
 }
 
+export const AUDIO_SHIFT_SEC = 0.35;
+const DSP_SAMPLE_RATE = 48000;
+
+function trailPunct(tok: string): string {
+    const m = tok.match(/([.,!?]+)$/);
+    return m ? m[1] : "";
+}
+
 /**
- * Extrai timestamps palavra por palavra com Groq Whisper (verbose_json + word timestamps).
- * Aplica SHIFT visual leve (0.08s) e cai automaticamente para distribuição proporcional se sem chave Groq.
+ * Normaliza tokens PT-BR vindos do Whisper (portado de marcflow_infinite_canvas.py):
+ * - Junta preços: "R" + "$" + "57" + ",97" -> "R$ 57,97" (ou "R" + "$78" + ",99" -> "R$ 78,99")
+ * - Junta percentuais: "26" + "%" -> "26%"
+ * - Junta pares comuns de e-commerce PT-BR ("Mercado Pago", "Mercado Livre", "Frete Grátis", "60W", "E27")
+ * - Aplica shift exato (padrão 0.35s) para casar com o respiro inicial do master_audio
+ */
+export function normalizePtBrWords(rawWords: WordTimestamp[], shiftSec = AUDIO_SHIFT_SEC): WordTimestamp[] {
+    const pairRules: Array<{
+        first: string;
+        secondContains?: string;
+        secondStartsWith?: string;
+        replace: string;
+    }> = [
+        { first: "mercado", secondStartsWith: "pago", replace: "Mercado Pago" },
+        { first: "mercado", secondStartsWith: "livre", replace: "Mercado Livre" },
+        { first: "frete", secondStartsWith: "grát", replace: "Frete Grátis" },
+        { first: "frete", secondStartsWith: "grat", replace: "Frete Grátis" },
+        { first: "evin", secondContains: "7", replace: "E27" },
+        { first: "e", secondStartsWith: "27", replace: "E27" },
+    ];
+
+    const out: WordTimestamp[] = [];
+    const n = rawWords.length;
+    let i = 0;
+
+    while (i < n) {
+        const w = rawWords[i];
+        const tok = String(w.word || "").trim();
+        if (!tok) {
+            i++;
+            continue;
+        }
+        const low = tok.toLowerCase().replace(/^[.,!?]+|[.,!?]+$/g, "");
+
+        // 1) "R" + "$" + "57" + ",97" -> "R$ 57,97"
+        if (
+            low === "r" &&
+            i + 3 < n &&
+            rawWords[i + 1].word.trim() === "$" &&
+            /^\d+$/.test(rawWords[i + 2].word.trim()) &&
+            /^,\d{2}/.test(rawWords[i + 3].word.trim())
+        ) {
+            const centsTok = rawWords[i + 3].word.trim();
+            const p = trailPunct(centsTok);
+            const cents = centsTok.replace(/[.,!?]+$/, "");
+            const reais = rawWords[i + 2].word.trim();
+            out.push({
+                word: `R$ ${reais}${cents}${p}`,
+                start: w.start + shiftSec,
+                end: rawWords[i + 3].end + shiftSec,
+            });
+            i += 4;
+            continue;
+        }
+
+        // 2) "R" + "$78" + ",99" -> "R$ 78,99"
+        if (
+            low === "r" &&
+            i + 2 < n &&
+            /^\$\d+$/.test(rawWords[i + 1].word.trim()) &&
+            /^,\d{2}/.test(rawWords[i + 2].word.trim())
+        ) {
+            const centsTok = rawWords[i + 2].word.trim();
+            const p = trailPunct(centsTok);
+            const cents = centsTok.replace(/[.,!?]+$/, "");
+            const reais = rawWords[i + 1].word.trim().replace(/^\$/, "");
+            out.push({
+                word: `R$ ${reais}${cents}${p}`,
+                start: w.start + shiftSec,
+                end: rawWords[i + 2].end + shiftSec,
+            });
+            i += 3;
+            continue;
+        }
+
+        // 3) "R$" + "57,97" -> "R$ 57,97"
+        if (
+            (low === "r$" || tok === "R$") &&
+            i + 1 < n &&
+            /^\d+([.,]\d{2})?[.,!?]*$/.test(rawWords[i + 1].word.trim())
+        ) {
+            out.push({
+                word: `R$ ${rawWords[i + 1].word.trim()}`,
+                start: w.start + shiftSec,
+                end: rawWords[i + 1].end + shiftSec,
+            });
+            i += 2;
+            continue;
+        }
+
+        // 4) Percentual: "26" + "%" -> "26%"
+        if (/^\d+$/.test(low) && i + 1 < n && rawWords[i + 1].word.trim().startsWith("%")) {
+            const p = trailPunct(rawWords[i + 1].word.trim());
+            out.push({
+                word: `${low}%${p}`,
+                start: w.start + shiftSec,
+                end: rawWords[i + 1].end + shiftSec,
+            });
+            i += 2;
+            continue;
+        }
+
+        // 5) Potência: "60" + "watts" -> "60W"
+        if (/^\d+$/.test(low) && i + 1 < n && /^watt/i.test(rawWords[i + 1].word.trim())) {
+            const p = trailPunct(rawWords[i + 1].word.trim());
+            out.push({
+                word: `${low}W${p}`,
+                start: w.start + shiftSec,
+                end: rawWords[i + 1].end + shiftSec,
+            });
+            i += 2;
+            continue;
+        }
+
+        // 6) Pares PT-BR configurados
+        let matchedPair = false;
+        if (i + 1 < n) {
+            const nxtTok = rawWords[i + 1].word.trim();
+            const nxtLow = nxtTok.toLowerCase();
+            for (const rule of pairRules) {
+                if (low !== rule.first) continue;
+                let ok = true;
+                if (rule.secondContains && !nxtLow.includes(rule.secondContains)) ok = false;
+                if (rule.secondStartsWith && !nxtLow.startsWith(rule.secondStartsWith)) ok = false;
+                if (ok) {
+                    const p = trailPunct(nxtTok);
+                    out.push({
+                        word: `${rule.replace}${p}`,
+                        start: w.start + shiftSec,
+                        end: rawWords[i + 1].end + shiftSec,
+                    });
+                    i += 2;
+                    matchedPair = true;
+                    break;
+                }
+            }
+        }
+        if (matchedPair) continue;
+
+        out.push({
+            word: tok,
+            start: w.start + shiftSec,
+            end: w.end + shiftSec,
+        });
+        i++;
+    }
+
+    return out;
+}
+
+/**
+ * Extrai timestamps palavra por palavra com Groq Whisper (verbose_json + word timestamps),
+ * normaliza tokens PT-BR (R$ XX,XX, XX%, Mercado Pago, etc.) e aplica o shift exato do áudio.
  */
 export async function extractWordTimestamps(opts: {
     audioPath: string;
     narrationText: string;
     durationSec: number;
     groqApiKey?: string | null;
+    shiftSec?: number;
 }): Promise<{ words: WordTimestamp[]; usedWhisper: boolean }> {
+    const shiftSec = opts.shiftSec ?? AUDIO_SHIFT_SEC;
     const groqKey = (opts.groqApiKey || process.env.GROQ_API_KEY || "").trim();
     if (groqKey) {
         try {
@@ -294,16 +455,20 @@ export async function extractWordTimestamps(opts: {
             if (res.ok) {
                 const data: any = await res.json();
                 if (Array.isArray(data?.words) && data.words.length > 5) {
-                    const words: WordTimestamp[] = data.words
+                    const rawWords: WordTimestamp[] = data.words
                         .map((w: any) => ({
                             word: String(w.word || "").trim(),
                             start: Math.max(0, Number(w.start || 0)),
                             end: Math.max(0.05, Number(w.end || 0)),
                         }))
                         .filter((w: WordTimestamp) => w.word.length > 0);
-                    if (words.length > 5) {
-                        logger.info("ViralVideo", `Groq Whisper extraiu ${words.length} palavras sincronizadas!`);
-                        return { words, usedWhisper: true };
+                    if (rawWords.length > 5) {
+                        const normalized = normalizePtBrWords(rawWords, shiftSec);
+                        logger.info(
+                            "ViralVideo",
+                            `Groq Whisper extraiu ${rawWords.length} palavras -> ${normalized.length} tokens PT-BR normalizados (shift +${shiftSec}s)!`
+                        );
+                        return { words: normalized, usedWhisper: true };
                     }
                 }
             }
@@ -313,108 +478,276 @@ export async function extractWordTimestamps(opts: {
     }
 
     return {
-        words: buildProportionalWordTimestamps(opts.narrationText, opts.durationSec),
+        words: normalizePtBrWords(buildProportionalWordTimestamps(opts.narrationText, opts.durationSec), shiftSec),
         usedWhisper: false,
     };
 }
 
+// =========================================================================
+// MOTOR DSP 48kHz ESTÉREO EM TYPESCRIPT PURO (Portado de marcflow_infinite_canvas.py)
+// Sintetiza Whoosh, Pop, Chime Musical (acorde arpejado), Click + Bed Ambiente
+// =========================================================================
+function synthWhoosh(dur = 0.28, f0 = 180.0, f1 = 900.0): Float32Array {
+    const n = Math.floor(DSP_SAMPLE_RATE * dur);
+    const noise = new Float32Array(n);
+    // PRNG determinístico (Mulberry32) para ruído suave reprodutível
+    let seed = 42;
+    for (let i = 0; i < n; i++) {
+        seed |= 0;
+        seed = (seed + 0x6d2b79f5) | 0;
+        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        const u1 = Math.max(1e-6, ((t ^ (t >>> 14)) >>> 0) / 4294967296);
+        seed = (seed + 0x6d2b79f5) | 0;
+        t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        const u2 = ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        noise[i] = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+    }
+
+    // Média móvel de 18 amostras (suaviza o ruído igual np.convolve com kernel 18)
+    const out = new Float32Array(n);
+    const kHalf = 9;
+    let phase = 0;
+    for (let i = 0; i < n; i++) {
+        let sum = 0;
+        let cnt = 0;
+        const start = Math.max(0, i - kHalf);
+        const end = Math.min(n - 1, i + kHalf - 1);
+        for (let j = start; j <= end; j++) {
+            sum += noise[j];
+            cnt++;
+        }
+        const sm = sum / Math.max(1, cnt);
+        const frac = i / Math.max(1, n);
+        const freq = f0 + (f1 - f0) * frac;
+        phase += (2 * Math.PI * freq) / DSP_SAMPLE_RATE;
+        const tone = Math.sin(phase);
+        const env = Math.pow(Math.sin(Math.PI * frac), 1.6);
+        out[i] = (sm * 0.75 + tone * 0.25) * env;
+    }
+    return out;
+}
+
+function synthPop(dur = 0.09, f0 = 520.0, f1 = 980.0): Float32Array {
+    const n = Math.floor(DSP_SAMPLE_RATE * dur);
+    const out = new Float32Array(n);
+    let phase = 0;
+    for (let i = 0; i < n; i++) {
+        const t = i / DSP_SAMPLE_RATE;
+        const frac = i / Math.max(1, n);
+        const freq = f0 + (f1 - f0) * frac;
+        phase += (2 * Math.PI * freq) / DSP_SAMPLE_RATE;
+        out[i] = Math.sin(phase) * Math.exp(-t * 42);
+    }
+    return out;
+}
+
+function synthChime(dur = 0.55, freqs: number[] = [523.25, 659.25, 783.99]): Float32Array {
+    const n = Math.floor(DSP_SAMPLE_RATE * dur);
+    const out = new Float32Array(n);
+    for (let k = 0; k < freqs.length; k++) {
+        const f = freqs[k];
+        const delay = k * 0.045;
+        for (let i = 0; i < n; i++) {
+            const tk = i / DSP_SAMPLE_RATE - delay;
+            if (tk <= 0) continue;
+            const env = Math.exp(-tk * 6.5) * Math.min(1.0, tk * 120);
+            out[i] += Math.sin(2 * Math.PI * f * tk) * env * 0.45;
+        }
+    }
+    return out;
+}
+
+function synthClick(dur = 0.06): Float32Array {
+    const n = Math.floor(DSP_SAMPLE_RATE * dur);
+    const out = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+        const t = i / DSP_SAMPLE_RATE;
+        const env = Math.exp(-t * 95);
+        out[i] = (Math.sin(2 * Math.PI * 1450 * t) * 0.65 + Math.sin(2 * Math.PI * 2900 * t) * 0.35) * env;
+    }
+    return out;
+}
+
+function writeStereoWav16(filePath: string, mix: Float32Array, sampleRate: number): Buffer {
+    const numSamples = mix.length; // interleaved L/R
+    const dataBytes = numSamples * 2;
+    const buf = Buffer.alloc(44 + dataBytes);
+    buf.write("RIFF", 0);
+    buf.writeUInt32LE(36 + dataBytes, 4);
+    buf.write("WAVE", 8);
+    buf.write("fmt ", 12);
+    buf.writeUInt32LE(16, 16); // PCM chunk size
+    buf.writeUInt16LE(1, 20); // PCM format
+    buf.writeUInt16LE(2, 22); // Stereo
+    buf.writeUInt32LE(sampleRate, 24);
+    buf.writeUInt32LE(sampleRate * 4, 28); // ByteRate
+    buf.writeUInt16LE(4, 32); // BlockAlign
+    buf.writeUInt16LE(16, 34); // BitsPerSample
+    buf.write("data", 36);
+    buf.writeUInt32LE(dataBytes, 40);
+
+    let offset = 44;
+    for (let i = 0; i < numSamples; i++) {
+        const v = Math.max(-1, Math.min(1, mix[i]));
+        buf.writeInt16LE(Math.round(v * 32767), offset);
+        offset += 2;
+    }
+    void filePath;
+    return buf;
+}
+
+export interface MasterAudioSfxSchedule {
+    whooshTimes?: number[];
+    popTimes?: number[];
+    priceChimeTime?: number | null;
+    pricePopTime?: number | null;
+    ctaClickTime?: number | null;
+    bedEnabled?: boolean;
+    shiftSec?: number;
+}
+
 /**
- * Gera SFX sintéticos sutis (~-20 dB) com FFmpeg lavfi e mixa com a narração em áudio estéreo 48 kHz AAC/WAV.
+ * Mixa a narração com SFX sintetizados de estúdio em 48kHz estéreo (Whoosh, Pop, Chime arpejado,
+ * Click harmônico + Bed musical suave com fade-in/out + normalização de pico 0.95) e exporta AAC 192k.
  */
 export async function mixNarrationWithSfx(opts: {
     narrationPath: string;
     cues: Array<{ timeSec: number; sfx: ViralSfxType }>;
+    schedule?: MasterAudioSfxSchedule;
     outputPath: string;
     totalDurationSec: number;
 }): Promise<void> {
-    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "mf-sfx-"));
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "mf-dsp-"));
     try {
-        // Gera 5 SFX sintéticos super limpos em WAV 48kHz mono (~150ms–260ms)
-        const sfxSpecs: Record<ViralSfxType, string> = {
-            impact: "sine=frequency=95:duration=0.22,afade=t=in:d=0.01,afade=t=out:st=0.05:d=0.17,volume=-18dB",
-            whoosh: "anoisesrc=color=pink:duration=0.24,bandpass=f=900:width_type=h:w=700,afade=t=in:d=0.07,afade=t=out:st=0.11:d=0.13,volume=-22dB",
-            pop: "sine=frequency=520:duration=0.11,afade=t=in:d=0.008,afade=t=out:st=0.03:d=0.08,volume=-20dB",
-            ping: "sine=frequency=1180:duration=0.18,afade=t=in:d=0.008,afade=t=out:st=0.04:d=0.14,volume=-21dB",
-            click: "sine=frequency=840:duration=0.08,afade=t=in:d=0.004,afade=t=out:st=0.02:d=0.06,volume=-19dB",
+        const shiftSec = opts.schedule?.shiftSec ?? AUDIO_SHIFT_SEC;
+        const dur = Math.max(2, opts.totalDurationSec);
+        const totalFrames = Math.floor(DSP_SAMPLE_RATE * dur);
+        const mix = new Float32Array(totalFrames * 2); // interleaved stereo
+
+        // 1. Decodifica a narração para PCM s16le 48kHz estéreo cru via FFmpeg
+        const rawPcmPath = path.join(tmpDir, "nar.pcm");
+        await execFileAsync("ffmpeg", [
+            "-y",
+            "-i",
+            opts.narrationPath,
+            "-ar",
+            String(DSP_SAMPLE_RATE),
+            "-ac",
+            "2",
+            "-f",
+            "s16le",
+            rawPcmPath,
+        ]);
+        const rawBuf = await fs.readFile(rawPcmPath);
+        const narSamples = Math.floor(rawBuf.length / 2);
+        const startFrame = Math.max(0, Math.floor(shiftSec * DSP_SAMPLE_RATE));
+        const narGain = 0.96;
+
+        for (let s = 0; s < narSamples; s++) {
+            const targetIdx = startFrame * 2 + s;
+            if (targetIdx >= mix.length) break;
+            mix[targetIdx] += (rawBuf.readInt16LE(s * 2) / 32768.0) * narGain;
+        }
+
+        // Helper para injetar SFX mono em estéreo no instante exato
+        const addSfx = (tSec: number | null | undefined, sig: Float32Array, gain: number) => {
+            if (tSec == null || !Number.isFinite(tSec)) return;
+            const f0 = Math.floor(tSec * DSP_SAMPLE_RATE);
+            if (f0 < 0 || f0 >= totalFrames) return;
+            const fMax = Math.min(totalFrames, f0 + sig.length);
+            for (let f = f0; f < fMax; f++) {
+                const v = sig[f - f0] * gain;
+                mix[f * 2] += v;
+                mix[f * 2 + 1] += v;
+            }
         };
 
-        const neededTypes = Array.from(new Set(opts.cues.map((c) => c.sfx)));
-        const sfxFiles = new Map<ViralSfxType, string>();
-        for (const sfxType of neededTypes) {
-            const p = path.join(tmpDir, `${sfxType}.wav`);
-            await execFileAsync("ffmpeg", [
-                "-y",
-                "-f",
-                "lavfi",
-                "-i",
-                sfxSpecs[sfxType],
-                "-ar",
-                "48000",
-                "-ac",
-                "2",
-                p,
-            ]);
-            sfxFiles.set(sfxType, p);
+        // 2. Bed musical sutil (110Hz + 164.81Hz — quinta justa quente) com fade-in 1.5s e fade-out 2.2s
+        if (opts.schedule?.bedEnabled !== false) {
+            for (let f = 0; f < totalFrames; f++) {
+                const t = f / DSP_SAMPLE_RATE;
+                const bed = Math.sin(2 * Math.PI * 110 * t) * 0.012 + Math.sin(2 * Math.PI * 164.81 * t) * 0.008;
+                const env = Math.min(1.0, t / 1.5) * Math.min(1.0, (dur - t) / 2.2);
+                const v = bed * env;
+                mix[f * 2] += v;
+                mix[f * 2 + 1] += v;
+            }
         }
 
-        if (opts.cues.length === 0 || sfxFiles.size === 0) {
-            await execFileAsync("ffmpeg", [
-                "-y",
-                "-i",
-                opts.narrationPath,
-                "-ar",
-                "48000",
-                "-ac",
-                "2",
-                "-c:a",
-                "aac",
-                "-b:a",
-                "192k",
-                opts.outputPath,
-            ]);
-            return;
+        // 3. Gera ondas reutilizáveis de SFX
+        const whooshWave = synthWhoosh();
+        const popWave = synthPop(0.09, 520.0, 980.0);
+        const popHighWave = synthPop(0.09, 640.0, 1180.0);
+        const offerChimeWave = synthChime(0.55, [523.25, 659.25, 783.99]);
+        const ctaChimeWave = synthChime(0.55, [587.33, 880.0, 1174.66]);
+        const clickWave = synthClick();
+
+        if (opts.schedule) {
+            for (const ts of opts.schedule.whooshTimes || []) {
+                addSfx(ts, whooshWave, 0.11);
+            }
+            for (const ts of opts.schedule.popTimes || []) {
+                addSfx(ts, popWave, 0.09);
+            }
+            if (opts.schedule.priceChimeTime != null) {
+                addSfx(opts.schedule.priceChimeTime, offerChimeWave, 0.14);
+            }
+            if (opts.schedule.pricePopTime != null) {
+                addSfx(opts.schedule.pricePopTime, popHighWave, 0.10);
+            }
+            if (opts.schedule.ctaClickTime != null) {
+                addSfx(opts.schedule.ctaClickTime, clickWave, 0.22);
+                addSfx(opts.schedule.ctaClickTime + 0.12, ctaChimeWave, 0.13);
+            }
+        } else {
+            // Fallback compatível com cues simples
+            for (const cue of opts.cues) {
+                if (cue.sfx === "whoosh" || cue.sfx === "impact") addSfx(cue.timeSec, whooshWave, 0.11);
+                else if (cue.sfx === "pop") addSfx(cue.timeSec, popWave, 0.09);
+                else if (cue.sfx === "ping") addSfx(cue.timeSec, offerChimeWave, 0.14);
+                else if (cue.sfx === "click") addSfx(cue.timeSec, clickWave, 0.22);
+            }
         }
 
-        const args: string[] = ["-y", "-i", opts.narrationPath];
-        const filterParts: string[] = [
-            `[0:a]aresample=48000,aformat=channel_layouts=stereo,apad=whole_dur=${opts.totalDurationSec.toFixed(2)}[voice]`,
-        ];
-        const mixInputs: string[] = ["[voice]"];
+        // 4. Normalização de pico 0.95 (evita qualquer distorção / clipping)
+        let peak = 0;
+        for (let i = 0; i < mix.length; i++) {
+            const a = Math.abs(mix[i]);
+            if (a > peak) peak = a;
+        }
+        if (peak > 0.95) {
+            const scale = 0.95 / peak;
+            for (let i = 0; i < mix.length; i++) {
+                mix[i] *= scale;
+            }
+        }
 
-        opts.cues.forEach((cue, idx) => {
-            const file = sfxFiles.get(cue.sfx);
-            if (!file) return;
-            const inputIdx = idx + 1;
-            args.push("-i", file);
-            const delayMs = Math.max(0, Math.round(cue.timeSec * 1000));
-            const tag = `s${idx}`;
-            filterParts.push(`[${inputIdx}:a]adelay=${delayMs}|${delayMs}[${tag}]`);
-            mixInputs.push(`[${tag}]`);
-        });
+        // 5. Grava WAV master 48kHz estéreo e converte para AAC 192k
+        const masterWavPath = path.join(tmpDir, "master_audio.wav");
+        const wavBuf = writeStereoWav16(masterWavPath, mix, DSP_SAMPLE_RATE);
+        await fs.writeFile(masterWavPath, wavBuf);
 
-        filterParts.push(
-            `${mixInputs.join("")}amix=inputs=${mixInputs.length}:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95[out]`
-        );
-
-        args.push(
-            "-filter_complex",
-            filterParts.join(";"),
-            "-map",
-            "[out]",
-            "-t",
-            opts.totalDurationSec.toFixed(2),
+        await execFileAsync("ffmpeg", [
+            "-y",
+            "-i",
+            masterWavPath,
             "-ar",
-            "48000",
+            String(DSP_SAMPLE_RATE),
             "-ac",
             "2",
             "-c:a",
             "aac",
             "-b:a",
             "192k",
-            opts.outputPath
-        );
+            opts.outputPath,
+        ]);
 
-        await execFileAsync("ffmpeg", args);
+        logger.info(
+            "ViralVideo",
+            `Master audio DSP 48kHz pronto | peak=${peak.toFixed(3)} | shift=+${shiftSec}s | dur=${dur.toFixed(2)}s`
+        );
     } finally {
         await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
     }

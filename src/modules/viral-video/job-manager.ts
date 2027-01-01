@@ -4,7 +4,7 @@ import path from "path";
 import crypto from "crypto";
 import { logger } from "@/lib/logger";
 import { generateViralVideoScript } from "./script-generator";
-import { extractWordTimestamps, mixNarrationWithSfx, synthesizeViralNarration } from "./audio-pipeline";
+import { AUDIO_SHIFT_SEC, extractWordTimestamps, mixNarrationWithSfx, synthesizeViralNarration } from "./audio-pipeline";
 import { buildViralVideoHtml } from "./templates";
 import { renderHtmlToMp4 } from "./renderer";
 import { uploadViralVideoToSessionDrive } from "@/modules/google-drive/uploader";
@@ -180,13 +180,13 @@ async function processNextInQueue() {
             geminiApiKey: input.geminiApiKey,
         });
         updateJob(jobId, { voiceProvider: ttsResult.provider });
-        const totalDurationSec = Math.max(12, Math.min(75, ttsResult.durationSec + 0.8));
+        const totalDurationSec = Math.max(12, Math.min(75, ttsResult.durationSec + AUDIO_SHIFT_SEC + 0.85));
 
-        // 3. Sincronia palavra por palavra (Groq Whisper)
+        // 3. Sincronia palavra por palavra (Groq Whisper) + normalização PT-BR (R$ XX,XX, XX%, Mercado Pago)
         updateJob(jobId, {
             status: "subtitling",
             progress: 38,
-            stepLabel: "3/5 • Sincronizando legendas palavra por palavra (Groq Whisper)...",
+            stepLabel: "3/5 • Sincronizando e normalizando legendas PT-BR (Groq Whisper)...",
         });
 
         const { words } = await extractWordTimestamps({
@@ -194,24 +194,69 @@ async function processNextInQueue() {
             narrationText: script.narration,
             durationSec: ttsResult.durationSec,
             groqApiKey: input.groqApiKey,
+            shiftSec: AUDIO_SHIFT_SEC,
         });
 
-        // 4. Mixagem de áudio + SFX (-20 dB) nas transições de cena
+        // 4. Mixagem DSP 48kHz estéreo com SFX sincronizados (Whoosh, Pop, Chime, Click + Bed sutil)
         updateJob(jobId, {
             status: "mixing",
             progress: 48,
-            stepLabel: "4/5 • Mixando efeitos sonoros (-20 dB) no FFmpeg...",
+            stepLabel: "4/5 • Mixando áudio 48kHz estéreo + SFX sincronizados (Whoosh/Pop/Chime/Click)...",
         });
 
         const sceneDur = totalDurationSec / script.scenes.length;
         const sfxCues = script.scenes.map((scene, idx) => ({
-            timeSec: idx === 0 ? 0.05 : idx * sceneDur,
+            timeSec: idx === 0 ? 0.1 : idx * sceneDur - 0.02,
             sfx: scene.sfx,
         }));
+
+        // Monta agenda exata de SFX sincronizada milimetricamente com as curvas de templates.ts
+        const whooshTimes: number[] = [];
+        const popTimes: number[] = [];
+        let priceChimeTime: number | null = null;
+        let pricePopTime: number | null = null;
+        let ctaClickTime: number | null = null;
+
+        script.scenes.forEach((scene, idx) => {
+            const scStart = idx * sceneDur;
+            whooshTimes.push(idx === 0 ? 0.1 : Math.max(0, scStart - 0.02));
+
+            if (idx === 0) {
+                // Hook: 3 cards de dor entrando em scStart + 0.24 + pi * 0.55
+                const painCount = Math.min(3, Math.max(1, scene.bullets?.length || 3));
+                for (let pi = 0; pi < painCount; pi++) {
+                    popTimes.push(scStart + 0.24 + pi * 0.55);
+                }
+            } else if (idx >= 1 && idx <= 3) {
+                // Features: pílulas entrando em cascata (scStart + 0.42 + pi * 0.34)
+                const pillCount = Math.min(4, Math.max(1, scene.bullets?.length || 3));
+                for (let pi = 0; pi < pillCount; pi++) {
+                    popTimes.push(scStart + 0.42 + pi * 0.34);
+                }
+            } else if (idx === 4) {
+                // Cena de Oferta: Chime musical no preço (0.32s) + Pop agudo no badge OFF (0.92s)
+                priceChimeTime = scStart + 0.32;
+                pricePopTime = scStart + 0.92;
+            } else if (idx === 5) {
+                // Cena de CTA: Click harmônico + Chime de vitória no clique do cursor
+                const cStart = Math.min(1.4, sceneDur * 0.25);
+                ctaClickTime = scStart + cStart + 0.78 + 0.08;
+            }
+        });
+
         const masterAudioPath = path.join(tmpDir, "master.m4a");
         await mixNarrationWithSfx({
             narrationPath,
             cues: sfxCues,
+            schedule: {
+                whooshTimes,
+                popTimes,
+                priceChimeTime,
+                pricePopTime,
+                ctaClickTime,
+                bedEnabled: true,
+                shiftSec: AUDIO_SHIFT_SEC,
+            },
             outputPath: masterAudioPath,
             totalDurationSec,
         });

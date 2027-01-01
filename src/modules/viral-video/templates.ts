@@ -32,9 +32,10 @@ function buildCaptionChunks(words: WordTimestamp[]): CaptionChunk[] {
     for (let i = 0; i < words.length; i++) {
         const w = words[i];
         const nextLen = charLen + w.word.length + (buf.length > 0 ? 1 : 0);
-        const endsSentence = /[.!?]$/.test(w.word);
+        const endsPunct = /[.!?,]$/.test(w.word);
+        const longGapAfter = i + 1 < words.length && words[i + 1].start - w.end > 0.34;
 
-        if (buf.length > 0 && (buf.length >= 4 || nextLen > 24)) {
+        if (buf.length > 0 && (buf.length >= 4 || nextLen > 26)) {
             chunks.push({
                 start: buf[0].start,
                 end: buf[buf.length - 1].end,
@@ -47,7 +48,7 @@ function buildCaptionChunks(words: WordTimestamp[]): CaptionChunk[] {
         buf.push(w);
         charLen += w.word.length + (buf.length > 1 ? 1 : 0);
 
-        if (endsSentence && buf.length >= 2) {
+        if ((endsPunct && buf.length >= 2) || longGapAfter) {
             chunks.push({
                 start: buf[0].start,
                 end: buf[buf.length - 1].end,

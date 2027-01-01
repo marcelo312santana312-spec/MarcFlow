@@ -16,6 +16,24 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.22.3",
+        date: "2027-01-01",
+        title: "Estúdio IA: Mixagem DSP 48kHz Estéreo (Whoosh, Pop, Chime, Click + Bed) e Normalizador PT-BR",
+        summary: "Integrada a arquitetura de áudio e legendas do pipeline Infinite Canvas diretamente no motor nativo do MarcFlow: efeitos sonoros sintetizados em 48kHz estéreo sincronizados com cada animação, bed ambiente sutil, respiro inicial de 0.35s e normalização inteligente de tokens PT-BR.",
+        items: [
+            {
+                category: "improvement",
+                title: "Mixagem de Áudio DSP 48kHz Estéreo com SFX sincronizados por cena",
+                description: "Adicionado sintetizador nativo de Whoosh (trocas de cena), Pop ascendente (cards e pílulas), Chime musical arpejado no preço da oferta, Click harmônico + Chime de vitória no botão CTA e Bed ambiente suave com fade-in/out e limiter de pico 0.95.",
+            },
+            {
+                category: "improvement",
+                title: "Normalização inteligente de legendas PT-BR e quebra por pausa natural",
+                description: "Tokens separados pelo Whisper como 'R' + '$' + '57' + ',97', '26' + '%', '60' + 'watts' e 'Mercado' + 'Pago' agora são unidos em um único destaque limpo ('R$ 57,97', '26%', '60W', 'Mercado Pago'), com shift exato de +0.35s e quebra automática em pausas maiores que 0.34s.",
+            },
+        ],
+    },
+    {
         version: "v2.22.2",
         date: "2027-01-01",
         title: "Estúdio IA: Engine de Motion Design Profissional (Curvas de Velocidade After Effects a 30 fps)",
