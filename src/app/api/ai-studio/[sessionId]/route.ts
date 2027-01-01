@@ -1019,15 +1019,43 @@ export async function GET(
             if (!mimeType) {
                 return NextResponse.json({ status: false, message: "Tipo de arquivo não permitido" }, { status: 403 });
             }
-            const filePath = path.join(process.cwd(), "public", "ai-studio", safeSession, safeFile);
+            const primaryPath = path.join(process.cwd(), "data", "ai-studio", safeSession, safeFile);
+            const legacyPath = path.join(process.cwd(), "public", "ai-studio", safeSession, safeFile);
 
             try {
-                const buffer = await fs.readFile(filePath);
+                const buffer = await fs.readFile(primaryPath).catch(() => fs.readFile(legacyPath));
+                const total = buffer.length;
+                const rangeHeader = request.headers.get("range");
+
+                if (rangeHeader) {
+                    const match = rangeHeader.match(/bytes=(\d*)-(\d*)/);
+                    if (match) {
+                        const start = match[1] ? parseInt(match[1], 10) : 0;
+                        const end = match[2] ? Math.min(total - 1, parseInt(match[2], 10)) : total - 1;
+                        if (start >= 0 && start <= end && end < total) {
+                            const chunk = buffer.subarray(start, end + 1);
+                            return new NextResponse(new Uint8Array(chunk), {
+                                status: 206,
+                                headers: {
+                                    "Content-Type": mimeType,
+                                    "Content-Range": `bytes ${start}-${end}/${total}`,
+                                    "Accept-Ranges": "bytes",
+                                    "Content-Length": String(chunk.length),
+                                    "Content-Disposition": `inline; filename="${safeFile}"`,
+                                    "X-Content-Type-Options": "nosniff",
+                                    "Cache-Control": "private, max-age=3600",
+                                },
+                            });
+                        }
+                    }
+                }
+
                 return new NextResponse(new Uint8Array(buffer), {
                     status: 200,
                     headers: {
                         "Content-Type": mimeType,
-                        "Content-Length": String(buffer.length),
+                        "Accept-Ranges": "bytes",
+                        "Content-Length": String(total),
                         "Content-Disposition": `inline; filename="${safeFile}"`,
                         "X-Content-Type-Options": "nosniff",
                         "Cache-Control": "private, max-age=3600",
@@ -1353,7 +1381,7 @@ Retorne APENAS um JSON válido (sem markdown) no formato:
                 aspectRatio,
                 filename,
                 url: buildFileUrl(sessionId, filename),
-                localPath: `public/ai-studio/${safeSession}/${filename}`,
+                localPath: `data/ai-studio/${safeSession}/${filename}`,
                 createdAt: new Date().toISOString(),
             };
 
@@ -1848,7 +1876,7 @@ Retorne APENAS um JSON válido (sem markdown) no formato:
                 aspectRatio,
                 filename,
                 url: buildFileUrl(sessionId, filename),
-                localPath: `public/ai-studio/${safeSession}/${filename}`,
+                localPath: `data/ai-studio/${safeSession}/${filename}`,
                 createdAt: new Date().toISOString(),
             };
 

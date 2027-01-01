@@ -18,9 +18,14 @@ export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
         version: "v2.22.1",
         date: "2027-01-01",
-        title: "Estúdio IA: Memória Automática das Últimas Opções de Vídeo",
-        summary: "O Estúdio IA agora memoriza automaticamente sua última escolha de duração (35s/60s), qualidade (720p/1080p), voz PT-BR, estilo selecionado e biblioteca de destino da Máquina de Vendas.",
+        title: "Estúdio IA: Streaming de Vídeo 206 no Palco + Memória Automática das Opções",
+        summary: "Corrigida a reprodução do vídeo no Palco de Visualização (leitura de data/ai-studio com suporte a HTTP 206 Range para streaming instantâneo) e adicionada memória automática das últimas opções escolhidas.",
         items: [
+            {
+                category: "fix",
+                title: "Correção definitiva da tela preta no Palco de Visualização (HTTP 206 Range)",
+                description: "A rota de mídia do Estúdio IA agora lê corretamente do volume persistente data/ai-studio com suporte a Accept-Ranges / HTTP 206 Partial Content, permitindo assistir e avançar os vídeos MP4 imediatamente no navegador.",
+            },
             {
                 category: "improvement",
                 title: "Persistência automática das preferências em Vídeos Virais",
