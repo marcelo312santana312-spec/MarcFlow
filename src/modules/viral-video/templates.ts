@@ -319,8 +319,12 @@ export function buildViralVideoHtml(params: RenderHtmlParams): string {
             // Sem foto: visual rico (Cabines 1-2-3 no World-Pan / Cilindros Líquidos na cena 3 / Metric Hero)
             if (scene.visualType === "gauges" || idx === 3) {
                 const labels = bullets.length >= 3 ? bullets.slice(0, 3) : ["Praticidade", "Qualidade", "Economia"];
-                const heights = [86, 97, 92];
-                const cols = ["#16a34a", "#2563eb", "#d97706"];
+                const heights = [100, 100, 100];
+                const cols = [
+                    "linear-gradient(180deg, #22c55e 0%, #15803d 100%)",
+                    "linear-gradient(180deg, #3b82f6 0%, #1d4ed8 100%)",
+                    "linear-gradient(180deg, #f59e0b 0%, #d97706 100%)",
+                ];
                 return `<section class="scene" id="sc-${idx}" data-scene="${idx}">
                     <div class="kicker" style="background:${scCol.kickerBg};color:${scCol.kickerFg};">0${idx} • ${escapeHtml(scene.badge)}</div>
                     <h2 class="hero-title" style="font-size:54px;">${escapeHtml(scene.headline)}</h2>
@@ -333,7 +337,7 @@ export function buildViralVideoHtml(params: RenderHtmlParams): string {
                                     <div class="cyl-tube">
                                         <div class="cyl-fill" data-cyl="${ci}" data-target="${heights[ci]}" style="background:${cols[ci]}"></div>
                                     </div>
-                                    <div class="cyl-pct">${heights[ci]}%</div>
+                                    <div class="cyl-pct" data-cyl-pct="${ci}">0%</div>
                                     <div class="cyl-lbl">${escapeHtml(lbl)}</div>
                                 </div>`
                                 )
@@ -552,9 +556,17 @@ export function buildViralVideoHtml(params: RenderHtmlParams): string {
     background: ${isDark ? "#1e293b" : "#e2e8f0"};
     border: 4px solid ${borderColor};
     overflow: hidden; display: flex; align-items: flex-end;
+    position: relative;
   }
-  .cyl-fill { width: 100%; height: 0%; border-radius: 40px 40px 0 0; }
-  .cyl-pct { font-size: 34px; font-weight: 900; color: ${textColor}; }
+  .cyl-fill {
+    width: 100%; height: 0%;
+    border-radius: 26px 26px 0 0;
+    box-shadow: inset 0 10px 18px rgba(255,255,255,0.28);
+  }
+  .cyl-pct {
+    font-size: 34px; font-weight: 900; color: ${textColor};
+    transform-origin: center center;
+  }
   .cyl-lbl { font-size: 24px; font-weight: 800; color: ${subtextColor}; text-align: center; }
 
   /* Offer Card (Cena 5 — fiel ao Gemini) */
@@ -843,8 +855,8 @@ export function buildViralVideoHtml(params: RenderHtmlParams): string {
 
   window.__setTime = function(t) {
     const total = Math.max(1, DATA.totalDurationSec);
-    // #12 Linear constante na barra global de progresso
-    topBar.style.width = (clamp01(t / total) * 100).toFixed(2) + '%';
+    // #12 Linear constante na barra global de progresso (crava 100% no último frame)
+    topBar.style.width = (clamp01(t / Math.max(1, total - 0.1)) * 100).toFixed(2) + '%';
 
     // Fundo quadriculado com micro-deriva contínua suave (dá vida cinematográfica ao palco)
     const bgOffX = (t * 14) % 72;
@@ -986,13 +998,30 @@ export function buildViralVideoHtml(params: RenderHtmlParams): string {
           'translateY(' + ((1 - p) * 20).toFixed(1) + 'px) scale(' + (0.72 + 0.28 * p).toFixed(4) + ')';
       });
 
-      // Cilindros líquidos usando #09 Decel Arc + leve respiração no nível cheio
+      // Cilindros líquidos usando #09 Decel Arc carregando 100% sem frestas + contador animado + pop #11
       const cyls = activeEl.querySelectorAll('.cyl-fill');
       cyls.forEach((cyl, ci) => {
-        const target = Number(cyl.getAttribute('data-target') || 88);
-        const p = g09_decelArc((localT - (0.28 + ci * 0.28)) / 1.05);
-        const wave = p >= 0.98 ? Math.sin(t * 3.8 + ci) * 1.4 : 0;
-        cyl.style.height = Math.max(0, Math.min(100, target * p + wave)).toFixed(1) + '%';
+        const target = Number(cyl.getAttribute('data-target') || 100);
+        const startAt = 0.22 + ci * 0.26;
+        const fillDur = 0.95;
+        const rawProg = (localT - startAt) / fillDur;
+        const p = g09_decelArc(rawProg);
+        const pctVal = Math.max(0, Math.min(100, target * p));
+        cyl.style.height = (pctVal >= 99.4 ? 100 : pctVal).toFixed(1) + '%';
+        // Remove arredondamento interno superior ao chegar no topo para vedar 100% dentro da cápsula
+        cyl.style.borderRadius = pctVal >= 96 ? '0px' : '26px 26px 0 0';
+
+        const pctEl = activeEl.querySelector('[data-cyl-pct="' + ci + '"]');
+        if (pctEl) {
+          const shown = Math.round(pctVal >= 99.4 ? target : pctVal);
+          pctEl.textContent = shown + '%';
+          if (rawProg >= 1 && rawProg <= 1.45) {
+            const popP = g11_overshoot((rawProg - 1) / 0.45);
+            pctEl.style.transform = 'scale(' + (1 + (1 - Math.abs(popP - 1) * 2) * 0.14).toFixed(3) + ')';
+          } else {
+            pctEl.style.transform = 'scale(1)';
+          }
+        }
       });
 
       // Offer Card (Cena 5): card com #17 Spring, preço com #07 Sharp Punch + #17 Spring, OFF com #11 Overshoot, bônus com #05 Asym Flow

@@ -16,6 +16,19 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.22.5",
+        date: "2027-01-01",
+        title: "Estúdio IA: Barras/Cilindros de Progresso 100% Preenchidos + Contador Animado",
+        summary: "Corrigido o preenchimento visual dos cilindros de destaque nos vídeos virais (agora carregam suavemente de 0% a 100% sem fresta branca no topo, com contador animado sincronizado e barra superior fechando em 100%).",
+        items: [
+            {
+                category: "fix",
+                title: "Cilindros carregando 100% sem fresta branca + contador 0% → 100%",
+                description: "Os 3 cilindros da cena comparativa agora preenchem completamente o tubo (100%) com gradiente e brilho suave, acompanhados pelo contador subindo em sincronia até 100% com micro-pop ao concluir.",
+            },
+        ],
+    },
+    {
         version: "v2.22.4",
         date: "2027-01-01",
         title: "Estúdio IA: Biblioteca Oficial de Cenários (6 Ambientes) e Apresentadores 2D & 3D",
