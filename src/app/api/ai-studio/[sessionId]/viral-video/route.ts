@@ -1,0 +1,289 @@
+import fs from "fs/promises";
+import path from "path";
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { getAuthenticatedUser, canAccessSession } from "@/lib/api-auth";
+import { decryptNullableSecret } from "@/lib/crypto-secrets";
+import { AUTOPILOT_MEDIA_DIR, ensureAutoPilotMediaDir } from "@/modules/autopilot/scheduler";
+import { generateSafeMediaFilename } from "@/modules/autopilot/drive";
+import { fetchProductMetadataForVideo, generateViralVideoScript } from "@/modules/viral-video/script-generator";
+import { enqueueViralVideoJob, getViralVideoJob, listViralVideoJobs } from "@/modules/viral-video/job-manager";
+import { resolveChromiumExecutablePath } from "@/modules/viral-video/renderer";
+import type { ViralVideoBrandConfig, ViralVideoDurationTarget, ViralVideoMode, ViralVideoQuality } from "@/modules/viral-video/types";
+
+const DEFAULT_BRAND: ViralVideoBrandConfig = {
+    badgeInitials: "MS",
+    topTag: "IA • BRASIL",
+    accentColor: "#10b981",
+    ctaText: "Link no Status →",
+    ctaSubtext: "Oferta por tempo limitado",
+};
+
+function sanitizeBrand(raw: any): ViralVideoBrandConfig {
+    if (!raw || typeof raw !== "object") return { ...DEFAULT_BRAND };
+    const badgeInitials = String(raw.badgeInitials || DEFAULT_BRAND.badgeInitials)
+        .replace(/[^a-zA-Z0-9]/g, "")
+        .slice(0, 4)
+        .toUpperCase() || "MS";
+    const topTag = String(raw.topTag || DEFAULT_BRAND.topTag).trim().slice(0, 32) || "IA • BRASIL";
+    const accentColor = /^#[0-9a-fA-F]{6}$/.test(String(raw.accentColor || ""))
+        ? String(raw.accentColor)
+        : DEFAULT_BRAND.accentColor;
+    const ctaText = String(raw.ctaText || DEFAULT_BRAND.ctaText).trim().slice(0, 42) || "Link no Status →";
+    const ctaSubtext = String(raw.ctaSubtext ?? DEFAULT_BRAND.ctaSubtext).trim().slice(0, 64);
+    return { badgeInitials, topTag, accentColor, ctaText, ctaSubtext };
+}
+
+async function resolveSessionAndKeys(sessionId: string) {
+    const session = await (prisma as any).session.findUnique({
+        where: { sessionId },
+        select: {
+            id: true,
+            userId: true,
+            config: true,
+            botConfig: {
+                select: {
+                    aiApiKey: true,
+                    groqApiKey: true,
+                    openRouterApiKey: true,
+                },
+            },
+        },
+    });
+    if (!session) return null;
+
+    const geminiApiKey = decryptNullableSecret(session.botConfig?.aiApiKey) || process.env.GEMINI_API_KEY || null;
+    const groqApiKey = decryptNullableSecret(session.botConfig?.groqApiKey) || process.env.GROQ_API_KEY || null;
+    const openRouterApiKey =
+        decryptNullableSecret(session.botConfig?.openRouterApiKey) || process.env.OPENROUTER_API_KEY || null;
+
+    const savedBrand = sanitizeBrand((session.config as any)?.viralBrand);
+    return {
+        session,
+        geminiApiKey,
+        groqApiKey,
+        openRouterApiKey,
+        savedBrand,
+    };
+}
+
+export async function GET(
+    request: NextRequest,
+    context: { params: Promise<{ sessionId: string }> }
+) {
+    const user = await getAuthenticatedUser(request);
+    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+    const { sessionId } = await context.params;
+    const allowed = await canAccessSession(user.id, user.role, sessionId);
+    if (!allowed) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+
+    const jobId = request.nextUrl.searchParams.get("jobId");
+    if (jobId) {
+        const job = getViralVideoJob(jobId);
+        if (!job || job.sessionId !== sessionId) {
+            return NextResponse.json({ error: "Job não encontrado" }, { status: 404 });
+        }
+        return NextResponse.json({ status: true, job });
+    }
+
+    const resolved = await resolveSessionAndKeys(sessionId);
+    const libraries = await prisma.contentLibrary.findMany({
+        where: { userId: user.id },
+        select: { id: true, name: true },
+        orderBy: { createdAt: "desc" },
+    });
+
+    return NextResponse.json({
+        status: true,
+        brand: resolved?.savedBrand || DEFAULT_BRAND,
+        jobs: listViralVideoJobs(sessionId),
+        libraries,
+        chromiumReady: Boolean(resolveChromiumExecutablePath()),
+    });
+}
+
+export async function POST(
+    request: NextRequest,
+    context: { params: Promise<{ sessionId: string }> }
+) {
+    const user = await getAuthenticatedUser(request);
+    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+    const { sessionId } = await context.params;
+    const allowed = await canAccessSession(user.id, user.role, sessionId);
+    if (!allowed) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+
+    const resolved = await resolveSessionAndKeys(sessionId);
+    if (!resolved) return NextResponse.json({ error: "Sessão não encontrada" }, { status: 404 });
+
+    const body = await request.json().catch(() => ({}));
+    const action = String(body.action || "");
+
+    // 1. Puxar foto + título + preço a partir de link do Mercado Livre / Shopee
+    if (action === "fetch-product") {
+        const url = String(body.productUrl || "").trim();
+        if (!url) return NextResponse.json({ error: "Informe o link do produto." }, { status: 400 });
+        const preview = await fetchProductMetadataForVideo(url);
+        if (!preview) {
+            return NextResponse.json(
+                { error: "Não foi possível ler automaticamente esse link. Você pode digitar o nome e subir a foto manualmente." },
+                { status: 422 }
+            );
+        }
+        return NextResponse.json({ status: true, product: preview });
+    }
+
+    // 2. Salvar identidade visual personalizada do cliente (badge, tag, cor, CTA)
+    if (action === "save-brand") {
+        const nextBrand = sanitizeBrand(body.brand);
+        const currentConfig =
+            resolved.session.config && typeof resolved.session.config === "object"
+                ? { ...(resolved.session.config as Record<string, any>) }
+                : {};
+        currentConfig.viralBrand = nextBrand;
+        await prisma.session.update({
+            where: { id: resolved.session.id },
+            data: { config: currentConfig },
+        });
+        return NextResponse.json({ status: true, brand: nextBrand });
+    }
+
+    // 3. Pré-visualizar / gerar roteiro de 6 cenas com IA antes de renderizar
+    if (action === "preview-script") {
+        const mode: ViralVideoMode = body.mode === "world-pan" ? "world-pan" : "infinite-canvas";
+        const durationTarget: ViralVideoDurationTarget = Number(body.durationTarget) >= 55 ? 60 : 35;
+        const topicOrAngle = String(body.topicOrAngle || "").trim();
+        const productTitle = String(body.productTitle || "").trim() || null;
+        if (!topicOrAngle && !productTitle) {
+            return NextResponse.json({ error: "Informe o tema ou nome do produto." }, { status: 400 });
+        }
+
+        const brand = sanitizeBrand(body.brand || resolved.savedBrand);
+        const script = await generateViralVideoScript({
+            mode,
+            durationTarget,
+            topicOrAngle: topicOrAngle || productTitle || "",
+            productTitle,
+            priceText: String(body.priceText || "").trim() || null,
+            discountText: String(body.discountText || "").trim() || null,
+            brand,
+            geminiApiKey: resolved.geminiApiKey,
+            groqApiKey: resolved.groqApiKey,
+            openRouterApiKey: resolved.openRouterApiKey,
+        });
+        return NextResponse.json({ status: true, script });
+    }
+
+    // 4. Iniciar renderização assíncrona do vídeo viral (fila 1 por vez)
+    if (action === "generate") {
+        const mode: ViralVideoMode = body.mode === "world-pan" ? "world-pan" : "infinite-canvas";
+        const durationTarget: ViralVideoDurationTarget = Number(body.durationTarget) >= 55 ? 60 : 35;
+        const quality: ViralVideoQuality = body.quality === "1080p" ? "1080p" : "720p";
+        const voiceId = String(body.voiceId || "puck").trim();
+        const topicOrAngle = String(body.topicOrAngle || "").trim();
+        const productTitle = String(body.productTitle || "").trim() || null;
+        const productUrl = String(body.productUrl || "").trim() || null;
+        const priceText = String(body.priceText || "").trim() || null;
+        const discountText = String(body.discountText || "").trim() || null;
+        const productImagesBase64 = Array.isArray(body.productImagesBase64)
+            ? body.productImagesBase64.filter((x: any) => typeof x === "string" && x.startsWith("data:image/")).slice(0, 5)
+            : [];
+
+        if (!topicOrAngle && !productTitle && !body.customScript?.narration) {
+            return NextResponse.json(
+                { error: "Informe um tema, ângulo de venda ou link/nome do produto." },
+                { status: 400 }
+            );
+        }
+
+        const brand = sanitizeBrand(body.brand || resolved.savedBrand);
+
+        // Persiste automaticamente a marca do cliente para as próximas vezes
+        const currentConfig =
+            resolved.session.config && typeof resolved.session.config === "object"
+                ? { ...(resolved.session.config as Record<string, any>) }
+                : {};
+        currentConfig.viralBrand = brand;
+        await prisma.session
+            .update({ where: { id: resolved.session.id }, data: { config: currentConfig } })
+            .catch(() => {});
+
+        const job = enqueueViralVideoJob({
+            sessionId,
+            dbSessionId: resolved.session.id,
+            userId: user.id,
+            mode,
+            durationTarget,
+            quality,
+            voiceId,
+            topicOrAngle: topicOrAngle || productTitle || "Oferta Especial",
+            productUrl,
+            productTitle,
+            priceText,
+            discountText,
+            productImagesBase64,
+            brand,
+            customScript: body.customScript || null,
+            geminiApiKey: resolved.geminiApiKey,
+            groqApiKey: resolved.groqApiKey,
+            openRouterApiKey: resolved.openRouterApiKey,
+        });
+
+        return NextResponse.json({ status: true, job }, { status: 202 });
+    }
+
+    // 5. Enviar vídeo pronto direto para a Biblioteca da Máquina de Vendas (1 clique)
+    if (action === "send-to-autopilot") {
+        const filename = path.basename(String(body.filename || "").trim());
+        const libraryId = String(body.libraryId || "").trim();
+        if (!filename || !libraryId) {
+            return NextResponse.json({ error: "Selecione o vídeo e a biblioteca de destino." }, { status: 400 });
+        }
+
+        const library = await prisma.contentLibrary.findFirst({
+            where: { id: libraryId, userId: user.id },
+        });
+        if (!library) {
+            return NextResponse.json({ error: "Biblioteca da Máquina de Vendas não encontrada." }, { status: 404 });
+        }
+
+        const safeSession = sessionId.replace(/[^a-zA-Z0-9_-]/g, "");
+        const sourcePath = path.join(process.cwd(), "public", "ai-studio", safeSession, filename);
+        const buf = await fs.readFile(sourcePath).catch(() => null);
+        if (!buf) {
+            return NextResponse.json({ error: "Arquivo de vídeo não encontrado na galeria." }, { status: 404 });
+        }
+
+        await ensureAutoPilotMediaDir();
+        const safeAutoFilename = generateSafeMediaFilename(filename, "video/mp4");
+        await fs.writeFile(path.join(AUTOPILOT_MEDIA_DIR, safeAutoFilename), buf);
+
+        const title = String(body.title || "Vídeo Viral").trim().slice(0, 120);
+        const caption = String(body.caption || "").trim() || null;
+        const productUrl = String(body.productUrl || "").trim() || null;
+        const priceText = String(body.priceText || "").trim() || null;
+
+        const item = await prisma.contentItem.create({
+            data: {
+                libraryId: library.id,
+                title,
+                caption,
+                productUrl,
+                priceText,
+                filename: safeAutoFilename,
+                mimeType: "video/mp4",
+                mediaType: "VIDEO",
+                sizeBytes: buf.byteLength,
+            },
+        });
+
+        return NextResponse.json({
+            status: true,
+            message: `Vídeo enviado para "${library.name}" na Máquina de Vendas!`,
+            item,
+        });
+    }
+
+    return NextResponse.json({ error: "Ação inválida" }, { status: 400 });
+}

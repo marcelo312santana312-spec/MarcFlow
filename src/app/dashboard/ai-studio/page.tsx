@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useSession } from "@/components/dashboard/session-provider";
+import { ViralVideoStudio } from "@/components/ai-studio/viral-video-studio";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -125,7 +126,7 @@ export default function AiStudioPage() {
     const [activePreview, setActivePreview] = useState<AiStudioMediaItem | null>(null);
 
     // Generator Form state
-    const [mode, setMode] = useState<"image" | "video">("image");
+    const [mode, setMode] = useState<"image" | "video" | "viral">("viral");
     const [prompt, setPrompt] = useState("");
     const [caption, setCaption] = useState("");
     const [speechText, setSpeechText] = useState("");
@@ -766,18 +767,30 @@ await server.serve()`;
                             </div>
 
                             {/* Mode Switcher */}
-                            <div className="inline-flex rounded-xl bg-slate-200/80 dark:bg-slate-800 p-1">
+                            <div className="inline-flex flex-wrap rounded-xl bg-slate-200/80 dark:bg-slate-800 p-1 gap-0.5">
+                                <button
+                                    type="button"
+                                    onClick={() => setMode("viral")}
+                                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                                        mode === "viral"
+                                            ? "bg-emerald-600 text-white shadow-sm"
+                                            : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
+                                    }`}
+                                >
+                                    <Film className="h-4 w-4" />
+                                    Vídeos Virais (Reels)
+                                </button>
                                 <button
                                     type="button"
                                     onClick={() => setMode("image")}
-                                    className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                                         mode === "image"
                                             ? "bg-white dark:bg-slate-950 text-emerald-700 dark:text-emerald-400 shadow-sm"
                                             : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
                                     }`}
                                 >
                                     <ImageIcon className="h-4 w-4" />
-                                    Gerar Imagem
+                                    Imagem
                                 </button>
                                 <button
                                     type="button"
@@ -785,20 +798,31 @@ await server.serve()`;
                                         setMode("video");
                                         if (aspectRatio === "1:1") setAspectRatio("9:16");
                                     }}
-                                    className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                                         mode === "video"
                                             ? "bg-white dark:bg-slate-950 text-purple-700 dark:text-purple-400 shadow-sm"
                                             : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
                                     }`}
                                 >
                                     <Video className="h-4 w-4" />
-                                    Gerar Vídeo (Flow / Veo)
+                                    Vídeo (Flow / Veo)
                                 </button>
                             </div>
                         </div>
                     </CardHeader>
 
                     <CardContent className="pt-5 space-y-5">
+                        {mode === "viral" ? (
+                            <ViralVideoStudio
+                                sessionId={selectedSession}
+                                onVideoCreated={(item) => {
+                                    setItems((prev) => [item, ...prev]);
+                                    setActivePreview(item);
+                                }}
+                                onSendWhatsapp={openSendModal}
+                            />
+                        ) : (
+                        <>
                         {/* Prompt Box */}
                         <div className="space-y-2">
                             <div className="flex items-center justify-between">
@@ -1099,6 +1123,8 @@ await server.serve()`;
                                 </>
                             )}
                         </Button>
+                        </>
+                        )}
                     </CardContent>
                 </Card>
 

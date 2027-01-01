@@ -16,6 +16,29 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.21.0",
+        date: "2027-01-01",
+        title: "Estúdio IA: Skill Vídeos Virais 9:16 (Infinite Canvas & World-Pan) com Marca Personalizável",
+        summary: "Nova engine de produção de vídeos verticais virais (35s/60s) direto dentro do Estúdio IA — com roteiro de 6 cenas gerado por IA, narração PT-BR, legendas palavra por palavra via Groq Whisper, SFX no FFmpeg, personalização de marca por cliente e envio em 1 clique para a Máquina de Vendas.",
+        items: [
+            {
+                category: "feature",
+                title: "Modos Infinite Canvas e World-Pan Dark (custo ~R$ 0 por vídeo)",
+                description: "Crie vídeos verticais 9:16 (720p HD rápido ou 1080p Full HD) com animações estilo Infinite Canvas (palco claro quadriculado, cabos, zoom contínuo, cilindros/radar/cursor) ou World-Pan (dark tech com parallax, boneco SVG articulado e cabines 1-2-3).",
+            },
+            {
+                category: "feature",
+                title: "Importar Produto ML/Shopee por Link + 1 Clique para Máquina de Vendas",
+                description: "Cole um link do Mercado Livre ou Shopee para puxar foto, nome e preço automaticamente, gere o vídeo com preço falado na narração e envie o MP4 + link + legenda direto para sua biblioteca da Máquina de Vendas.",
+            },
+            {
+                category: "feature",
+                title: "Marca Personalizável por Cliente (Selo, Tag, Cor e CTA)",
+                description: "Cada cliente pode configurar suas próprias iniciais no selo do topo (ex.: MS), tag (ex.: IA • BRASIL), cor de destaque e botão CTA, salvo automaticamente por sessão.",
+            },
+        ],
+    },
+    {
         version: "v2.20.4",
         date: "2027-01-01",
         title: "Groq Whisper Padrão, Graceful Shutdown em Deploys e Logs Mais Limpos",

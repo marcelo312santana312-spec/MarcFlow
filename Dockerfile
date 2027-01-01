@@ -24,7 +24,8 @@ RUN npm prune --omit=dev && npm install --no-save tsx typescript
 
 # Production image
 FROM node:22-alpine AS runner
-RUN apk add --no-cache openssl ca-certificates ffmpeg tzdata
+RUN apk add --no-cache openssl ca-certificates ffmpeg tzdata chromium font-noto font-noto-emoji ttf-dejavu
+ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser
 WORKDIR /app
 
 COPY --from=builder /app/package*.json ./
