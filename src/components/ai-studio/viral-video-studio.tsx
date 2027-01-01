@@ -69,6 +69,7 @@ interface DriveStatusState {
 }
 
 const ACCENT_PRESETS = ["#10b981", "#f5b935", "#ff4757", "#3b82f6", "#8b5cf6", "#ec4899"];
+const VIRAL_PREFS_STORAGE_KEY = "marcflow_viral_video_prefs_v1";
 
 export function ViralVideoStudio({
     sessionId,
@@ -126,6 +127,59 @@ export function ViralVideoStudio({
 
     const fileInputRef = useRef<HTMLInputElement>(null);
     const notifiedDoneRef = useRef<Set<string>>(new Set());
+    const prefsHydratedRef = useRef(false);
+
+    // Restaura automaticamente as últimas opções escolhidas (duração, qualidade, voz, estilo e biblioteca)
+    useEffect(() => {
+        try {
+            const raw = localStorage.getItem(VIRAL_PREFS_STORAGE_KEY);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed?.mode === "infinite-canvas" || parsed?.mode === "world-pan") {
+                    setMode(parsed.mode);
+                }
+                if (parsed?.durationTarget === 35 || parsed?.durationTarget === 60) {
+                    setDurationTarget(parsed.durationTarget);
+                }
+                if (parsed?.quality === "720p" || parsed?.quality === "1080p") {
+                    setQuality(parsed.quality);
+                }
+                if (typeof parsed?.voiceId === "string" && parsed.voiceId) {
+                    setVoiceId(parsed.voiceId);
+                }
+                if (typeof parsed?.selectedCustomStyleId === "string" && parsed.selectedCustomStyleId) {
+                    setSelectedCustomStyleId(parsed.selectedCustomStyleId);
+                }
+                if (typeof parsed?.selectedLibraryId === "string" && parsed.selectedLibraryId) {
+                    setSelectedLibraryId(parsed.selectedLibraryId);
+                }
+            }
+        } catch {
+            // ignora localStorage inválido
+        } finally {
+            prefsHydratedRef.current = true;
+        }
+    }, []);
+
+    // Salva automaticamente sempre que o usuário mudar duração, qualidade, voz, estilo ou biblioteca
+    useEffect(() => {
+        if (!prefsHydratedRef.current) return;
+        try {
+            localStorage.setItem(
+                VIRAL_PREFS_STORAGE_KEY,
+                JSON.stringify({
+                    mode,
+                    durationTarget,
+                    quality,
+                    voiceId,
+                    selectedCustomStyleId,
+                    selectedLibraryId,
+                })
+            );
+        } catch {
+            // ignora quota/private mode
+        }
+    }, [mode, durationTarget, quality, voiceId, selectedCustomStyleId, selectedLibraryId]);
 
     const loadInitial = useCallback(async () => {
         if (!sessionId) return;

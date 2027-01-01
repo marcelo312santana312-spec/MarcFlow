@@ -16,6 +16,19 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.22.1",
+        date: "2027-01-01",
+        title: "Estúdio IA: Memória Automática das Últimas Opções de Vídeo",
+        summary: "O Estúdio IA agora memoriza automaticamente sua última escolha de duração (35s/60s), qualidade (720p/1080p), voz PT-BR, estilo selecionado e biblioteca de destino da Máquina de Vendas.",
+        items: [
+            {
+                category: "improvement",
+                title: "Persistência automática das preferências em Vídeos Virais",
+                description: "Ao voltar à tela Vídeos Virais, sua última configuração de duração, qualidade, voz, estilo/modelo clonado e biblioteca já vem pré-selecionada.",
+            },
+        ],
+    },
+    {
         version: "v2.22.0",
         date: "2027-01-01",
         title: "Estúdio IA: Visual Neo-Brutalista Fiel ao Gemini, Voz Neural Humana Grátis e Preview + Drive Corrigidos",
