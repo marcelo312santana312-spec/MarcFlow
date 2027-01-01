@@ -16,6 +16,19 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.21.3",
+        date: "2027-01-01",
+        title: "Correção: Leitura das Chaves de IA (Groq/Gemini/OpenRouter) na Aba Vídeos Virais",
+        summary: "Corrigida a consulta Prisma no endpoint de Vídeos Virais para ler corretamente as chaves configuradas em aiProviders da sessão (resolvendo o erro 'unexpected end of JSON input' ao clicar em Gerar).",
+        items: [
+            {
+                category: "fix",
+                title: "Correção do erro Prisma ao gerar Vídeos Virais e carregar status do Google Drive",
+                description: "As chaves Groq, Gemini e OpenRouter agora são lidas corretamente da configuração aiProviders da sessão, eliminando o erro de validação Prisma e ativando imediatamente a exibição do Google Drive conectado e a geração de vídeos.",
+            },
+        ],
+    },
+    {
         version: "v2.21.2",
         date: "2027-01-01",
         title: "Estúdio IA: Salvar Vídeos Direto no Google Drive do Cliente + Auto-Limpeza 24h",

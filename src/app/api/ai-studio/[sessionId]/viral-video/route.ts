@@ -48,7 +48,7 @@ function sanitizeBrand(raw: any): ViralVideoBrandConfig {
 }
 
 async function resolveSessionAndKeys(sessionId: string) {
-    const session = await (prisma as any).session.findUnique({
+    const session = await prisma.session.findUnique({
         where: { sessionId },
         select: {
             id: true,
@@ -57,18 +57,37 @@ async function resolveSessionAndKeys(sessionId: string) {
             botConfig: {
                 select: {
                     aiApiKey: true,
-                    groqApiKey: true,
-                    openRouterApiKey: true,
                 },
             },
         },
     });
     if (!session) return null;
 
-    const geminiApiKey = decryptNullableSecret(session.botConfig?.aiApiKey) || process.env.GEMINI_API_KEY || null;
-    const groqApiKey = decryptNullableSecret(session.botConfig?.groqApiKey) || process.env.GROQ_API_KEY || null;
-    const openRouterApiKey =
-        decryptNullableSecret(session.botConfig?.openRouterApiKey) || process.env.OPENROUTER_API_KEY || null;
+    const plainAiApiKey = (decryptNullableSecret(session.botConfig?.aiApiKey) || "").trim();
+    const rawProviders = Array.isArray((session.config as any)?.aiProviders)
+        ? ((session.config as any).aiProviders as any[])
+        : [];
+
+    let openRouterApiKey = plainAiApiKey.startsWith("sk-or-") ? plainAiApiKey : "";
+    let groqApiKey = plainAiApiKey.startsWith("gsk_") ? plainAiApiKey : "";
+    let geminiApiKey = plainAiApiKey && !plainAiApiKey.startsWith("sk-") && !plainAiApiKey.startsWith("gsk_") ? plainAiApiKey : "";
+
+    for (const p of rawProviders) {
+        if (!p?.enabled || !p?.apiKey) continue;
+        const plain = (decryptNullableSecret(p.apiKey) || "").trim();
+        if (!plain) continue;
+        if (p.type === "openrouter" && !openRouterApiKey && plain.startsWith("sk-or-")) {
+            openRouterApiKey = plain;
+        } else if (p.type === "groq" && !groqApiKey && plain.startsWith("gsk_")) {
+            groqApiKey = plain;
+        } else if (p.type === "gemini" && !geminiApiKey && !plain.startsWith("sk-") && !plain.startsWith("gsk_")) {
+            geminiApiKey = plain;
+        }
+    }
+
+    geminiApiKey = geminiApiKey || (process.env.GEMINI_API_KEY || "").trim();
+    groqApiKey = groqApiKey || (process.env.GROQ_API_KEY || "").trim();
+    openRouterApiKey = openRouterApiKey || (process.env.OPENROUTER_API_KEY || "").trim();
 
     const savedBrand = sanitizeBrand((session.config as any)?.viralBrand);
     const savedStyles: ViralVideoCustomStyle[] = Array.isArray((session.config as any)?.viralStyles)
@@ -76,9 +95,9 @@ async function resolveSessionAndKeys(sessionId: string) {
         : [];
     return {
         session,
-        geminiApiKey,
-        groqApiKey,
-        openRouterApiKey,
+        geminiApiKey: geminiApiKey || null,
+        groqApiKey: groqApiKey || null,
+        openRouterApiKey: openRouterApiKey || null,
         savedBrand,
         savedStyles,
     };
