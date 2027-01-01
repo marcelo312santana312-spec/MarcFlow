@@ -1,4 +1,4 @@
-export type ViralVideoMode = "infinite-canvas" | "world-pan";
+export type ViralVideoMode = "infinite-canvas" | "world-pan" | "before-after";
 export type ViralVideoQuality = "720p" | "1080p";
 export type ViralVideoDurationTarget = 35 | 60;
 export type { ViralEnvironmentId, ViralCharacterId } from "./assets-catalog";
@@ -62,6 +62,13 @@ export interface ViralSceneSpec {
     visualType: ViralSceneVisualType;
     sfx: ViralSfxType;
     accentColor?: string;
+    // Campos opcionais para o modo "before-after" (Antes vs Depois Dark Pro)
+    beforeTitle?: string;
+    beforeMetric?: string;
+    beforeStamp?: string;
+    afterTitle?: string;
+    afterMetric?: string;
+    afterBadge?: string;
 }
 
 export interface ViralVideoScript {

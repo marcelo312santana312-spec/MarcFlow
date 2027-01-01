@@ -274,6 +274,12 @@ function normalizeScriptJson(raw: any, fallback: ViralVideoScript): ViralVideoSc
             bullets,
             visualType: i === 5 ? "cta" : vt,
             sfx,
+            beforeTitle: s?.beforeTitle ? String(s.beforeTitle).trim().slice(0, 34) : undefined,
+            beforeMetric: s?.beforeMetric ? String(s.beforeMetric).trim().slice(0, 24) : undefined,
+            beforeStamp: s?.beforeStamp ? String(s.beforeStamp).trim().slice(0, 22) : undefined,
+            afterTitle: s?.afterTitle ? String(s.afterTitle).trim().slice(0, 34) : undefined,
+            afterMetric: s?.afterMetric ? String(s.afterMetric).trim().slice(0, 24) : undefined,
+            afterBadge: s?.afterBadge ? String(s.afterBadge).trim().slice(0, 26) : undefined,
         });
     }
 
@@ -318,7 +324,19 @@ export async function generateViralVideoScript(params: {
 - Estilo de chamada para ação (CTA): ${cs.ctaStyle}`
         : "";
 
-    const systemPrompt = `Você é um roteirista especialista em vídeos curtos virais 9:16 (Reels, TikTok e WhatsApp Status) no estilo Infinite Canvas / World-Pan em Português do Brasil.
+    const beforeAfterInstruction =
+        params.mode === "before-after"
+            ? `\nMODO "ANTES VS DEPOIS DARK PRO" ATIVO:
+Para CADA uma das 6 cenas, inclua também os campos de contraste visual:
+- "beforeTitle": título curto do lado ruim/ANTES (ex: "Sem automação", "Preço comum")
+- "beforeMetric": número/estado ruim (ex: "0 vendas", "R$ 348", "0 de 5")
+- "beforeStamp": carimbo vermelho curto de impacto (ex: "CARO?", "NINGUÉM VIU", "PERDEU TEMPO")
+- "afterTitle": título curto do lado bom/DEPOIS (ex: "Com MarcFlow", "Oferta Hoje")
+- "afterMetric": número/resultado forte (ex: "881", "R$ 49/mês", "5 de 5")
+- "afterBadge": selo verde/amarelo curto vencedor (ex: "+1 VENDA", "ECONOMIA REAL", "✓ PRONTO")`
+            : "";
+
+    const systemPrompt = `Você é um roteirista especialista em vídeos curtos virais 9:16 (Reels, TikTok e WhatsApp Status) no estilo Infinite Canvas / World-Pan / Antes vs Depois Dark Pro em Português do Brasil.
 REGRAS ESTRITAS:
 1. Retorne APENAS um JSON válido (sem markdown, sem comentários) no formato exato solicitado.
 2. A narração ("narration") deve ter entre ${wordRange}, em PT-BR natural, conversacional, sem emojis e sem links, ritmo envolvente.
@@ -326,7 +344,7 @@ REGRAS ESTRITAS:
 4. ${params.priceText ? `OBRIGATÓRIO: fale o preço "${params.priceText}" na narração de forma natural (e destaque no card da cena 5 e cena 6).` : "Foque em benefícios práticos e desejáveis."}
 5. ${params.discountText ? `Destaque também o desconto "${params.discountText}".` : ""}
 6. Termine a narração com uma chamada direta para "${params.brand.ctaText}".
-7. Crie EXATAMENTE 6 cenas ("scenes") que acompanham a ordem da narração, com headlines bem curtos (3 a 6 palavras) que ficam lindos na tela do celular.${styleDnaBlock}`;
+7. Crie EXATAMENTE 6 cenas ("scenes") que acompanham a ordem da narração, com headlines bem curtos (3 a 6 palavras) que ficam lindos na tela do celular.${beforeAfterInstruction}${styleDnaBlock}`;
 
     const userPrompt = `Crie o roteiro JSON para um vídeo viral (${params.mode}, duração alvo ${params.durationTarget}s):
 - Tipo: ${isProduct ? "Vídeo de venda de produto / afiliado" : "Vídeo informativo / viral"}

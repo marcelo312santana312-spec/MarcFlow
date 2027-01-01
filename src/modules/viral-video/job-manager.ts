@@ -240,7 +240,8 @@ async function processNextInQueue() {
                 pricePopTime = scStart + 0.92;
             } else if (idx === 5) {
                 // Cena de CTA: Click harmônico + Chime de vitória no clique do cursor
-                const cStart = Math.min(1.4, sceneDur * 0.25);
+                const cStart =
+                    input.mode === "before-after" ? 1.15 : Math.min(1.4, sceneDur * 0.25);
                 ctaClickTime = scStart + cStart + 0.78 + 0.08;
             }
         });
@@ -263,10 +264,16 @@ async function processNextInQueue() {
         });
 
         // 5. Renderização HTML/SVG -> MP4 via Chromium + FFmpeg pipe
+        const modeLabel =
+            input.mode === "before-after"
+                ? "Antes vs Depois Dark Pro"
+                : input.mode === "infinite-canvas"
+                  ? "Infinite Canvas"
+                  : "World-Pan";
         updateJob(jobId, {
             status: "rendering",
             progress: 55,
-            stepLabel: `5/5 • Renderizando vídeo ${input.mode === "infinite-canvas" ? "Infinite Canvas" : "World-Pan"} (${input.quality})...`,
+            stepLabel: `5/5 • Renderizando vídeo ${modeLabel} (${input.quality})...`,
         });
 
         const width = input.quality === "1080p" ? 1080 : 720;
@@ -337,7 +344,12 @@ async function processNextInQueue() {
             id: itemId,
             prompt: script.title,
             caption: script.caption,
-            model: input.mode === "infinite-canvas" ? "viral-infinite-canvas" : "viral-world-pan",
+            model:
+                input.mode === "before-after"
+                    ? "viral-before-after"
+                    : input.mode === "infinite-canvas"
+                      ? "viral-infinite-canvas"
+                      : "viral-world-pan",
             filename,
             localPath,
         });

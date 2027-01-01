@@ -16,6 +16,24 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.23.0",
+        date: "2027-01-01",
+        title: "Estúdio IA: Novo Modo 'Antes vs Depois Dark Pro' (Carrossel 3D, Timer Circular, Avatar Falando e CTA Direct)",
+        summary: "Novo 3º formato oficial para vídeos virais 9:16 inspirado em vídeos de altíssima retenção: fundo dark com grade 3D em perspectiva dourada, cronômetro circular regressivo, barra segmentada, cards 3D comparativos ANTES (vermelho) × DEPOIS (verde neon), avatar pixel-art falando sincronizado com a voz e CTA com raios dourados + simulação de comentário e Direct.",
+        items: [
+            {
+                category: "feature",
+                title: "Novo formato 'Antes vs Depois Pro' com carrossel 3D e timer de retenção",
+                description: "Cada cena contrasta visualmente ANTES (vermelho com carimbo de impacto) × DEPOIS (verde neon com gráficos subindo, barras comparativas, cursor clicando e popups +1) com transições em carrossel horizontal 3D a 30 fps.",
+            },
+            {
+                category: "feature",
+                title: "Avatar Pixel-Art 2D articulado falando sincronizado com o áudio",
+                description: "O avatar no canto inferior esquerdo (sem caixinha) movimenta a boca no ritmo exato das palavras narradas e pisca naturalmente, acompanhado por legendas limpas branco + amarelo elétrico (#facc15).",
+            },
+        ],
+    },
+    {
         version: "v2.22.6",
         date: "2027-01-01",
         title: "Estúdio IA: Apresentador Integrado Sem Caixinha (Gancho & CTA), Padrão Limpo e Legendas Folgadas",

@@ -151,7 +151,11 @@ export function ViralVideoStudio({
             const raw = localStorage.getItem(VIRAL_PREFS_STORAGE_KEY);
             if (raw) {
                 const parsed = JSON.parse(raw);
-                if (parsed?.mode === "infinite-canvas" || parsed?.mode === "world-pan") {
+                if (
+                    parsed?.mode === "infinite-canvas" ||
+                    parsed?.mode === "world-pan" ||
+                    parsed?.mode === "before-after"
+                ) {
                     setMode(parsed.mode);
                 }
                 if (parsed?.durationTarget === 35 || parsed?.durationTarget === 60) {
@@ -982,6 +986,31 @@ export function ViralVideoStudio({
                         </p>
                     </button>
 
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setSelectedCustomStyleId(null);
+                            setMode("before-after");
+                            setBrand((p) => ({ ...p, accentColor: "#facc15" }));
+                        }}
+                        className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                            !selectedCustomStyleId && mode === "before-after"
+                                ? "border-yellow-500 bg-yellow-50/70 dark:bg-yellow-950/30 ring-1 ring-yellow-500/40"
+                                : "border-slate-200 dark:border-slate-800 hover:bg-muted/40"
+                        }`}
+                    >
+                        <div className="flex items-center gap-1.5 text-xs font-semibold">
+                            <Sparkles className="h-3.5 w-3.5 text-yellow-500 shrink-0" />
+                            <span className="truncate">Antes vs Depois Pro</span>
+                            <Badge className="text-[9px] px-1 py-0 h-4 bg-yellow-500 text-black hover:bg-yellow-500">
+                                NOVO
+                            </Badge>
+                        </div>
+                        <p className="text-[10px] text-muted-foreground mt-0.5 line-clamp-2">
+                            Dark + grade 3D, timer circular, carrossel ANTES×DEPOIS, avatar pixel falando e CTA Direct
+                        </p>
+                    </button>
+
                     {customStyles.map((st) => {
                         const isSel = selectedCustomStyleId === st.id;
                         return (
@@ -1417,7 +1446,13 @@ export function ViralVideoStudio({
                 ) : (
                     <>
                         <Film className="h-4 w-4" />
-                        Gerar Vídeo Viral 9:16 ({mode === "infinite-canvas" ? "Infinite Canvas" : "World-Pan"} • {durationTarget}s)
+                        Gerar Vídeo Viral 9:16 (
+                        {mode === "before-after"
+                            ? "Antes vs Depois Pro"
+                            : mode === "infinite-canvas"
+                              ? "Infinite Canvas"
+                              : "World-Pan"}{" "}
+                        • {durationTarget}s)
                     </>
                 )}
             </Button>

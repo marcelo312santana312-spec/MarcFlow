@@ -6,6 +6,7 @@ import type {
     ViralVideoScript,
     WordTimestamp,
 } from "./types";
+import { buildBeforeAfterHtml } from "./template-before-after";
 
 interface CaptionChunk {
     start: number;
@@ -122,6 +123,9 @@ export function buildViralVideoHtml(params: RenderHtmlParams): string {
     const scale = params.width / 1080;
     const cs = params.customStyle || null;
     const effectiveMode: ViralVideoMode = cs?.baseMode || params.mode;
+    if (effectiveMode === "before-after") {
+        return buildBeforeAfterHtml(params);
+    }
     const isDark = cs ? cs.theme === "dark" : effectiveMode === "world-pan";
     const accent = cs?.accentColor
         ? cs.accentColor

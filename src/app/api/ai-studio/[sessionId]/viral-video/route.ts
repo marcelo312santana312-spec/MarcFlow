@@ -302,7 +302,12 @@ export async function POST(
 
     // 3. Pré-visualizar / gerar roteiro de 6 cenas com IA antes de renderizar
     if (action === "preview-script") {
-        const mode: ViralVideoMode = body.mode === "world-pan" ? "world-pan" : "infinite-canvas";
+        const mode: ViralVideoMode =
+            body.mode === "world-pan"
+                ? "world-pan"
+                : body.mode === "before-after"
+                  ? "before-after"
+                  : "infinite-canvas";
         const durationTarget: ViralVideoDurationTarget = Number(body.durationTarget) >= 55 ? 60 : 35;
         const topicOrAngle = String(body.topicOrAngle || "").trim();
         const productTitle = String(body.productTitle || "").trim() || null;
@@ -333,7 +338,12 @@ export async function POST(
 
     // 4. Iniciar renderização assíncrona do vídeo viral (fila 1 por vez)
     if (action === "generate") {
-        const mode: ViralVideoMode = body.mode === "world-pan" ? "world-pan" : "infinite-canvas";
+        const mode: ViralVideoMode =
+            body.mode === "world-pan"
+                ? "world-pan"
+                : body.mode === "before-after"
+                  ? "before-after"
+                  : "infinite-canvas";
         const durationTarget: ViralVideoDurationTarget = Number(body.durationTarget) >= 55 ? 60 : 35;
         const quality: ViralVideoQuality = body.quality === "1080p" ? "1080p" : "720p";
         const voiceId = String(body.voiceId || "puck").trim();
