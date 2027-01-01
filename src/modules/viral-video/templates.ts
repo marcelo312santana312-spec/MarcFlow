@@ -66,7 +66,6 @@ function buildCaptionChunks(words: WordTimestamp[]): CaptionChunk[] {
         });
     }
 
-    // Estende ligeiramente o fim de cada bloco até o início do próximo (máx 0.25s) para evitar piscar
     for (let i = 0; i < chunks.length - 1; i++) {
         const gap = chunks[i + 1].start - chunks[i].end;
         if (gap > 0 && gap < 0.35) {
@@ -88,16 +87,32 @@ export interface RenderHtmlParams {
     productImagesBase64: string[];
     priceText?: string | null;
     discountText?: string | null;
+    productUrl?: string | null;
+}
+
+const SCENE_COLORS_LIGHT = [
+    { dot: "#ea580c", kickerBg: "#ffedd5", kickerFg: "#9a3412", pillBg: "#ffedd5", pillFg: "#9a3412" },
+    { dot: "#2563eb", kickerBg: "#dbeafe", kickerFg: "#1e3a8a", pillBg: "#dbeafe", pillFg: "#1e3a8a" },
+    { dot: "#0d9488", kickerBg: "#ccfbf1", kickerFg: "#134e4a", pillBg: "#ccfbf1", pillFg: "#134e4a" },
+    { dot: "#0284c7", kickerBg: "#e0f2fe", kickerFg: "#0c4a6e", pillBg: "#e0f2fe", pillFg: "#0c4a6e" },
+    { dot: "#d97706", kickerBg: "#fef3c7", kickerFg: "#92400e", pillBg: "#fef3c7", pillFg: "#78350f" },
+    { dot: "#16a34a", kickerBg: "#dcfce7", kickerFg: "#14532d", pillBg: "#dcfce7", pillFg: "#14532d" },
+];
+
+const PAIN_EMOJIS = ["🥵", "💡", "🌀", "⚡", "🔥", "✅"];
+
+function shortDisplayUrl(raw?: string | null): string {
+    if (!raw) return "";
+    return raw.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "").slice(0, 34);
 }
 
 /**
- * Gera o documento HTML autocontido com animações determinísticas controladas por `window.__setTime(t)`.
- * Suporta integralmente os 2 modos da skill `videos-virais-reels` v3:
- *  - Modo A: `infinite-canvas` (palco claro quadriculado, cabos conectando 6 estações, zoom contínuo, cilindros/radar/cursor)
- *  - Modo B: `world-pan` (dark tech com parallax, plano-sequência lateral 6 estações, boneco SVG com pivô correto nos ombros)
+ * Gera HTML autocontido com estética Neo-Brutalista fiel ao modelo Gemini Infinite Canvas
+ * (sombras duras #0f172a, scan-beam azul, offer-card 108px, cursor + ripple no CTA, legendas
+ * sincronizadas mudando de cor por cena) + suporte a World-Pan Dark e Estilos Clonados.
  */
 export function buildViralVideoHtml(params: RenderHtmlParams): string {
-    const scale = params.width / 1080; // Mantém proporção idêntica em 720p (0.6667) e 1080p (1.0)
+    const scale = params.width / 1080;
     const cs = params.customStyle || null;
     const effectiveMode: ViralVideoMode = cs?.baseMode || params.mode;
     const isDark = cs ? cs.theme === "dark" : effectiveMode === "world-pan";
@@ -107,39 +122,67 @@ export function buildViralVideoHtml(params: RenderHtmlParams): string {
           ? params.brand.accentColor
           : isDark
             ? "#f5b935"
-            : "#10b981";
+            : "#16a34a";
+
     const bgColor = cs?.bgColor || (isDark ? "#07070d" : "#f8fafc");
     const cardBgColor = cs?.cardBgColor || (isDark ? "#111322" : "#ffffff");
     const textColor = cs?.textColor || (isDark ? "#ffffff" : "#0f172a");
-    const subtextColor = cs?.subtextColor || (isDark ? "#cbd5e1" : "#475569");
+    const subtextColor = cs?.subtextColor || (isDark ? "#cbd5e1" : "#334155");
+    const borderColor = isDark ? "rgba(255,255,255,0.22)" : "#0f172a";
+    const shadowColor = isDark ? "#000000" : "#0f172a";
     const bgPattern = cs?.bgPattern || "grid";
-    const captionStyle = cs?.captionStyle || (isDark ? "dark-pill" : "stroke-bold");
+    const captionStyle = cs?.captionStyle || "dark-pill";
 
     const badgeInitials = escapeHtml((params.brand.badgeInitials || "MS").slice(0, 4).toUpperCase());
-    const topTag = escapeHtml((params.brand.topTag || "IA • BRASIL").slice(0, 30).toUpperCase());
+    const topTag = escapeHtml((params.brand.topTag || "IA • BRASIL").slice(0, 28).toUpperCase());
     const ctaText = escapeHtml(params.brand.ctaText || "Link no Status →");
-    const ctaSubtext = escapeHtml(params.brand.ctaSubtext || "Oferta por tempo limitado");
+    const displayUrl = shortDisplayUrl(params.productUrl) || params.brand.ctaSubtext || "";
     const captions = buildCaptionChunks(params.words);
-    const sceneCount = params.script.scenes.length || 6;
+    const scenes = params.script.scenes;
+    const sceneCount = scenes.length || 6;
     const sceneDur = params.totalDurationSec / sceneCount;
+
+    const sceneColors = scenes.map((_, idx) => {
+        if (cs) {
+            return {
+                dot: accent,
+                kickerBg: isDark ? "#1e293b" : `${accent}22`,
+                kickerFg: isDark ? accent : "#0f172a",
+                pillBg: isDark ? "#1e293b" : `${accent}1f`,
+                pillFg: isDark ? "#f8fafc" : "#0f172a",
+            };
+        }
+        if (isDark) {
+            return {
+                dot: accent,
+                kickerBg: "#1e293b",
+                kickerFg: accent,
+                pillBg: "#1a1e33",
+                pillFg: "#f8fafc",
+            };
+        }
+        return SCENE_COLORS_LIGHT[idx % SCENE_COLORS_LIGHT.length];
+    });
+
+    const stepLabels = scenes.map((_, idx) =>
+        idx === sceneCount - 1 ? "OFERTA ✓" : `0${idx} / 0${sceneCount - 1}`
+    );
 
     const payloadJson = JSON.stringify({
         mode: effectiveMode,
+        isDark,
         totalDurationSec: params.totalDurationSec,
         sceneDur,
         accent,
-        scenes: params.script.scenes,
+        sceneDotColors: sceneColors.map((c) => c.dot),
+        stepLabels,
+        scenes,
         captions,
-        images: params.productImagesBase64.slice(0, 5),
-        priceText: params.priceText || "",
-        discountText: params.discountText || "",
-        ctaText: params.brand.ctaText || "Link no Status →",
-        ctaSubtext: params.brand.ctaSubtext || "",
     }).replace(/</g, "\\u003c");
 
     const bgPatternCss =
         bgPattern === "dots"
-            ? `radial-gradient(${isDark ? "rgba(255,255,255,0.12)" : "rgba(15,23,42,0.13)"} 3px, transparent 3px)`
+            ? `radial-gradient(${isDark ? "rgba(255,255,255,0.12)" : "#cbd5e1"} 3px, transparent 3px)`
             : bgPattern === "solid"
               ? "none"
               : bgPattern === "gradient"
@@ -147,154 +190,191 @@ export function buildViralVideoHtml(params: RenderHtmlParams): string {
                 : isDark
                   ? `linear-gradient(to right, rgba(255,255,255,0.05) 2px, transparent 2px),
                      linear-gradient(to bottom, rgba(255,255,255,0.05) 2px, transparent 2px)`
-                  : `linear-gradient(to right, rgba(15,23,42,0.06) 2px, transparent 2px),
-                     linear-gradient(to bottom, rgba(15,23,42,0.06) 2px, transparent 2px)`;
+                  : `linear-gradient(to right, #e2e8f0 2px, transparent 2px),
+                     linear-gradient(to bottom, #e2e8f0 2px, transparent 2px)`;
 
-    // Posições das 6 estações no Infinite Canvas (coordenadas em px no palco 1080x1920)
-    // ou no World-Pan (horizontal contínuo 6 * 1080 = 6480px)
-    const stationCardsHtml = params.script.scenes
+    const images = params.productImagesBase64.slice(0, 5);
+
+    const scenesHtml = scenes
         .map((scene: ViralSceneSpec, idx: number) => {
-            const imgSrc =
-                params.productImagesBase64.length > 0
-                    ? params.productImagesBase64[idx % params.productImagesBase64.length]
-                    : null;
-            const bullets = (scene.bullets || []).slice(0, 3);
-            const palette = ["#10b981", "#3b82f6", "#f59e0b", "#ec4899", "#8b5cf6", accent];
-            const cardBorder = isDark ? accent : palette[idx % palette.length];
+            const scCol = sceneColors[idx];
+            const imgSrc = images.length > 0 ? images[idx % images.length] : null;
+            const bullets = (scene.bullets || []).filter(Boolean).slice(0, 4);
 
-            let visualBlock = "";
-            if (scene.visualType === "product" || (idx === 1 && imgSrc)) {
-                visualBlock = imgSrc
-                    ? `<div class="prod-frame" data-anim="float">
-                          <img src="${imgSrc}" class="prod-img" />
-                          ${scene.metric ? `<div class="prod-pill" style="background:${cardBorder}">${escapeHtml(scene.metric)}</div>` : ""}
-                       </div>`
-                    : `<div class="metric-hero" style="color:${cardBorder}">${escapeHtml(scene.metric || "TOP 1")}</div>
-                       <div class="metric-sub">${escapeHtml(scene.metricLabel || "Destaque")}</div>`;
-            } else if (scene.visualType === "bullets") {
-                if (isDark) {
-                    // 3 cabines numeradas (1 • 2 • 3) típicas do World-Pan
-                    const items = bullets.length > 0 ? bullets : ["Prático", "Rápido", "Seguro"];
-                    visualBlock = `<div class="cabins-row">
-                        ${items
+            // CENA 0: HOOK COM 3 PAIN CARDS (estilo exato do Gemini)
+            if (idx === 0) {
+                const painItems =
+                    bullets.length >= 2
+                        ? bullets.slice(0, 3)
+                        : [
+                              scene.subtext || "Chega de sofrer com isso todo dia",
+                              "Mais praticidade e economia real",
+                              "A solução que está viralizando agora",
+                          ];
+                return `<section class="scene" id="sc-0" data-scene="0">
+                    <div class="kicker" style="background:${scCol.kickerBg};color:${scCol.kickerFg};">☀️ ${escapeHtml(scene.badge)}</div>
+                    <h1 class="hero-title">${escapeHtml(scene.headline)}</h1>
+                    <div class="pain-grid">
+                        ${painItems
                             .map(
-                                (b, bi) => `
-                            <div class="cabin" data-cabin="${bi}">
-                                <div class="cabin-num" style="background:${accent};color:#07070d">${bi + 1}</div>
-                                <div class="cabin-txt">${escapeHtml(b)}</div>
+                                (txt, pi) => `
+                            <div class="pain-item" data-pain="${pi}">
+                                <div class="pain-ico" style="background:${scCol.kickerBg};border-color:${scCol.dot};">${PAIN_EMOJIS[pi % PAIN_EMOJIS.length]}</div>
+                                <div>${escapeHtml(txt)}</div>
                             </div>`
                             )
                             .join("")}
-                    </div>`;
-                } else {
-                    const items = bullets.length > 0 ? bullets : ["Fácil de usar", "Alta qualidade", "Melhor preço"];
-                    visualBlock = `<div class="check-list">
-                        ${items
+                    </div>
+                </section>`;
+            }
+
+            // CENA 5 (ÚLTIMA): CTA COM THUMB + BOTÃO VERDE + CURSOR + RIPPLE + "✓ Link aberto"
+            if (idx === sceneCount - 1) {
+                const ctaImg = images[0] || imgSrc;
+                const pricePill = [params.priceText, params.discountText].filter(Boolean).join(" • ");
+                return `<section class="scene" id="sc-${idx}" data-scene="${idx}">
+                    <div class="kicker" style="background:${scCol.kickerBg};color:${scCol.kickerFg};">✓ ${escapeHtml(scene.badge)}</div>
+                    <h2 class="hero-title" style="font-size:54px;margin-bottom:26px;">${escapeHtml(scene.headline)}</h2>
+                    ${
+                        ctaImg
+                            ? `<div class="cta-thumb"><img src="${ctaImg}" alt="Produto" /></div>`
+                            : `<div class="cta-orb" style="background:${scCol.dot};">🛒</div>`
+                    }
+                    <div class="cta-stack">
+                        ${pricePill ? `<div class="cta-price-pill">${escapeHtml(pricePill)}</div>` : ""}
+                        <div class="cta-btn" id="cta-btn" style="background:${isDark ? accent : "#16a34a"};color:${isDark ? "#07070d" : "#ffffff"};">
+                            <span>${ctaText}</span>
+                            <div id="ripple"></div>
+                            <div id="cursor">
+                                <svg width="58" height="58" viewBox="0 0 28 28" fill="none">
+                                    <path d="M6 3L22 14.5L14.5 16L11.5 23.5L6 3Z" fill="#ffffff" stroke="#0f172a" stroke-width="2.4" stroke-linejoin="round"/>
+                                </svg>
+                            </div>
+                        </div>
+                    </div>
+                    ${displayUrl ? `<div class="cta-url">${escapeHtml(displayUrl)}</div>` : ""}
+                    <div class="cta-done" id="cta-done">✓ Link aberto com sucesso</div>
+                </section>`;
+            }
+
+            // CENA 4 (PENÚLTIMA): OFFER CARD GIGANTE 108px (quando há preço ou desconto)
+            if (idx === sceneCount - 2 && (params.priceText || params.discountText || scene.metric)) {
+                return `<section class="scene" id="sc-${idx}" data-scene="${idx}">
+                    <div class="kicker" style="background:${scCol.kickerBg};color:${scCol.kickerFg};">0${idx} • ${escapeHtml(scene.badge)}</div>
+                    <div class="card offer-card">
+                        <div class="offer-brand">${topTag}</div>
+                        <div class="offer-name">${escapeHtml(params.script.title || scene.headline)}</div>
+                        <div class="offer-price" id="offer-price">${escapeHtml(params.priceText || scene.metric || "OFERTA")}</div>
+                        ${
+                            params.discountText
+                                ? `<div class="offer-off" id="offer-off">${escapeHtml(params.discountText)}</div>`
+                                : `<div class="offer-off" id="offer-off">CONDIÇÃO ESPECIAL</div>`
+                        }
+                        <div class="offer-mp" id="offer-mp">${escapeHtml(scene.subtext || "Aproveite antes que o estoque acabe")}</div>
+                    </div>
+                </section>`;
+            }
+
+            // CENAS INTERMEDIÁRIAS (1, 2, 3): FOTO GRANDE 740x740 COM SCAN-BEAM + PILLS NEO-BRUTALISTAS
+            // (Ou se não houver foto, cilindros líquidos / cabines 1-2-3 / cards ricos)
+            const pillsList =
+                bullets.length > 0
+                    ? bullets
+                    : [scene.metric || "Alta Qualidade", scene.metricLabel || "Pronto p/ Usar", "Custo-Benefício"];
+
+            if (imgSrc) {
+                const useImg = images[Math.min(idx - 1, images.length - 1)] || imgSrc;
+                const hasScanner = idx === 1;
+                return `<section class="scene" id="sc-${idx}" data-scene="${idx}">
+                    <div class="kicker" style="background:${scCol.kickerBg};color:${scCol.kickerFg};">0${idx} • ${escapeHtml(scene.badge)}</div>
+                    <h2 class="hero-title" style="font-size:54px;">${escapeHtml(scene.headline)}</h2>
+                    <div class="img-card" data-zoom-card="${idx}">
+                        <img src="${useImg}" alt="${escapeHtml(scene.headline)}" />
+                        ${hasScanner ? `<div class="scan-beam" id="scan-beam"></div>` : ""}
+                    </div>
+                    <div class="pill-row">
+                        ${pillsList
                             .map(
-                                (b, bi) => `
-                            <div class="check-row" data-check="${bi}">
-                                <span class="check-dot" style="background:${cardBorder}">✓</span>
-                                <span class="check-text">${escapeHtml(b)}</span>
-                            </div>`
+                                (p, pi) => `
+                            <div class="pill" data-pill="${pi}" style="background:${scCol.pillBg};color:${scCol.pillFg};">✨ ${escapeHtml(p)}</div>`
                             )
                             .join("")}
-                    </div>`;
-                }
-            } else if (scene.visualType === "gauges") {
-                const labels = bullets.length >= 3 ? bullets : ["Praticidade", "Qualidade", "Economia"];
-                const heights = [84, 96, 91];
-                const cols = ["#10b981", "#3b82f6", "#f59e0b"];
-                visualBlock = `<div class="cylinders-wrap">
-                    ${labels
+                    </div>
+                </section>`;
+            }
+
+            // Sem foto: visual rico (Cabines 1-2-3 no World-Pan / Cilindros Líquidos na cena 3 / Metric Hero)
+            if (scene.visualType === "gauges" || idx === 3) {
+                const labels = bullets.length >= 3 ? bullets.slice(0, 3) : ["Praticidade", "Qualidade", "Economia"];
+                const heights = [86, 97, 92];
+                const cols = ["#16a34a", "#2563eb", "#d97706"];
+                return `<section class="scene" id="sc-${idx}" data-scene="${idx}">
+                    <div class="kicker" style="background:${scCol.kickerBg};color:${scCol.kickerFg};">0${idx} • ${escapeHtml(scene.badge)}</div>
+                    <h2 class="hero-title" style="font-size:54px;">${escapeHtml(scene.headline)}</h2>
+                    <div class="card gauges-card">
+                        <div class="cylinders-wrap">
+                            ${labels
+                                .map(
+                                    (lbl, ci) => `
+                                <div class="cyl-col">
+                                    <div class="cyl-tube">
+                                        <div class="cyl-fill" data-cyl="${ci}" data-target="${heights[ci]}" style="background:${cols[ci]}"></div>
+                                    </div>
+                                    <div class="cyl-pct">${heights[ci]}%</div>
+                                    <div class="cyl-lbl">${escapeHtml(lbl)}</div>
+                                </div>`
+                                )
+                                .join("")}
+                        </div>
+                    </div>
+                    <p class="sub-line" style="margin-top:26px;">${escapeHtml(scene.subtext)}</p>
+                </section>`;
+            }
+
+            // Cabines 1 • 2 • 3 (ou checklist neo-brutalista)
+            return `<section class="scene" id="sc-${idx}" data-scene="${idx}">
+                <div class="kicker" style="background:${scCol.kickerBg};color:${scCol.kickerFg};">0${idx} • ${escapeHtml(scene.badge)}</div>
+                <h2 class="hero-title" style="font-size:56px;">${escapeHtml(scene.headline)}</h2>
+                <div class="pain-grid">
+                    ${pillsList
                         .slice(0, 3)
                         .map(
-                            (lbl, ci) => `
-                        <div class="cyl-col">
-                            <div class="cyl-tube">
-                                <div class="cyl-fill" data-cyl="${ci}" data-target="${heights[ci]}" style="background:${cols[ci]}"></div>
-                            </div>
-                            <div class="cyl-pct">${heights[ci]}%</div>
-                            <div class="cyl-lbl">${escapeHtml(lbl)}</div>
+                            (b, bi) => `
+                        <div class="pain-item" data-pain="${bi}">
+                            <div class="pain-ico" style="background:${scCol.dot};color:#ffffff;border-color:${borderColor};">${bi + 1}</div>
+                            <div>${escapeHtml(b)}</div>
                         </div>`
                         )
                         .join("")}
-                </div>`;
-            } else if (scene.visualType === "radar") {
-                visualBlock = `<div class="radar-wrap">
-                    <div class="radar-ring r1" style="border-color:${cardBorder}"></div>
-                    <div class="radar-ring r2" style="border-color:${cardBorder}"></div>
-                    <div class="radar-ring r3" style="border-color:${cardBorder}"></div>
-                    <div class="radar-core" style="background:${cardBorder}">
-                        ${imgSrc ? `<img src="${imgSrc}" class="radar-thumb" />` : `<span>✓</span>`}
-                    </div>
-                    <div class="radar-badge">${escapeHtml(scene.metric || "ESCOLHIDO ✓")}</div>
-                </div>`;
-            } else if (scene.visualType === "cta" || idx === 5) {
-                visualBlock = `<div class="cta-box">
-                    ${imgSrc ? `<img src="${imgSrc}" class="cta-thumb" />` : ""}
-                    ${params.priceText ? `<div class="cta-price">por apenas <strong>${escapeHtml(params.priceText)}</strong></div>` : ""}
-                    ${params.discountText ? `<div class="cta-disc">${escapeHtml(params.discountText)}</div>` : ""}
-                    <div class="cta-btn" id="cta-btn-el" style="background:${accent}">
-                        <span>${ctaText}</span>
-                    </div>
-                    ${ctaSubtext ? `<div class="cta-sub">${ctaSubtext}</div>` : ""}
-                    <svg class="cta-cursor" id="cta-cursor-el" viewBox="0 0 36 36" width="54" height="54">
-                        <path d="M7 4 L7 29 L14 22 L19 32 L23 30 L18 20 L28 20 Z" fill="#ffffff" stroke="#0f172a" stroke-width="2.5" stroke-linejoin="round"/>
-                    </svg>
-                </div>`;
-            } else {
-                // hook / default
-                visualBlock = `<div class="hook-visual">
-                    ${
-                        imgSrc
-                            ? `<div class="hook-img-wrap" style="border-color:${cardBorder}"><img src="${imgSrc}" class="hook-img"/></div>`
-                            : `<div class="hook-orb" style="background:${cardBorder}"><span>⚡</span></div>`
-                    }
-                    ${scene.metric ? `<div class="hook-metric" style="color:${cardBorder}">${escapeHtml(scene.metric)}</div>` : ""}
-                </div>`;
-            }
-
-            // Personagem SVG articulado no World-Pan (pivô absoluto no ombro 44 118 e 136 118 — gotcha v3!)
-            const characterHtml = isDark
-                ? `<svg class="wp-char" data-char="${idx}" viewBox="0 0 180 220" width="190" height="232">
-                    <ellipse cx="90" cy="208" rx="46" ry="8" fill="rgba(0,0,0,0.45)"/>
-                    <g class="char-body">
-                        <rect x="52" y="108" width="76" height="72" rx="22" fill="#1e293b" stroke="${accent}" stroke-width="3.5"/>
-                        <circle cx="90" cy="144" r="14" fill="${accent}" opacity="0.25"/>
-                        <rect x="64" y="176" width="18" height="28" rx="8" fill="#334155"/>
-                        <rect x="98" y="176" width="18" height="28" rx="8" fill="#334155"/>
-                    </g>
-                    <g class="char-arm-l" style="transform-origin: 44px 118px;">
-                        <rect x="30" y="112" width="22" height="58" rx="11" fill="#334155" stroke="${accent}" stroke-width="2.5"/>
-                    </g>
-                    <g class="char-arm-r" style="transform-origin: 136px 118px;">
-                        <rect x="128" y="112" width="22" height="58" rx="11" fill="#334155" stroke="${accent}" stroke-width="2.5"/>
-                    </g>
-                    <g class="char-head" style="transform-origin: 90px 88px;">
-                        <circle cx="90" cy="64" r="34" fill="#f8fafc" stroke="${accent}" stroke-width="3.5"/>
-                        <g class="char-eyes">
-                            <circle cx="78" cy="60" r="5" fill="#0f172a"/>
-                            <circle cx="102" cy="60" r="5" fill="#0f172a"/>
-                        </g>
-                        <path d="M78 76 Q90 85 102 76" fill="none" stroke="#0f172a" stroke-width="3.5" stroke-linecap="round"/>
-                    </g>
-                </svg>`
-                : "";
-
-            return `<section class="station" data-station="${idx}">
-                <div class="station-card" style="border-color:${cardBorder}">
-                    <div class="station-top">
-                        <span class="station-badge" style="background:${cardBorder};color:${isDark ? "#07070d" : "#ffffff"}">${escapeHtml(scene.badge)}</span>
-                        <span class="station-step">${escapeHtml(scene.stepLabel)}</span>
-                    </div>
-                    <h2 class="station-headline">${escapeHtml(scene.headline)}</h2>
-                    <p class="station-subtext">${escapeHtml(scene.subtext)}</p>
-                    <div class="station-visual">${visualBlock}</div>
                 </div>
-                ${characterHtml}
+                <p class="sub-line" style="margin-top:28px;">${escapeHtml(scene.subtext)}</p>
             </section>`;
         })
         .join("\n");
+
+    // Boneco SVG articulado no canto (World-Pan Dark, pivô absoluto no ombro 44 118 e 136 118)
+    const wpCharHtml = isDark
+        ? `<svg class="wp-char" id="wp-char" viewBox="0 0 180 220" width="175" height="214">
+            <ellipse cx="90" cy="208" rx="44" ry="7" fill="rgba(0,0,0,0.45)"/>
+            <rect x="52" y="108" width="76" height="72" rx="22" fill="#1e293b" stroke="${accent}" stroke-width="3.5"/>
+            <rect x="64" y="176" width="18" height="28" rx="8" fill="#334155"/>
+            <rect x="98" y="176" width="18" height="28" rx="8" fill="#334155"/>
+            <g id="char-arm-l" style="transform-origin: 44px 118px;">
+                <rect x="30" y="112" width="22" height="58" rx="11" fill="#334155" stroke="${accent}" stroke-width="2.5"/>
+            </g>
+            <g id="char-arm-r" style="transform-origin: 136px 118px;">
+                <rect x="128" y="112" width="22" height="58" rx="11" fill="#334155" stroke="${accent}" stroke-width="2.5"/>
+            </g>
+            <g id="char-head" style="transform-origin: 90px 88px;">
+                <circle cx="90" cy="64" r="34" fill="#f8fafc" stroke="${accent}" stroke-width="3.5"/>
+                <g id="char-eyes">
+                    <circle cx="78" cy="60" r="5" fill="#0f172a"/>
+                    <circle cx="102" cy="60" r="5" fill="#0f172a"/>
+                </g>
+                <path d="M78 76 Q90 85 102 76" fill="none" stroke="#0f172a" stroke-width="3.5" stroke-linecap="round"/>
+            </g>
+        </svg>`
+        : "";
 
     return `<!DOCTYPE html>
 <html lang="pt-BR">
@@ -311,683 +391,491 @@ export function buildViralVideoHtml(params: RenderHtmlParams): string {
     color: ${textColor};
     -webkit-font-smoothing: antialiased;
   }
-  .viewport {
+  #stage {
     position: relative;
     width: 1080px;
     height: 1920px;
     transform: scale(${scale.toFixed(6)});
     transform-origin: top left;
     overflow: hidden;
-    background: ${bgColor};
-  }
-
-  /* Fundo Infinite Canvas (quadriculado) ou World-Pan (dark tech parallax) ou Estilo Clonado */
-  .bg-grid {
-    position: absolute;
-    inset: -600px;
+    background-color: ${bgColor};
     background-image: ${bgPatternCss};
-    background-size: ${bgPattern === "dots" ? "44px 44px" : bgPattern === "gradient" ? "100% 100%" : "64px 64px"};
-    will-change: transform;
-  }
-  .bg-glow {
-    position: absolute;
-    width: 900px;
-    height: 900px;
-    border-radius: 999px;
-    top: 260px;
-    left: 90px;
-    background: radial-gradient(circle, ${accent}${isDark ? "28" : "1c"} 0%, transparent 70%);
-    pointer-events: none;
+    background-size: ${bgPattern === "dots" ? "48px 48px" : bgPattern === "gradient" ? "100% 100%" : "72px 72px"};
   }
 
-  /* HUD Superior Fixo */
-  .hud-top {
-    position: absolute;
-    top: 56px;
-    left: 48px;
-    right: 48px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    z-index: 30;
+  /* Barra de progresso arco-íris no topo (igual ao modelo Gemini) */
+  #top-bar-wrap {
+    position: absolute; top: 0; left: 0; width: 1080px; height: 12px;
+    background: ${isDark ? "rgba(255,255,255,0.1)" : "#e2e8f0"}; z-index: 60;
   }
-  .hud-left {
-    display: flex;
-    align-items: center;
-    gap: 14px;
+  #top-bar {
+    width: 0%; height: 100%;
+    background: ${
+        isDark || cs
+            ? accent
+            : "linear-gradient(90deg, #ea580c, #2563eb, #0d9488, #0284c7, #7c3aed, #d97706, #16a34a)"
+    };
   }
-  .hud-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-    padding: 12px 22px;
-    border-radius: 999px;
-    font-size: 24px;
-    font-weight: 800;
-    letter-spacing: 0.06em;
-    background: ${isDark ? "#141625" : "#ffffff"};
-    color: ${isDark ? "#f8fafc" : "#0f172a"};
-    border: 3px solid ${isDark ? "rgba(255,255,255,0.16)" : "#e2e8f0"};
-    box-shadow: 0 10px 24px rgba(0,0,0,${isDark ? "0.4" : "0.08"});
+
+  /* HUD Superior Neo-Brutalista */
+  #hud {
+    position: absolute; top: 48px; left: 44px; right: 44px;
+    display: flex; align-items: center; justify-content: space-between;
+    z-index: 50;
+  }
+  .hud-brand {
+    display: inline-flex; align-items: center; gap: 12px;
+    background: ${cardBgColor}; border: 3px solid ${borderColor};
+    border-radius: 999px; padding: 12px 24px;
+    font-size: 24px; font-weight: 900; color: ${textColor};
+    box-shadow: 0 6px 0 ${shadowColor};
   }
   .hud-dot {
-    width: 14px;
-    height: 14px;
-    border-radius: 999px;
-    background: ${accent};
+    width: 14px; height: 14px; border-radius: 50%; background: ${sceneColors[0].dot};
+  }
+  .hud-right {
+    display: inline-flex; align-items: center; gap: 12px;
   }
   .hud-step {
-    padding: 12px 20px;
-    border-radius: 999px;
-    font-size: 24px;
-    font-weight: 900;
-    background: ${accent};
-    color: ${isDark ? "#07070d" : "#ffffff"};
-    box-shadow: 0 8px 20px rgba(0,0,0,0.18);
+    background: ${isDark ? accent : "#0f172a"}; color: ${isDark ? "#07070d" : "#ffffff"};
+    border-radius: 999px; padding: 12px 24px;
+    font-size: 24px; font-weight: 900; letter-spacing: 0.04em;
+    box-shadow: 0 6px 0 ${isDark ? "#000000" : "#334155"};
   }
-  .hud-badge {
-    width: 78px;
-    height: 78px;
-    border-radius: 999px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 28px;
-    font-weight: 900;
-    letter-spacing: 0.04em;
-    background: ${isDark ? accent : "#0f172a"};
-    color: ${isDark ? "#07070d" : "#ffffff"};
-    border: 4px solid ${isDark ? "#ffffff" : accent};
-    box-shadow: 0 12px 26px rgba(0,0,0,0.22);
+  .hud-initials {
+    width: 58px; height: 58px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    background: ${isDark ? "#1e293b" : "#ffffff"}; color: ${textColor};
+    border: 3px solid ${borderColor};
+    box-shadow: 0 6px 0 ${shadowColor};
+    font-size: 22px; font-weight: 900;
   }
 
-  /* Barra de progresso fina no topo */
-  .progress-track {
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 12px;
-    background: ${isDark ? "rgba(255,255,255,0.08)" : "rgba(15,23,42,0.08)"};
-    z-index: 40;
+  /* Cenas */
+  .scene {
+    position: absolute; top: 148px; left: 0; width: 1080px; height: 1360px;
+    display: none; opacity: 0;
+    flex-direction: column; align-items: center; justify-content: center;
+    padding: 0 46px; z-index: 20;
+    transform-origin: center center;
   }
-  .progress-bar {
-    height: 100%;
-    width: 0%;
-    background: ${accent};
+  .kicker {
+    display: inline-flex; align-items: center; gap: 10px;
+    padding: 12px 28px; border-radius: 999px;
+    font-size: 24px; font-weight: 900; letter-spacing: 0.06em;
+    text-transform: uppercase; border: 3px solid ${borderColor};
+    box-shadow: 0 6px 0 ${shadowColor}; margin-bottom: 26px;
   }
-
-  /* Palco de câmera (World-Pan = 6480px horizontal; Infinite Canvas = mapa 2D com cabos) */
-  .camera-layer {
-    position: absolute;
-    inset: 0;
-    z-index: 10;
-    transform-origin: 540px 840px;
-    will-change: transform;
+  .hero-title {
+    font-size: 62px; line-height: 1.06; font-weight: 900;
+    color: ${textColor}; text-align: center; letter-spacing: -0.03em;
+    margin-bottom: 28px; max-width: 960px;
   }
-  .world-track {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: ${sceneCount * 1080}px;
-    height: 1920px;
-  }
-  .cables-svg {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: ${sceneCount * 1080}px;
-    height: 1920px;
-    pointer-events: none;
+  .sub-line {
+    font-size: 30px; line-height: 1.3; font-weight: 700;
+    color: ${subtextColor}; text-align: center; max-width: 880px;
   }
 
-  .station {
-    position: absolute;
-    top: 190px;
-    width: 1080px;
-    height: 1240px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    padding: 0 64px;
+  /* Cards e Foto grande com Scan-Beam */
+  .card {
+    background: ${cardBgColor}; border: 4px solid ${borderColor};
+    border-radius: 36px; box-shadow: 0 14px 0 ${shadowColor};
+    overflow: hidden; position: relative;
   }
-  .station-card {
-    width: 100%;
-    background: ${cardBgColor};
-    border: 6px solid ${accent};
-    border-radius: 42px;
-    padding: 46px 44px;
-    box-shadow: ${isDark ? "0 28px 60px rgba(0,0,0,0.6)" : "0 24px 50px rgba(15,23,42,0.12)"};
-    position: relative;
+  .img-card {
+    width: 750px; height: 750px;
+    border-radius: 38px; border: 5px solid ${borderColor};
+    box-shadow: 0 16px 0 ${shadowColor}; overflow: hidden; position: relative;
+    background: ${isDark ? "#0b0d17" : "#ffffff"};
+    display: flex; align-items: center; justify-content: center;
   }
-  .station-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 24px;
+  .img-card img {
+    width: 100%; height: 100%; object-fit: contain; display: block; padding: 14px;
   }
-  .station-badge {
-    display: inline-block;
-    padding: 10px 22px;
-    border-radius: 999px;
-    font-size: 22px;
-    font-weight: 900;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+  .scan-beam {
+    position: absolute; left: 0; top: 0; width: 100%; height: 12px;
+    background: linear-gradient(90deg, rgba(37,99,235,0), rgba(37,99,235,0.95), rgba(56,189,248,1), rgba(37,99,235,0));
+    box-shadow: 0 0 28px 10px rgba(37,99,235,0.55);
+    opacity: 0; pointer-events: none;
   }
-  .station-step {
-    font-size: 24px;
-    font-weight: 800;
-    color: ${isDark ? "#94a3b8" : "#64748b"};
+  .pill-row {
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 16px;
+    margin-top: 30px; max-width: 980px;
   }
-  .station-headline {
-    font-size: 56px;
-    line-height: 1.1;
-    font-weight: 900;
-    letter-spacing: -0.02em;
-    margin-bottom: 18px;
-    color: ${textColor};
-  }
-  .station-subtext {
-    font-size: 32px;
-    line-height: 1.3;
-    font-weight: 600;
-    color: ${subtextColor};
-    margin-bottom: 34px;
-  }
-  .station-visual {
-    min-height: 430px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    position: relative;
+  .pill {
+    border: 3px solid ${borderColor};
+    border-radius: 999px; padding: 14px 26px;
+    font-size: 26px; font-weight: 900;
+    box-shadow: 0 6px 0 ${shadowColor};
+    opacity: 0; transform: scale(0.75);
   }
 
-  /* Visuals */
-  .prod-frame {
-    position: relative;
-    width: 460px;
-    height: 420px;
-    border-radius: 32px;
-    background: ${isDark ? "#0b0d17" : "#f8fafc"};
-    border: 4px solid ${isDark ? "rgba(255,255,255,0.12)" : "#e2e8f0"};
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 20px;
+  /* Hook Pain Cards */
+  .pain-grid {
+    display: flex; flex-direction: column; gap: 22px;
+    width: 920px; margin-top: 24px;
   }
-  .prod-img {
-    max-width: 100%;
-    max-height: 100%;
-    object-fit: contain;
-    border-radius: 20px;
-  }
-  .prod-pill {
-    position: absolute;
-    top: -18px;
-    right: -18px;
-    padding: 14px 26px;
-    border-radius: 999px;
-    font-size: 28px;
-    font-weight: 900;
-    color: ${isDark ? "#07070d" : "#ffffff"};
-    box-shadow: 0 12px 24px rgba(0,0,0,0.25);
-  }
-  .hook-visual {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 24px;
-  }
-  .hook-img-wrap {
-    width: 390px;
-    height: 360px;
-    border-radius: 36px;
-    border: 6px solid ${accent};
-    background: ${isDark ? "#0b0d17" : "#f8fafc"};
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 18px;
-    overflow: hidden;
-  }
-  .hook-img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 22px; }
-  .hook-orb {
-    width: 240px;
-    height: 240px;
-    border-radius: 999px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 112px;
-    box-shadow: 0 24px 50px rgba(0,0,0,0.22);
-  }
-  .hook-metric {
-    font-size: 48px;
-    font-weight: 900;
-    letter-spacing: 0.04em;
-  }
-  .metric-hero { font-size: 120px; font-weight: 900; line-height: 1; }
-  .metric-sub { font-size: 30px; font-weight: 700; color: ${isDark ? "#94a3b8" : "#64748b"}; margin-top: 12px; }
-
-  /* Checklist Infinite Canvas */
-  .check-list { width: 100%; display: flex; flex-direction: column; gap: 22px; }
-  .check-row {
-    display: flex;
-    align-items: center;
-    gap: 22px;
-    padding: 24px 28px;
-    border-radius: 24px;
-    background: #f1f5f9;
-    border: 3px solid #e2e8f0;
+  .pain-item {
+    display: flex; align-items: center; gap: 24px;
+    background: ${cardBgColor}; border: 4px solid ${borderColor};
+    border-radius: 28px; padding: 26px 32px;
+    box-shadow: 0 10px 0 ${shadowColor};
+    font-size: 32px; font-weight: 900; color: ${textColor};
     opacity: 0;
-    transform: translateY(24px);
   }
-  .check-dot {
-    width: 54px;
-    height: 54px;
-    border-radius: 999px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: #ffffff;
-    font-size: 30px;
-    font-weight: 900;
-    flex-shrink: 0;
+  .pain-ico {
+    width: 72px; height: 72px; border-radius: 20px;
+    border: 3px solid #ea580c;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 36px; font-weight: 900; flex-shrink: 0;
   }
-  .check-text { font-size: 32px; font-weight: 800; color: #0f172a; }
 
-  /* 3 Cabines numeradas World-Pan */
-  .cabins-row { width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
-  .cabin {
-    background: #1a1e33;
-    border: 3px solid rgba(255,255,255,0.14);
-    border-radius: 26px;
-    padding: 28px 18px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
-    gap: 18px;
-    opacity: 0;
-    transform: translateY(30px);
-  }
-  .cabin-num {
-    width: 68px;
-    height: 68px;
-    border-radius: 999px;
-    font-size: 34px;
-    font-weight: 900;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-  .cabin-txt { font-size: 26px; font-weight: 800; line-height: 1.25; color: #f8fafc; }
-
-  /* Cilindros líquidos */
-  .cylinders-wrap { width: 100%; display: flex; justify-content: space-around; align-items: flex-end; padding-top: 10px; }
+  /* Cilindros líquidos (quando sem foto) */
+  .gauges-card { width: 920px; padding: 42px 36px; }
+  .cylinders-wrap { width: 100%; display: flex; justify-content: space-around; align-items: flex-end; }
   .cyl-col { display: flex; flex-direction: column; align-items: center; gap: 14px; width: 240px; }
   .cyl-tube {
-    width: 112px;
-    height: 290px;
-    border-radius: 56px;
+    width: 112px; height: 290px; border-radius: 56px;
     background: ${isDark ? "#1e293b" : "#e2e8f0"};
-    border: 4px solid ${isDark ? "rgba(255,255,255,0.15)" : "#cbd5e1"};
-    overflow: hidden;
-    position: relative;
-    display: flex;
-    align-items: flex-end;
+    border: 4px solid ${borderColor};
+    overflow: hidden; display: flex; align-items: flex-end;
   }
-  .cyl-fill {
-    width: 100%;
-    height: 0%;
-    border-radius: 40px 40px 0 0;
-  }
-  .cyl-pct { font-size: 34px; font-weight: 900; }
-  .cyl-lbl { font-size: 24px; font-weight: 700; color: ${isDark ? "#cbd5e1" : "#475569"}; text-align: center; }
+  .cyl-fill { width: 100%; height: 0%; border-radius: 40px 40px 0 0; }
+  .cyl-pct { font-size: 34px; font-weight: 900; color: ${textColor}; }
+  .cyl-lbl { font-size: 24px; font-weight: 800; color: ${subtextColor}; text-align: center; }
 
-  /* Radar isométrico */
-  .radar-wrap {
-    position: relative;
-    width: 420px;
-    height: 400px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+  /* Offer Card (Cena 5 — fiel ao Gemini) */
+  .offer-card {
+    width: 920px; padding: 52px 44px;
+    display: flex; flex-direction: column; align-items: center;
+    text-align: center;
+    background: ${isDark ? "#181a2c" : "#fffbeb"};
   }
-  .radar-ring {
-    position: absolute;
-    border-radius: 999px;
-    border: 5px solid ${accent};
-    opacity: 0.35;
+  .offer-brand {
+    font-size: 26px; font-weight: 900; color: ${isDark ? accent : "#92400e"};
+    letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 12px;
   }
-  .r1 { width: 390px; height: 390px; }
-  .r2 { width: 290px; height: 290px; opacity: 0.55; }
-  .r3 { width: 200px; height: 200px; opacity: 0.8; }
-  .radar-core {
-    width: 150px;
-    height: 150px;
-    border-radius: 999px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 64px;
-    font-weight: 900;
-    color: #ffffff;
-    overflow: hidden;
-    z-index: 2;
-    box-shadow: 0 18px 36px rgba(0,0,0,0.28);
+  .offer-name {
+    font-size: 40px; font-weight: 900; color: ${textColor}; margin-bottom: 26px; line-height: 1.18;
   }
-  .radar-thumb { width: 100%; height: 100%; object-fit: cover; }
-  .radar-badge {
-    position: absolute;
-    bottom: 8px;
-    padding: 14px 32px;
-    border-radius: 999px;
-    background: ${isDark ? "#f8fafc" : "#0f172a"};
-    color: ${isDark ? "#07070d" : "#ffffff"};
-    font-size: 32px;
-    font-weight: 900;
-    z-index: 3;
-    box-shadow: 0 12px 28px rgba(0,0,0,0.3);
+  .offer-price {
+    font-size: 108px; font-weight: 900; color: ${isDark ? accent : "#0f172a"};
+    line-height: 1; letter-spacing: -0.04em; margin-bottom: 24px;
+    opacity: 0; transform: scale(0.7);
+  }
+  .offer-off {
+    background: #16a34a; color: #ffffff;
+    border: 4px solid ${borderColor}; border-radius: 999px;
+    padding: 14px 36px; font-size: 36px; font-weight: 900;
+    box-shadow: 0 7px 0 ${shadowColor}; margin-bottom: 26px;
+    opacity: 0; transform: scale(0.7);
+  }
+  .offer-mp {
+    background: ${isDark ? "#1e293b" : "#e0f2fe"}; color: ${isDark ? "#38bdf8" : "#0369a1"};
+    border: 3px solid #0284c7; border-radius: 22px;
+    padding: 18px 30px; font-size: 28px; font-weight: 900; width: 100%;
+    opacity: 0; transform: translateY(20px);
   }
 
-  /* CTA + Cursor animado */
-  .cta-box {
-    width: 100%;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 20px;
-    position: relative;
-  }
+  /* CTA Scene (Cena 6 — fiel ao Gemini com Cursor + Ripple + Done) */
   .cta-thumb {
-    width: 210px;
-    height: 210px;
-    object-fit: contain;
-    border-radius: 28px;
-    background: ${isDark ? "#0b0d17" : "#f8fafc"};
-    padding: 12px;
-    border: 4px solid ${isDark ? "rgba(255,255,255,0.15)" : "#e2e8f0"};
+    width: 450px; height: 450px;
+    border-radius: 36px; border: 5px solid ${borderColor};
+    box-shadow: 0 14px 0 ${shadowColor}; overflow: hidden;
+    margin-bottom: 34px; background: ${isDark ? "#0b0d17" : "#ffffff"};
+    display: flex; align-items: center; justify-content: center;
   }
-  .cta-price {
-    font-size: 38px;
-    font-weight: 800;
-    color: ${isDark ? "#f8fafc" : "#0f172a"};
+  .cta-thumb img { width: 100%; height: 100%; object-fit: contain; padding: 14px; }
+  .cta-orb {
+    width: 240px; height: 240px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 110px; border: 5px solid ${borderColor};
+    box-shadow: 0 14px 0 ${shadowColor}; margin-bottom: 34px;
   }
-  .cta-price strong {
-    font-size: 56px;
-    color: ${accent};
+  .cta-stack {
+    display: flex; flex-direction: column; align-items: center; gap: 22px;
+    position: relative;
   }
-  .cta-disc {
-    padding: 8px 22px;
-    border-radius: 999px;
-    background: #ef4444;
-    color: #ffffff;
-    font-size: 24px;
-    font-weight: 900;
+  .cta-price-pill {
+    background: #fef3c7; color: #92400e;
+    border: 4px solid #d97706; border-radius: 999px;
+    padding: 14px 38px; font-size: 34px; font-weight: 900;
+    box-shadow: 0 7px 0 #92400e;
   }
   .cta-btn {
-    padding: 28px 54px;
-    border-radius: 999px;
-    font-size: 38px;
-    font-weight: 900;
-    color: ${isDark ? "#07070d" : "#ffffff"};
-    box-shadow: 0 18px 40px rgba(0,0,0,0.3);
+    position: relative;
+    display: inline-flex; align-items: center; justify-content: center; gap: 16px;
+    border: 5px solid ${borderColor}; border-radius: 999px;
+    padding: 28px 64px; font-size: 44px; font-weight: 900;
+    box-shadow: 0 12px 0 ${shadowColor};
     transform-origin: center;
   }
-  .cta-sub {
-    font-size: 24px;
-    font-weight: 700;
-    color: ${isDark ? "#94a3b8" : "#64748b"};
+  .cta-url {
+    margin-top: 24px;
+    background: ${cardBgColor}; border: 3px solid ${borderColor};
+    border-radius: 999px; padding: 14px 34px;
+    font-size: 30px; font-weight: 900; color: ${textColor};
+    box-shadow: 0 6px 0 ${shadowColor};
   }
-  .cta-cursor {
-    position: absolute;
-    bottom: -10px;
-    right: 110px;
-    z-index: 10;
-    filter: drop-shadow(0 8px 12px rgba(0,0,0,0.35));
+  .cta-done {
+    margin-top: 16px; font-size: 28px; font-weight: 900;
+    color: #16a34a; opacity: 0;
+  }
+  #cursor {
+    position: absolute; right: 16px; bottom: -32px;
+    width: 58px; height: 58px; z-index: 40;
+    opacity: 0; pointer-events: none;
+  }
+  #ripple {
+    position: absolute; left: 50%; top: 50%;
+    width: 80px; height: 80px; margin-left: -40px; margin-top: -40px;
+    border-radius: 50%; border: 6px solid #ffffff;
+    opacity: 0; pointer-events: none;
   }
 
-  /* Boneco World-Pan */
   .wp-char {
-    position: absolute;
-    bottom: -40px;
-    right: 68px;
-    z-index: 5;
+    position: absolute; bottom: 320px; right: 34px; z-index: 35; pointer-events: none;
   }
 
-  /* Legendas (SEM backdrop-filter: blur — gotcha v3!) */
-  .caption-zone {
-    position: absolute;
-    left: 44px;
-    right: 44px;
-    bottom: 240px;
-    min-height: 150px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    text-align: center;
-    z-index: 35;
-    pointer-events: none;
+  /* Legendas — SEM backdrop-filter (padrão exato do Gemini!) */
+  #cap-wrap {
+    position: absolute; left: 48px; right: 48px; bottom: 138px;
+    height: 180px; display: flex; align-items: center; justify-content: center;
+    z-index: 70; pointer-events: none;
   }
-  .caption-box {
-    display: inline-flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    align-items: baseline;
-    gap: 10px 14px;
-    padding: ${captionStyle === "stroke-bold" ? "10px 18px" : "22px 32px"};
+  #cap-box {
+    display: none; flex-wrap: wrap; justify-content: center; align-items: center;
+    gap: 10px 18px; max-width: 960px; text-align: center;
+    padding: ${captionStyle === "stroke-bold" ? "10px 18px" : "16px 26px"};
     border-radius: 26px;
-    background: ${captionStyle === "dark-pill" ? "#0d101d" : captionStyle === "highlight-box" ? "#0f172a" : "transparent"};
-    border: ${captionStyle === "dark-pill" ? "3px solid rgba(255,255,255,0.14)" : captionStyle === "highlight-box" ? `4px solid ${accent}` : "none"};
-    box-shadow: ${captionStyle === "stroke-bold" ? "none" : "0 18px 40px rgba(0,0,0,0.65)"};
+    background: ${captionStyle === "stroke-bold" ? "transparent" : "rgba(15, 23, 42, 0.90)"};
+    border: ${captionStyle === "stroke-bold" ? "none" : "3px solid rgba(255, 255, 255, 0.22)"};
   }
-  .cap-word {
-    font-size: ${captionStyle === "stroke-bold" ? "56px" : "48px"};
-    font-weight: 900;
-    line-height: 1.15;
+  .cap-w {
+    display: inline-block;
+    font-size: ${captionStyle === "stroke-bold" ? "54px" : "48px"};
+    font-weight: 900; line-height: 1.15;
     color: #ffffff;
     ${
         captionStyle === "stroke-bold"
-            ? `-webkit-text-stroke: 12px #0f172a; paint-order: stroke fill; text-shadow: 0 8px 0 #0f172a;`
-            : `text-shadow: 0 4px 10px rgba(0,0,0,0.8);`
+            ? `-webkit-text-stroke: 11px #0f172a; paint-order: stroke fill; text-shadow: 0 7px 0 #0f172a;`
+            : `text-shadow: 0 4px 0 rgba(0,0,0,0.45);`
     }
-    display: inline-block;
-  }
-  .cap-word.active {
-    ${
-        captionStyle === "highlight-box"
-            ? `background: ${accent}; color: #07070d; padding: 2px 12px; border-radius: 12px; text-shadow: none;`
-            : `color: ${accent}; transform: scale(1.1);`
-    }
+    transform-origin: center center;
   }
 </style>
 </head>
 <body>
-  <div class="viewport">
-    <div class="progress-track"><div class="progress-bar" id="progress-bar"></div></div>
-    <div class="bg-grid" id="bg-grid"></div>
-    <div class="bg-glow"></div>
-
-    <div class="hud-top">
-      <div class="hud-left">
-        <div class="hud-pill"><span class="hud-dot"></span><span>${topTag}</span></div>
-        <div class="hud-step" id="hud-step">01 / 06</div>
-      </div>
-      <div class="hud-badge">${badgeInitials}</div>
-    </div>
-
-    <div class="camera-layer" id="camera-layer">
-      <div class="world-track" id="world-track">
-        <svg class="cables-svg" viewBox="0 0 ${sceneCount * 1080} 1920">
-          ${Array.from({ length: sceneCount - 1 })
-              .map((_, i) => {
-                  const x1 = i * 1080 + 960;
-                  const x2 = (i + 1) * 1080 + 120;
-                  const y1 = 800 + (i % 2 === 0 ? -40 : 40);
-                  const y2 = 800 + ((i + 1) % 2 === 0 ? -40 : 40);
-                  const cx = (x1 + x2) / 2;
-                  return `<path d="M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}" fill="none" stroke="${isDark ? accent : "#0f172a"}" stroke-width="7" stroke-dasharray="18 14" opacity="${isDark ? "0.45" : "0.28"}" />`;
-              })
-              .join("")}
-        </svg>
-        ${stationCardsHtml}
+  <div id="stage">
+    <div id="top-bar-wrap"><div id="top-bar"></div></div>
+    <div id="hud">
+      <div class="hud-brand"><span class="hud-dot" id="hud-dot"></span><span>${topTag}</span></div>
+      <div class="hud-right">
+        <div class="hud-step" id="hud-step">00 / 05</div>
+        <div class="hud-initials">${badgeInitials}</div>
       </div>
     </div>
 
-    <div class="caption-zone">
-      <div class="caption-box" id="caption-box" style="display:none"></div>
+    ${scenesHtml}
+    ${wpCharHtml}
+
+    <div id="cap-wrap">
+      <div id="cap-box"></div>
     </div>
   </div>
 
 <script>
   const DATA = ${payloadJson};
-  const stations = Array.from(document.querySelectorAll('.station'));
-  stations.forEach((el, idx) => {
-    el.style.left = (idx * 1080) + 'px';
-  });
-
-  const progressBar = document.getElementById('progress-bar');
+  const sceneEls = Array.from(document.querySelectorAll('.scene'));
+  const topBar = document.getElementById('top-bar');
   const hudStep = document.getElementById('hud-step');
-  const cameraLayer = document.getElementById('camera-layer');
-  const worldTrack = document.getElementById('world-track');
-  const bgGrid = document.getElementById('bg-grid');
-  const captionBox = document.getElementById('caption-box');
-  const ctaBtn = document.getElementById('cta-btn-el');
-  const ctaCursor = document.getElementById('cta-cursor-el');
+  const hudDot = document.getElementById('hud-dot');
+  const capBox = document.getElementById('cap-box');
 
-  function easeOutCubic(x) { return 1 - Math.pow(1 - Math.max(0, Math.min(1, x)), 3); }
-  function easeInOutCubic(x) {
-    const t = Math.max(0, Math.min(1, x));
-    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  function clamp01(x) { return Math.max(0, Math.min(1, x)); }
+  function easeOutCubic(x) { return 1 - Math.pow(1 - clamp01(x), 3); }
+  function easeOutBack(x) {
+    const t = clamp01(x);
+    const c1 = 1.70158, c3 = c1 + 1;
+    return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
   }
-
   function escapeJsHtml(str) {
     return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
   }
 
   window.__setTime = function(t) {
     const total = Math.max(1, DATA.totalDurationSec);
-    const pct = Math.max(0, Math.min(1, t / total));
-    progressBar.style.width = (pct * 100).toFixed(2) + '%';
+    topBar.style.width = (clamp01(t / total) * 100).toFixed(2) + '%';
 
     const sceneDur = DATA.sceneDur;
-    const rawIdx = t / sceneDur;
-    const sceneIdx = Math.max(0, Math.min(DATA.scenes.length - 1, Math.floor(rawIdx)));
+    const sceneIdx = Math.max(0, Math.min(sceneEls.length - 1, Math.floor(t / sceneDur)));
     const localT = t - sceneIdx * sceneDur;
-    const localPct = Math.max(0, Math.min(1, localT / sceneDur));
+    const timeLeft = sceneDur - localT;
+    const activeColor = DATA.sceneDotColors[sceneIdx] || DATA.accent;
 
-    hudStep.textContent = '0' + (sceneIdx + 1) + ' / 0' + DATA.scenes.length;
+    hudStep.textContent = DATA.stepLabels[sceneIdx] || ('0' + sceneIdx);
+    hudDot.style.background = activeColor;
 
-    // Transição suave da câmera nos primeiros 0.65s de cada estação + Ken Burns contínuo
-    const transDur = 0.65;
-    let camStationPos = sceneIdx;
-    let zoom = 1.0 + localPct * 0.035;
-
-    if (sceneIdx > 0 && localT < transDur) {
-      const p = easeInOutCubic(localT / transDur);
-      camStationPos = (sceneIdx - 1) + p;
-      // Zoom-out sutil durante a travessia do cabo (estilo Infinite Canvas)
-      if (DATA.mode === 'infinite-canvas') {
-        zoom = 1.0 - Math.sin(p * Math.PI) * 0.11;
+    // Mostra apenas a cena ativa com entrada back.out e saída suave
+    sceneEls.forEach((el, idx) => {
+      if (idx !== sceneIdx) {
+        el.style.display = 'none';
+        el.style.opacity = '0';
+        return;
       }
-    }
-
-    const camX = -camStationPos * 1080;
-    const camY = DATA.mode === 'infinite-canvas' ? Math.sin(camStationPos * 1.4) * 14 : 0;
-    worldTrack.style.transform = 'translate3d(' + camX.toFixed(1) + 'px, ' + camY.toFixed(1) + 'px, 0)';
-    cameraLayer.style.transform = 'scale(' + zoom.toFixed(4) + ')';
-
-    // Parallax do fundo quadriculado
-    bgGrid.style.transform = 'translate3d(' + (camX * 0.35).toFixed(1) + 'px, 0, 0)';
-
-    // Animações internas da estação ativa
-    const activeStation = stations[sceneIdx];
-    if (activeStation) {
-      // Float de produto
-      const prodFrame = activeStation.querySelector('.prod-frame');
-      if (prodFrame) {
-        const floatY = Math.sin(t * 2.6) * 10;
-        const enterScale = 0.92 + 0.08 * easeOutCubic(localT / 0.5);
-        prodFrame.style.transform = 'translateY(' + floatY.toFixed(1) + 'px) scale(' + enterScale.toFixed(3) + ')';
+      el.style.display = 'flex';
+      let op = 1;
+      let sc = 1;
+      if (localT < 0.28) {
+        const p = localT / 0.28;
+        op = easeOutCubic(p);
+        sc = 0.94 + 0.06 * easeOutBack(p);
+      } else if (idx < sceneEls.length - 1 && timeLeft < 0.18) {
+        const p = clamp01(timeLeft / 0.18);
+        op = p;
+        sc = 0.96 + 0.04 * p;
       }
+      el.style.opacity = op.toFixed(3);
+      el.style.transform = 'scale(' + sc.toFixed(4) + ')';
+    });
 
-      // Checklists sequenciais
-      const checks = activeStation.querySelectorAll('.check-row');
-      checks.forEach((row, bi) => {
-        const p = easeOutCubic((localT - (0.25 + bi * 0.55)) / 0.45);
-        row.style.opacity = p.toFixed(3);
-        row.style.transform = 'translateY(' + ((1 - p) * 26).toFixed(1) + 'px)';
+    const activeEl = sceneEls[sceneIdx];
+    if (activeEl) {
+      // Pain items deslizando alternadamente da esquerda/direita (igual Gemini)
+      const pains = activeEl.querySelectorAll('.pain-item');
+      pains.forEach((el, pi) => {
+        const p = easeOutCubic((localT - (0.3 + pi * 0.75)) / 0.28);
+        const dir = pi % 2 === 0 ? -44 : 44;
+        el.style.opacity = p.toFixed(3);
+        el.style.transform = 'translateX(' + ((1 - p) * dir).toFixed(1) + 'px)';
       });
 
-      // 3 Cabines World-Pan
-      const cabins = activeStation.querySelectorAll('.cabin');
-      cabins.forEach((cab, bi) => {
-        const p = easeOutCubic((localT - (0.2 + bi * 0.45)) / 0.45);
-        cab.style.opacity = p.toFixed(3);
-        cab.style.transform = 'translateY(' + ((1 - p) * 32).toFixed(1) + 'px)';
+      // Scan beam na foto da cena 1
+      const scan = activeEl.querySelector('#scan-beam');
+      if (scan) {
+        if (localT >= 0.7 && localT <= 2.4) {
+          const sp = clamp01((localT - 0.7) / 1.5);
+          scan.style.opacity = localT > 2.2 ? clamp01((2.4 - localT) / 0.2).toFixed(2) : '1';
+          scan.style.transform = 'translateY(' + (sp * 730).toFixed(1) + 'px)';
+        } else if (localT >= 3.2 && localT <= 4.8) {
+          const sp = clamp01((localT - 3.2) / 1.4);
+          scan.style.opacity = localT > 4.6 ? clamp01((4.8 - localT) / 0.2).toFixed(2) : '0.9';
+          scan.style.transform = 'translateY(' + ((1 - sp) * 730).toFixed(1) + 'px)';
+        } else {
+          scan.style.opacity = '0';
+        }
+      }
+
+      // Micro-zoom nas fotos de produto
+      const imgCard = activeEl.querySelector('.img-card');
+      if (imgCard) {
+        const z = 0.96 + clamp01(localT / sceneDur) * 0.06;
+        imgCard.style.transform = 'scale(' + z.toFixed(4) + ')';
+      }
+
+      // Pills entrando com bounce
+      const pills = activeEl.querySelectorAll('.pill');
+      pills.forEach((el, pi) => {
+        const p = clamp01((localT - (0.45 + pi * 0.45)) / 0.24);
+        el.style.opacity = easeOutCubic(p).toFixed(3);
+        el.style.transform = 'scale(' + (0.72 + 0.28 * easeOutBack(p)).toFixed(3) + ')';
       });
 
-      // Cilindros líquidos enchendo
-      const cyls = activeStation.querySelectorAll('.cyl-fill');
+      // Cilindros líquidos
+      const cyls = activeEl.querySelectorAll('.cyl-fill');
       cyls.forEach((cyl, ci) => {
-        const target = Number(cyl.getAttribute('data-target') || 85);
-        const p = easeOutCubic((localT - (0.2 + ci * 0.35)) / 1.1);
+        const target = Number(cyl.getAttribute('data-target') || 88);
+        const p = easeOutCubic((localT - (0.25 + ci * 0.35)) / 1.0);
         cyl.style.height = (target * p).toFixed(1) + '%';
       });
 
-      // Radar pulsante
-      const rings = activeStation.querySelectorAll('.radar-ring');
-      rings.forEach((r, ri) => {
-        const pulse = 1 + Math.sin(t * 3.5 + ri * 1.1) * 0.06;
-        r.style.transform = 'scale(' + pulse.toFixed(3) + ')';
-      });
+      // Offer Card (Cena 5)
+      const oPrice = activeEl.querySelector('#offer-price');
+      const oOff = activeEl.querySelector('#offer-off');
+      const oMp = activeEl.querySelector('#offer-mp');
+      if (oPrice) {
+        const p = clamp01((localT - 0.35) / 0.32);
+        oPrice.style.opacity = easeOutCubic(p).toFixed(3);
+        oPrice.style.transform = 'scale(' + (0.7 + 0.3 * easeOutBack(p)).toFixed(3) + ')';
+      }
+      if (oOff) {
+        const p = clamp01((localT - 1.15) / 0.28);
+        oOff.style.opacity = easeOutCubic(p).toFixed(3);
+        oOff.style.transform = 'scale(' + (0.7 + 0.3 * easeOutBack(p)).toFixed(3) + ')';
+      }
+      if (oMp) {
+        const p = easeOutCubic((localT - 1.85) / 0.28);
+        oMp.style.opacity = p.toFixed(3);
+        oMp.style.transform = 'translateY(' + ((1 - p) * 22).toFixed(1) + 'px)';
+      }
 
-      // Personagem World-Pan: braços (pivô absoluto no ombro) + cabeça + piscada a cada 3.3s
-      const armL = activeStation.querySelector('.char-arm-l');
-      const armR = activeStation.querySelector('.char-arm-r');
-      const head = activeStation.querySelector('.char-head');
-      const eyes = activeStation.querySelector('.char-eyes');
-      if (armL && armR) {
-        const wave = Math.sin(t * 4.2) * 14;
-        armL.style.transform = 'rotate(' + (12 + wave).toFixed(1) + 'deg)';
-        armR.style.transform = 'rotate(' + (-18 - wave * 1.2).toFixed(1) + 'deg)';
-      }
-      if (head) {
-        head.style.transform = 'rotate(' + (Math.sin(t * 2.1) * 4).toFixed(1) + 'deg)';
-      }
-      if (eyes) {
-        const blinkPhase = t % 3.3;
-        eyes.style.opacity = blinkPhase > 3.16 ? '0.1' : '1';
+      // CTA Cursor + Ripple + Done (Cena 6 — igual ao Gemini)
+      const cursor = activeEl.querySelector('#cursor');
+      const ctaBtn = activeEl.querySelector('#cta-btn');
+      const ripple = activeEl.querySelector('#ripple');
+      const ctaDone = activeEl.querySelector('#cta-done');
+      if (cursor && ctaBtn) {
+        const cStart = Math.min(1.6, sceneDur * 0.28);
+        const clickT = cStart + 0.75;
+        if (localT >= cStart) {
+          const mp = easeOutCubic((localT - cStart) / 0.65);
+          cursor.style.opacity = mp.toFixed(3);
+          cursor.style.transform = 'translate(' + ((1 - mp) * 160).toFixed(1) + 'px, ' + ((1 - mp) * 120).toFixed(1) + 'px)';
+        } else {
+          cursor.style.opacity = '0';
+        }
+        if (localT >= clickT && localT < clickT + 0.1) {
+          ctaBtn.style.transform = 'scale(0.93)';
+        } else if (localT >= clickT + 0.1 && localT < clickT + 0.26) {
+          ctaBtn.style.transform = 'scale(1.04)';
+        } else {
+          ctaBtn.style.transform = 'scale(1)';
+        }
+        if (ripple) {
+          if (localT >= clickT + 0.02 && localT <= clickT + 0.5) {
+            const rp = easeOutCubic((localT - (clickT + 0.02)) / 0.45);
+            ripple.style.opacity = ((1 - rp) * 0.95).toFixed(3);
+            ripple.style.transform = 'scale(' + (0.4 + rp * 3.6).toFixed(3) + ')';
+          } else {
+            ripple.style.opacity = '0';
+          }
+        }
+        if (ctaDone) {
+          const dp = easeOutCubic((localT - (clickT + 0.25)) / 0.25);
+          ctaDone.style.opacity = dp.toFixed(3);
+          ctaDone.style.transform = 'translateY(' + (-dp * 4).toFixed(1) + 'px)';
+        }
       }
     }
 
-    // Animação do cursor clicando no botão CTA na última cena
-    if (sceneIdx === DATA.scenes.length - 1 && ctaBtn && ctaCursor) {
-      const moveP = easeInOutCubic((localT - 0.8) / 1.1);
-      const cx = (1 - moveP) * 160;
-      const cy = (1 - moveP) * 120;
-      const clickPhase = localT > 1.95 && localT < 2.35;
-      const btnScale = clickPhase ? 0.92 : 1 + Math.sin(t * 5) * 0.025;
-      ctaCursor.style.transform = 'translate(' + cx.toFixed(1) + 'px, ' + cy.toFixed(1) + 'px) scale(' + (clickPhase ? '0.84' : '1') + ')';
-      ctaBtn.style.transform = 'scale(' + btnScale.toFixed(3) + ')';
+    // Boneco World-Pan (pivô absoluto no ombro + piscada 3.3s)
+    const armL = document.getElementById('char-arm-l');
+    const armR = document.getElementById('char-arm-r');
+    const head = document.getElementById('char-head');
+    const eyes = document.getElementById('char-eyes');
+    if (armL && armR) {
+      const wave = Math.sin(t * 4.2) * 14;
+      armL.style.transform = 'rotate(' + (12 + wave).toFixed(1) + 'deg)';
+      armR.style.transform = 'rotate(' + (-18 - wave * 1.2).toFixed(1) + 'deg)';
     }
+    if (head) head.style.transform = 'rotate(' + (Math.sin(t * 2.1) * 4).toFixed(1) + 'deg)';
+    if (eyes) eyes.style.opacity = (t % 3.3) > 3.16 ? '0.1' : '1';
 
-    // Legendas sincronizadas palavra por palavra
-    const activeChunk = DATA.captions.find((c) => t >= c.start - 0.08 && t <= c.end + 0.12);
+    // Legendas sincronizadas mudando de cor conforme a cena ativa (igual ao Gemini!)
+    const activeChunk = DATA.captions.find((c) => t >= c.start - 0.06 && t <= c.end + 0.12);
     if (activeChunk && activeChunk.words.length > 0) {
-      captionBox.style.display = 'inline-flex';
-      captionBox.innerHTML = activeChunk.words
+      capBox.style.display = 'inline-flex';
+      capBox.innerHTML = activeChunk.words
         .map((w) => {
-          const isActive = t >= w.start - 0.05 && t <= w.end + 0.08;
-          return '<span class="cap-word' + (isActive ? ' active' : '') + '">' + escapeJsHtml(w.word) + '</span>';
+          const isActive = t >= w.start - 0.04 && t <= w.end + 0.08;
+          const styleAttr = isActive
+            ? ' style="color:' + activeColor + ';transform:scale(1.12);"'
+            : '';
+          return '<span class="cap-w"' + styleAttr + '>' + escapeJsHtml(w.word) + '</span>';
         })
         .join('');
     } else {
-      captionBox.style.display = 'none';
+      capBox.style.display = 'none';
     }
   };
 

@@ -16,6 +16,29 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.22.0",
+        date: "2027-01-01",
+        title: "Estúdio IA: Visual Neo-Brutalista Fiel ao Gemini, Voz Neural Humana Grátis e Preview + Drive Corrigidos",
+        summary: "Upgrade completo no motor de Vídeos Virais: novo visual Neo-Brutalista fiel ao modelo Gemini (scan-beam, offer-card gigante, cursor + ripple, legendas mudando de cor por cena), voz neural brasileira nativa grátis (Antonio/Thalita/Francisca Neural) e correção do player/envio WhatsApp com status claro do Google Drive.",
+        items: [
+            {
+                category: "feature",
+                title: "Voz Neural Brasileira Nativa 100% Gratuita (Antonio, Thalita e Francisca Neural)",
+                description: "Substituído o fallback robótico pelo Microsoft Edge Neural TTS nativo no servidor (@andresaya/edge-tts), entregando narração humana, expressiva e ágil em PT-BR sem depender de créditos pagos do Gemini.",
+            },
+            {
+                category: "feature",
+                title: "Novo Visual Infinite Canvas Neo-Brutalista (padrão exato do Gemini)",
+                description: "Bordas e sombras duras #0f172a, barra arco-íris no topo, 3 pain-cards de gancho, foto grande com feixe scanner azul (scan-beam), Offer Card de 108px com selo OFF, CTA com cursor + anel ripple + confirmação e legendas que mudam de cor conforme a cena ativa.",
+            },
+            {
+                category: "fix",
+                title: "Player no sistema, envio no WhatsApp e Status claro do Google Drive",
+                description: "Os vídeos enviados ao Google Drive agora mantêm uma cópia temporária de 24h no servidor para reprodução imediata no Palco de Visualização, envio direto para contatos/grupos do WhatsApp e Máquina de Vendas — exibindo o status 'Enviado ao Google Drive ✓' com link direto.",
+            },
+        ],
+    },
+    {
         version: "v2.21.3",
         date: "2027-01-01",
         title: "Correção: Leitura das Chaves de IA (Groq/Gemini/OpenRouter) na Aba Vídeos Virais",

@@ -90,7 +90,7 @@ export function ViralVideoStudio({
 
     const [durationTarget, setDurationTarget] = useState<ViralVideoDurationTarget>(35);
     const [quality, setQuality] = useState<ViralVideoQuality>("720p");
-    const [voiceId, setVoiceId] = useState("puck");
+    const [voiceId, setVoiceId] = useState("antonio");
 
     const [productUrl, setProductUrl] = useState("");
     const [productTitle, setProductTitle] = useState("");
@@ -1003,11 +1003,11 @@ export function ViralVideoStudio({
                             onChange={(e) => setVoiceId(e.target.value)}
                             className="w-full h-9 rounded-lg border bg-background px-2 text-xs"
                         >
-                            <option value="puck">Puck (Masculina)</option>
-                            <option value="aoede">Aoede (Feminina)</option>
-                            <option value="kore">Kore (Expressiva)</option>
-                            <option value="antonio">Antonio (Neural)</option>
-                            <option value="thalita">Thalita (Neural)</option>
+                            <option value="antonio">Antonio Neural (Masculina PT-BR ⭐)</option>
+                            <option value="thalita">Thalita Neural (Feminina PT-BR ⭐)</option>
+                            <option value="francisca">Francisca Neural (Clara PT-BR)</option>
+                            <option value="puck">Puck (Gemini Studio / Antonio)</option>
+                            <option value="aoede">Aoede (Gemini Studio / Thalita)</option>
                         </select>
                     </div>
                 </div>
@@ -1103,92 +1103,105 @@ export function ViralVideoStudio({
                     </p>
 
                     {activeJob.status === "done" && activeJob.resultItem && (
-                        <div className="pt-2 border-t flex flex-col sm:flex-row sm:items-center gap-2">
-                            {activeJob.resultItem.savedToDrive && activeJob.resultItem.driveWebViewLink ? (
-                                <div className="flex items-center justify-between gap-2 w-full flex-wrap">
-                                    <span className="text-xs text-sky-700 dark:text-sky-300 font-medium flex items-center gap-1.5">
-                                        <Cloud className="h-4 w-4" />
-                                        Salvo automaticamente no seu Google Drive (0 MB no servidor)
+                        <div className="pt-2 border-t space-y-2.5">
+                            {/* Status claro do envio ao Google Drive */}
+                            <div className="flex items-center justify-between gap-2 flex-wrap rounded-lg bg-muted/40 px-2.5 py-1.5 text-xs">
+                                {activeJob.resultItem.savedToDrive && activeJob.resultItem.driveWebViewLink ? (
+                                    <>
+                                        <span className="text-sky-700 dark:text-sky-300 font-medium flex items-center gap-1.5">
+                                            <Cloud className="h-4 w-4 shrink-0" />
+                                            Enviado ao Google Drive ✓ (preview + WhatsApp ativos por 24h)
+                                        </span>
+                                        <a
+                                            href={activeJob.resultItem.driveWebViewLink}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-semibold"
+                                        >
+                                            <ExternalLink className="h-3 w-3" />
+                                            Abrir no Drive
+                                        </a>
+                                    </>
+                                ) : activeJob.driveUploadStatus === "error" ? (
+                                    <span className="text-amber-700 dark:text-amber-300 text-[11px]">
+                                        ⚠️ Não foi possível enviar ao Drive ({activeJob.driveUploadError || "erro"}). Vídeo disponível localmente por 24h.
                                     </span>
+                                ) : (
+                                    <span className="text-muted-foreground text-[11px] flex items-center gap-1.5">
+                                        <CloudOff className="h-3.5 w-3.5" />
+                                        Google Drive não conectado — vídeo salvo no servidor por 24h.
+                                    </span>
+                                )}
+                            </div>
+
+                            {/* Ações diretas: Máquina de Vendas + WhatsApp + Baixar MP4 */}
+                            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                                {libraries.length > 0 && (
+                                    <div className="flex items-center gap-1.5 flex-1">
+                                        <select
+                                            value={selectedLibraryId}
+                                            onChange={(e) => setSelectedLibraryId(e.target.value)}
+                                            className="h-8 rounded-lg border bg-background px-2 text-xs flex-1 min-w-0"
+                                        >
+                                            {libraries.map((lib) => (
+                                                <option key={lib.id} value={lib.id}>
+                                                    {lib.name}
+                                                </option>
+                                            ))}
+                                        </select>
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            disabled={sendingAutoId === activeJob.id}
+                                            onClick={() => void handleSendToAutoPilot(activeJob)}
+                                            className="h-8 text-xs gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white shrink-0"
+                                        >
+                                            {sendingAutoId === activeJob.id ? (
+                                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                            ) : (
+                                                <Rocket className="h-3.5 w-3.5" />
+                                            )}
+                                            Enviar p/ Máquina de Vendas
+                                        </Button>
+                                    </div>
+                                )}
+                                <div className="flex items-center gap-1.5">
+                                    {onSendWhatsapp && (
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="outline"
+                                            className="h-8 text-xs gap-1"
+                                            onClick={() =>
+                                                activeJob.resultItem &&
+                                                onSendWhatsapp({
+                                                    id: activeJob.resultItem.id,
+                                                    type: "video",
+                                                    prompt: activeJob.resultItem.title,
+                                                    caption: activeJob.resultItem.caption,
+                                                    model: activeJob.mode,
+                                                    aspectRatio: "9:16",
+                                                    filename: activeJob.resultItem.filename,
+                                                    url: activeJob.resultItem.url,
+                                                    localPath: activeJob.resultItem.localPath,
+                                                    createdAt: activeJob.finishedAt || new Date().toISOString(),
+                                                })
+                                            }
+                                        >
+                                            <Send className="h-3.5 w-3.5" />
+                                            WhatsApp
+                                        </Button>
+                                    )}
                                     <a
-                                        href={activeJob.resultItem.driveWebViewLink}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold"
+                                        href={activeJob.resultItem.url}
+                                        download={activeJob.resultItem.filename}
+                                        className="inline-flex items-center gap-1 h-8 px-2.5 rounded-md border text-xs font-medium hover:bg-muted"
                                     >
-                                        <ExternalLink className="h-3.5 w-3.5" />
-                                        Abrir no Google Drive
+                                        <Download className="h-3.5 w-3.5" />
+                                        MP4
                                     </a>
                                 </div>
-                            ) : (
-                                <>
-                                    {libraries.length > 0 && (
-                                        <div className="flex items-center gap-1.5 flex-1">
-                                            <select
-                                                value={selectedLibraryId}
-                                                onChange={(e) => setSelectedLibraryId(e.target.value)}
-                                                className="h-8 rounded-lg border bg-background px-2 text-xs flex-1 min-w-0"
-                                            >
-                                                {libraries.map((lib) => (
-                                                    <option key={lib.id} value={lib.id}>
-                                                        {lib.name}
-                                                    </option>
-                                                ))}
-                                            </select>
-                                            <Button
-                                                type="button"
-                                                size="sm"
-                                                disabled={sendingAutoId === activeJob.id}
-                                                onClick={() => void handleSendToAutoPilot(activeJob)}
-                                                className="h-8 text-xs gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white shrink-0"
-                                            >
-                                                {sendingAutoId === activeJob.id ? (
-                                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                                ) : (
-                                                    <Rocket className="h-3.5 w-3.5" />
-                                                )}
-                                                Enviar p/ Máquina de Vendas
-                                            </Button>
-                                        </div>
-                                    )}
-                                    <div className="flex items-center gap-1.5">
-                                        {onSendWhatsapp && (
-                                            <Button
-                                                type="button"
-                                                size="sm"
-                                                variant="outline"
-                                                className="h-8 text-xs gap-1"
-                                                onClick={() =>
-                                                    activeJob.resultItem &&
-                                                    onSendWhatsapp({
-                                                        id: activeJob.resultItem.id,
-                                                        type: "video",
-                                                        prompt: activeJob.resultItem.title,
-                                                        caption: activeJob.resultItem.caption,
-                                                        model: activeJob.mode,
-                                                        aspectRatio: "9:16",
-                                                        filename: activeJob.resultItem.filename,
-                                                        url: activeJob.resultItem.url,
-                                                        localPath: activeJob.resultItem.localPath,
-                                                        createdAt: activeJob.finishedAt || new Date().toISOString(),
-                                                    })
-                                                }
-                                            >
-                                                <Send className="h-3.5 w-3.5" />
-                                                WhatsApp
-                                            </Button>
-                                        )}
-                                        <a
-                                            href={activeJob.resultItem.url}
-                                            download={activeJob.resultItem.filename}
-                                            className="inline-flex items-center gap-1 h-8 px-2.5 rounded-md border text-xs font-medium hover:bg-muted"
-                                        >
-                                            <Download className="h-3.5 w-3.5" />
-                                            MP4
-                                        </a>
-                                    </div>
-                                </>
-                            )}
+                            </div>
                         </div>
                     )}
                 </div>

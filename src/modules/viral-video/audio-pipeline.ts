@@ -4,6 +4,7 @@ import os from "os";
 import { execFile } from "child_process";
 import { promisify } from "util";
 import { GoogleGenAI } from "@google/genai";
+import { EdgeTTS } from "@andresaya/edge-tts";
 import { logger } from "@/lib/logger";
 import type { ViralSfxType, WordTimestamp } from "./types";
 
@@ -83,11 +84,12 @@ export async function synthesizeViralNarration(opts: {
         throw new Error("Texto da narração está vazio.");
     }
 
-    const voiceKey = (opts.voiceId || "puck").toLowerCase();
+    const voiceKey = (opts.voiceId || "antonio").toLowerCase();
     const geminiKey = (opts.geminiApiKey || process.env.GEMINI_API_KEY || "").trim();
 
-    // 1. Gemini Native Studio TTS (voz Puck/Aoede/Kore — igual à skill videos-virais-reels)
-    if (geminiKey && !geminiKey.startsWith("sk-") && !["antonio", "thalita"].includes(voiceKey)) {
+    // 1. Se o usuário escolheu explicitamente voz Gemini (puck/aoede/kore) e há chave Gemini, tenta Gemini Studio TTS primeiro
+    const preferGemini = ["puck", "aoede", "kore"].includes(voiceKey);
+    if (preferGemini && geminiKey && !geminiKey.startsWith("sk-")) {
         try {
             const geminiVoice =
                 voiceKey === "kore" ? "Kore" : voiceKey === "aoede" ? "Aoede" : "Puck";
@@ -141,58 +143,52 @@ export async function synthesizeViralNarration(opts: {
                 return { ok: true, durationSec, provider: `Gemini TTS (${geminiVoice})` };
             }
         } catch (err: any) {
-            logger.warn("ViralVideo", `Gemini TTS indisponível (${err?.message?.slice(0, 80)}), tentando Edge Neural...`);
+            logger.warn("ViralVideo", `Gemini TTS indisponível (${err?.message?.slice(0, 80)}), usando Microsoft Edge Neural nativo...`);
         }
     }
 
-    // 2. Microsoft Edge Neural PT-BR (via Gradio Space público, suporta textos longos!)
-    const edgeVoiceMap: Record<string, string> = {
-        puck: "pt-BR-AntonioNeural - pt-BR (Male)",
-        antonio: "pt-BR-AntonioNeural - pt-BR (Male)",
-        aoede: "pt-BR-ThalitaMultilingualNeural - pt-BR (Female)",
-        thalita: "pt-BR-ThalitaMultilingualNeural - pt-BR (Female)",
-        kore: "pt-BR-FranciscaNeural - pt-BR (Female)",
+    // 2. Motor Padrão Ouro (100% humano, natural, rápido e gratuito): Microsoft Edge Neural PT-BR direto via @andresaya/edge-tts
+    const neuralVoiceMap: Record<string, { id: string; label: string }> = {
+        antonio: { id: "pt-BR-AntonioNeural", label: "Antonio Neural PT-BR" },
+        puck: { id: "pt-BR-AntonioNeural", label: "Antonio Neural PT-BR" },
+        thalita: { id: "pt-BR-ThalitaMultilingualNeural", label: "Thalita Neural PT-BR" },
+        aoede: { id: "pt-BR-ThalitaMultilingualNeural", label: "Thalita Neural PT-BR" },
+        francisca: { id: "pt-BR-FranciscaNeural", label: "Francisca Neural PT-BR" },
+        kore: { id: "pt-BR-FranciscaNeural", label: "Francisca Neural PT-BR" },
     };
-    const edgeVoice = edgeVoiceMap[voiceKey] || edgeVoiceMap.puck;
+    const selectedNeural = neuralVoiceMap[voiceKey] || neuralVoiceMap.antonio;
 
     try {
-        const postRes = await fetch("https://innoai-edge-tts-text-to-speech.hf.space/gradio_api/call/tts_interface", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ data: [cleanText, edgeVoice, 6, 0] }),
-            signal: AbortSignal.timeout(20_000),
+        const tts = new EdgeTTS();
+        await tts.synthesize(cleanText, selectedNeural.id, {
+            rate: "+8%",
+            outputFormat: "audio-24khz-96kbitrate-mono-mp3",
         });
-        if (postRes.ok) {
-            const postJson: any = await postRes.json().catch(() => ({}));
-            if (postJson?.event_id) {
-                const sseRes = await fetch(
-                    `https://innoai-edge-tts-text-to-speech.hf.space/gradio_api/call/tts_interface/${postJson.event_id}`,
-                    { signal: AbortSignal.timeout(45_000) }
-                );
-                if (sseRes.ok) {
-                    const sseText = await sseRes.text();
-                    const match = sseText.match(/data:\s*(\[[\s\S]*?\])\s*(?:\r?\n|$)/);
-                    if (match) {
-                        const eventData = JSON.parse(match[1]);
-                        const audioUrl: string | undefined = eventData?.[0]?.url;
-                        if (audioUrl) {
-                            const audioRes = await fetch(audioUrl, { signal: AbortSignal.timeout(25_000) });
-                            if (audioRes.ok) {
-                                const buf = Buffer.from(await audioRes.arrayBuffer());
-                                if (buf.length > 2000) {
-                                    await fs.writeFile(opts.outputMp3Path, buf);
-                                    const durationSec = await probeAudioDurationSec(opts.outputMp3Path);
-                                    logger.success("ViralVideo", `Narração Edge Neural (${edgeVoice.split(" ")[0]}) gerada (${durationSec.toFixed(1)}s)`);
-                                    return { ok: true, durationSec, provider: "Edge Neural PT-BR" };
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+        const buf = tts.toBuffer();
+        if (buf && buf.length > 2000) {
+            const rawPath = `${opts.outputMp3Path}.raw.mp3`;
+            await fs.writeFile(rawPath, buf);
+            await execFileAsync("ffmpeg", [
+                "-y",
+                "-i",
+                rawPath,
+                "-ar",
+                "48000",
+                "-ac",
+                "2",
+                "-c:a",
+                "libmp3lame",
+                "-b:a",
+                "192k",
+                opts.outputMp3Path,
+            ]);
+            await fs.unlink(rawPath).catch(() => {});
+            const durationSec = await probeAudioDurationSec(opts.outputMp3Path);
+            logger.success("ViralVideo", `Narração ${selectedNeural.label} gerada com sucesso (${durationSec.toFixed(1)}s)`);
+            return { ok: true, durationSec, provider: selectedNeural.label };
         }
     } catch (err: any) {
-        logger.warn("ViralVideo", `Edge Neural TTS falhou (${err?.message?.slice(0, 80)}), usando Google TTS...`);
+        logger.warn("ViralVideo", `Edge Neural direto falhou (${err?.message?.slice(0, 100)}), usando Google TTS...`);
     }
 
     // 3. Fallback garantido: Google Translate TTS PT-BR em blocos concatenados via FFmpeg

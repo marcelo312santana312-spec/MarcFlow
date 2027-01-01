@@ -179,6 +179,7 @@ async function processNextInQueue() {
             narrationTone: input.customStyle?.narrationTone || null,
             geminiApiKey: input.geminiApiKey,
         });
+        updateJob(jobId, { voiceProvider: ttsResult.provider });
         const totalDurationSec = Math.max(12, Math.min(75, ttsResult.durationSec + 0.8));
 
         // 3. Sincronia palavra por palavra (Groq Whisper)
@@ -238,6 +239,7 @@ async function processNextInQueue() {
             productImagesBase64: input.productImagesBase64 || [],
             priceText: input.priceText,
             discountText: input.discountText,
+            productUrl: input.productUrl,
         });
 
         const studioDir = getStudioDir(input.sessionId);
@@ -265,16 +267,31 @@ async function processNextInQueue() {
         const stat = await fs.stat(outputMp4Path);
         const itemId = `viral_${Date.now()}`;
         const localPath = `data/ai-studio/${input.sessionId.replace(/[^a-zA-Z0-9_-]/g, "")}/${filename}`;
-        let finalUrl = buildFileUrl(input.sessionId, filename);
+        // Mantém a URL local de streaming (/api/ai-studio/...) por 24h para o player <video>
+        // e o botão "Enviar WhatsApp / Máquina de Vendas" funcionarem perfeitamente!
+        const localStreamUrl = buildFileUrl(input.sessionId, filename);
         let savedToDrive = false;
         let driveFileId: string | null = null;
         let driveWebViewLink: string | null = null;
+        let driveUploadStatus: ViralVideoJobState["driveUploadStatus"] = "skipped";
+        let driveUploadError: string | null = null;
 
-        // Se o cliente conectou Google Drive, envia o MP4 (+ .txt sidecar) para o Drive e libera espaço do servidor!
+        // Sempre adiciona na galeria local (temporária por 24h — limpa automaticamente pelo media-cleanup)
+        await appendToAiStudioGallery(input.sessionId, {
+            id: itemId,
+            prompt: script.title,
+            caption: script.caption,
+            model: input.mode === "infinite-canvas" ? "viral-infinite-canvas" : "viral-world-pan",
+            filename,
+            localPath,
+        });
+
+        // Se o cliente conectou Google Drive, envia o MP4 (+ .txt sidecar) para o Drive com status claro!
         try {
             updateJob(jobId, {
-                progress: 98,
-                stepLabel: "Enviando vídeo para o Google Drive (se conectado)...",
+                progress: 96,
+                driveUploadStatus: "uploading",
+                stepLabel: "☁️ Enviando vídeo para o seu Google Drive...",
             });
             const mp4Buf = await fs.readFile(outputMp4Path);
             const driveRes = await uploadViralVideoToSessionDrive({
@@ -289,36 +306,32 @@ async function processNextInQueue() {
                 savedToDrive = true;
                 driveFileId = driveRes.fileId || null;
                 driveWebViewLink = driveRes.webViewLink;
-                finalUrl = driveRes.webViewLink;
-                // Apaga o MP4 pesado do servidor Azure — fica 100% no Google Drive do cliente!
-                await fs.unlink(outputMp4Path).catch(() => {});
+                driveUploadStatus = "uploaded";
+            } else if (driveRes.error) {
+                driveUploadStatus = "error";
+                driveUploadError = driveRes.error;
+            } else {
+                driveUploadStatus = "skipped";
             }
         } catch (driveErr: any) {
-            logger.warn("ViralVideo", `Upload para Drive falhou (mantendo cópia 24h local): ${driveErr?.message || driveErr}`);
-        }
-
-        if (!savedToDrive) {
-            await appendToAiStudioGallery(input.sessionId, {
-                id: itemId,
-                prompt: script.title,
-                caption: script.caption,
-                model: input.mode === "infinite-canvas" ? "viral-infinite-canvas" : "viral-world-pan",
-                filename,
-                localPath,
-            });
+            driveUploadStatus = "error";
+            driveUploadError = driveErr?.message || String(driveErr);
+            logger.warn("ViralVideo", `Upload para Drive falhou (cópia 24h mantida): ${driveUploadError}`);
         }
 
         updateJob(jobId, {
             status: "done",
             progress: 100,
+            driveUploadStatus,
+            driveUploadError,
             stepLabel: savedToDrive
-                ? "Vídeo salvo no seu Google Drive! (0 MB no servidor)"
-                : "Vídeo viral pronto! (Disponível no servidor por 24h)",
+                ? `Pronto! Enviado ao Google Drive ✓ (preview local válido por 24h • Voz: ${ttsResult.provider})`
+                : `Vídeo viral pronto! (Voz: ${ttsResult.provider} • Disponível por 24h)`,
             finishedAt: new Date().toISOString(),
             resultItem: {
                 id: itemId,
                 filename,
-                url: finalUrl,
+                url: localStreamUrl,
                 localPath,
                 durationSec: Number(totalDurationSec.toFixed(1)),
                 sizeBytes: stat.size,

@@ -120,6 +120,9 @@ export interface ViralVideoJobState {
     productUrl?: string | null;
     priceText?: string | null;
     caption?: string | null;
+    voiceProvider?: string | null;
+    driveUploadStatus?: "idle" | "uploading" | "uploaded" | "skipped" | "error";
+    driveUploadError?: string | null;
     createdAt: string;
     finishedAt?: string;
     error?: string;
