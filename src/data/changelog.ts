@@ -16,6 +16,19 @@ export interface ChangelogRelease {
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
     {
+        version: "v2.22.2",
+        date: "2027-01-01",
+        title: "Estúdio IA: Engine de Motion Design Profissional (Curvas de Velocidade After Effects a 30 fps)",
+        summary: "Animações dos Vídeos Virais completamente refinadas com solver real de curvas Cubic-Bezier e física de mola amortecida (Speed Graphs #01 a #17), 30 fps padrão em 720p/1080p, transições Whip-In/Whip-Out, cursor em trajetória curva orgânica e double-ripple.",
+        items: [
+            {
+                category: "improvement",
+                title: "Curvas de velocidade profissionais (After Effects Speed Graphs) a 30 fps",
+                description: "Implementado solver Cubic-Bezier + física de mola amortecida (#17 Spring Settle), Fast-In Smooth-Out (#04 AE Pull), Late Whip (#03), Overshoot (#11), Gentle Sine (#06) no scanner e fundo com deriva contínua, além de cursor em trajetória parabólica orgânica com double-ripple (#13) e pop elástico nas palavras ativas das legendas.",
+            },
+        ],
+    },
+    {
         version: "v2.22.1",
         date: "2027-01-01",
         title: "Estúdio IA: Streaming de Vídeo 206 no Palco + Memória Automática das Opções",

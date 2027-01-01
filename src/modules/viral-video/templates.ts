@@ -245,6 +245,7 @@ export function buildViralVideoHtml(params: RenderHtmlParams): string {
                         <div class="cta-btn" id="cta-btn" style="background:${isDark ? accent : "#16a34a"};color:${isDark ? "#07070d" : "#ffffff"};">
                             <span>${ctaText}</span>
                             <div id="ripple"></div>
+                            <div id="ripple-2"></div>
                             <div id="cursor">
                                 <svg width="58" height="58" viewBox="0 0 28 28" fill="none">
                                     <path d="M6 3L22 14.5L14.5 16L11.5 23.5L6 3Z" fill="#ffffff" stroke="#0f172a" stroke-width="2.4" stroke-linejoin="round"/>
@@ -637,7 +638,7 @@ export function buildViralVideoHtml(params: RenderHtmlParams): string {
     position: absolute; bottom: 320px; right: 34px; z-index: 35; pointer-events: none;
   }
 
-  /* Legendas — SEM backdrop-filter (padrão exato do Gemini!) */
+  /* Legendas — SEM backdrop-filter, com pop suave por palavra */
   #cap-wrap {
     position: absolute; left: 48px; right: 48px; bottom: 138px;
     height: 180px; display: flex; align-items: center; justify-content: center;
@@ -650,6 +651,7 @@ export function buildViralVideoHtml(params: RenderHtmlParams): string {
     border-radius: 26px;
     background: ${captionStyle === "stroke-bold" ? "transparent" : "rgba(15, 23, 42, 0.90)"};
     border: ${captionStyle === "stroke-bold" ? "none" : "3px solid rgba(255, 255, 255, 0.22)"};
+    transform-origin: center center;
   }
   .cap-w {
     display: inline-block;
@@ -662,6 +664,12 @@ export function buildViralVideoHtml(params: RenderHtmlParams): string {
             : `text-shadow: 0 4px 0 rgba(0,0,0,0.45);`
     }
     transform-origin: center center;
+  }
+  #ripple-2 {
+    position: absolute; left: 50%; top: 50%;
+    width: 80px; height: 80px; margin-left: -40px; margin-top: -40px;
+    border-radius: 50%; border: 5px solid #ffffff;
+    opacity: 0; pointer-events: none;
   }
 </style>
 </head>
@@ -687,25 +695,80 @@ export function buildViralVideoHtml(params: RenderHtmlParams): string {
 <script>
   const DATA = ${payloadJson};
   const sceneEls = Array.from(document.querySelectorAll('.scene'));
+  const stageEl = document.getElementById('stage');
   const topBar = document.getElementById('top-bar');
   const hudStep = document.getElementById('hud-step');
   const hudDot = document.getElementById('hud-dot');
   const capBox = document.getElementById('cap-box');
 
   function clamp01(x) { return Math.max(0, Math.min(1, x)); }
-  function easeOutCubic(x) { return 1 - Math.pow(1 - clamp01(x), 3); }
-  function easeOutBack(x) {
-    const t = clamp01(x);
-    const c1 = 1.70158, c3 = c1 + 1;
-    return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+
+  // =========================================================================
+  // ENGINE DE CURVAS DE VELOCIDADE PRO (Baseada nos 17 Gráficos After Effects)
+  // =========================================================================
+  function makeCubicBezier(x1, y1, x2, y2) {
+    const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx;
+    const cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by;
+    function sampleX(t) { return ((ax * t + bx) * t + cx) * t; }
+    function sampleY(t) { return ((ay * t + by) * t + cy) * t; }
+    function sampleDerivX(t) { return (3 * ax * t + 2 * bx) * t + cx; }
+    return function(x) {
+      const tIn = clamp01(x);
+      if (tIn <= 0) return 0;
+      if (tIn >= 1) return 1;
+      let t = tIn;
+      for (let i = 0; i < 6; i++) {
+        const err = sampleX(t) - tIn;
+        if (Math.abs(err) < 1e-5) break;
+        const d = sampleDerivX(t);
+        if (Math.abs(d) < 1e-6) break;
+        t = clamp01(t - err / d);
+      }
+      return sampleY(t);
+    };
   }
+
+  // #01 Whip Snap (pico agudo central, chicotada cinematográfica)
+  const g01_whipSnap = makeCubicBezier(0.86, 0.0, 0.14, 1.0);
+  // #02 Smooth S-Curve (aceleração e desaceleração equilibradas — cursor e câmera)
+  const g02_smoothS = makeCubicBezier(0.76, 0.0, 0.24, 1.0);
+  // #03 Late Whip (saída acelerada exponencial)
+  const g03_lateWhip = makeCubicBezier(0.70, 0.0, 0.84, 0.0);
+  // #04 Fast-In Smooth-Out ("After Effects Graph Pull" — pico inicial + cauda de seda)
+  const g04_aePull = makeCubicBezier(0.16, 1.0, 0.30, 1.0);
+  // #05 Asymmetric Flow (entrada elegante com pico no primeiro terço)
+  const g05_asymFlow = makeCubicBezier(0.22, 1.0, 0.36, 1.0);
+  // #06 Gentle Sine (arco suave contínuo — scanner e flutuação)
+  function g06_sineInOut(x) { const t = clamp01(x); return -(Math.cos(Math.PI * t) - 1) / 2; }
+  // #07 Sharp Punch (impacto imediato com freio longo — preço e destaque)
+  const g07_sharpPunch = makeCubicBezier(0.08, 0.96, 0.18, 1.0);
+  // #09 Decel Arc (enchimento orgânico — cilindros líquidos)
+  function g09_decelArc(x) { const t = clamp01(x); return 1 - (1 - t) * (1 - t); }
+  // #10 Exponential Brake (aterrissagem sedosa sem bater)
+  function g10_expoBrake(x) { const t = clamp01(x); return t >= 1 ? 1 : 1 - Math.pow(2, -10 * t); }
+  // #11 Overshoot / Follow-Through (passa ~6% e assenta macio — badges, pills, palavras)
+  const g11_overshoot = makeCubicBezier(0.18, 1.26, 0.32, 1.0);
+  // #17 Spring Settle (impulso principal + micro-rebote amortecido físico — cards e botão CTA)
+  function g17_springSettle(x) {
+    const t = clamp01(x);
+    if (t <= 0) return 0;
+    if (t >= 1) return 1;
+    return 1 - Math.exp(-6.5 * t) * Math.cos(10.5 * t);
+  }
+
   function escapeJsHtml(str) {
     return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
   }
 
   window.__setTime = function(t) {
     const total = Math.max(1, DATA.totalDurationSec);
+    // #12 Linear constante na barra global de progresso
     topBar.style.width = (clamp01(t / total) * 100).toFixed(2) + '%';
+
+    // Fundo quadriculado com micro-deriva contínua suave (dá vida cinematográfica ao palco)
+    const bgOffX = (t * 14) % 72;
+    const bgOffY = (t * 7) % 72;
+    stageEl.style.backgroundPosition = bgOffX.toFixed(1) + 'px ' + bgOffY.toFixed(1) + 'px';
 
     const sceneDur = DATA.sceneDur;
     const sceneIdx = Math.max(0, Math.min(sceneEls.length - 1, Math.floor(t / sceneDur)));
@@ -715,8 +778,13 @@ export function buildViralVideoHtml(params: RenderHtmlParams): string {
 
     hudStep.textContent = DATA.stepLabels[sceneIdx] || ('0' + sceneIdx);
     hudDot.style.background = activeColor;
+    // Pulso orgânico no ponto do HUD (#06 Sine)
+    const dotPulse = 1 + Math.sin(t * 4.5) * 0.16;
+    hudDot.style.transform = 'scale(' + dotPulse.toFixed(3) + ')';
 
-    // Mostra apenas a cena ativa com entrada back.out e saída suave
+    // Transições de cena com #04 AE Pull na entrada e #03 Late Whip na saída
+    const enterDur = 0.42;
+    const exitDur = 0.24;
     sceneEls.forEach((el, idx) => {
       if (idx !== sceneIdx) {
         el.style.display = 'none';
@@ -726,152 +794,249 @@ export function buildViralVideoHtml(params: RenderHtmlParams): string {
       el.style.display = 'flex';
       let op = 1;
       let sc = 1;
-      if (localT < 0.28) {
-        const p = localT / 0.28;
-        op = easeOutCubic(p);
-        sc = 0.94 + 0.06 * easeOutBack(p);
-      } else if (idx < sceneEls.length - 1 && timeLeft < 0.18) {
-        const p = clamp01(timeLeft / 0.18);
-        op = p;
-        sc = 0.96 + 0.04 * p;
+      let tx = 0;
+      let ty = 0;
+
+      if (localT < enterDur) {
+        const p = g04_aePull(localT / enterDur);
+        op = clamp01(g10_expoBrake(localT / (enterDur * 0.65)));
+        sc = 0.93 + 0.07 * p;
+        tx = (1 - p) * (idx === 0 ? 0 : 48);
+        ty = (1 - p) * (idx === 0 ? 34 : 0);
+      } else if (idx < sceneEls.length - 1 && timeLeft < exitDur) {
+        // #03 Late Whip exit: acelera suave saindo para a esquerda antes do corte
+        const ep = g03_lateWhip(1 - timeLeft / exitDur);
+        op = clamp01(1 - ep);
+        sc = 1 - ep * 0.05;
+        tx = -ep * 56;
       }
       el.style.opacity = op.toFixed(3);
-      el.style.transform = 'scale(' + sc.toFixed(4) + ')';
+      el.style.transform =
+        'translate3d(' + tx.toFixed(1) + 'px,' + ty.toFixed(1) + 'px,0) scale(' + sc.toFixed(4) + ')';
     });
 
     const activeEl = sceneEls[sceneIdx];
     if (activeEl) {
-      // Pain items deslizando alternadamente da esquerda/direita (igual Gemini)
+      // Hierarquia coreografada: 1) Kicker (#11 Overshoot) -> 2) Hero Title (#04 AE Pull)
+      const kicker = activeEl.querySelector('.kicker');
+      if (kicker) {
+        const kp = g11_overshoot(localT / 0.44);
+        const kop = clamp01(localT / 0.16);
+        kicker.style.opacity = kop.toFixed(3);
+        kicker.style.transform =
+          'translateY(' + ((1 - kp) * -22).toFixed(1) + 'px) scale(' + (0.82 + 0.18 * kp).toFixed(4) + ')';
+      }
+
+      const heroTitle = activeEl.querySelector('.hero-title');
+      if (heroTitle) {
+        const tp = g04_aePull((localT - 0.06) / 0.52);
+        const top = clamp01((localT - 0.06) / 0.22);
+        heroTitle.style.opacity = top.toFixed(3);
+        heroTitle.style.transform = 'translateY(' + ((1 - tp) * 38).toFixed(1) + 'px)';
+      }
+
+      // Pain items com #14/#15 Stagger + #04 AE Pull + micro-inclinação física que assenta em 0°
       const pains = activeEl.querySelectorAll('.pain-item');
       pains.forEach((el, pi) => {
-        const p = easeOutCubic((localT - (0.3 + pi * 0.75)) / 0.28);
-        const dir = pi % 2 === 0 ? -44 : 44;
-        el.style.opacity = p.toFixed(3);
-        el.style.transform = 'translateX(' + ((1 - p) * dir).toFixed(1) + 'px)';
+        const startT = 0.24 + pi * 0.55;
+        const p = g04_aePull((localT - startT) / 0.52);
+        const op = clamp01((localT - startT) / 0.18);
+        const dir = pi % 2 === 0 ? -72 : 72;
+        const rot = (1 - p) * (pi % 2 === 0 ? -2.4 : 2.4);
+        el.style.opacity = op.toFixed(3);
+        el.style.transform =
+          'translate3d(' + ((1 - p) * dir).toFixed(1) + 'px,0,0) rotate(' + rot.toFixed(2) + 'deg)';
       });
 
-      // Scan beam na foto da cena 1
+      // Foto grande (.img-card): entrada com #17 Spring Settle + flutuação orgânica #06 Sine + Ken Burns
+      const imgCard = activeEl.querySelector('.img-card');
+      if (imgCard) {
+        const sp = g17_springSettle((localT - 0.14) / 0.72);
+        const op = clamp01((localT - 0.14) / 0.2);
+        const kenBurns = 0.98 + clamp01(localT / sceneDur) * 0.05;
+        const floatY = Math.sin(t * 2.2) * 5;
+        imgCard.style.opacity = op.toFixed(3);
+        imgCard.style.transform =
+          'translateY(' + ((1 - sp) * 44 + floatY).toFixed(1) + 'px) scale(' + (0.9 + 0.1 * sp * kenBurns).toFixed(4) + ')';
+      }
+
+      // Scan beam na foto da cena 1 usando #06 Gentle Sine (vai e volta como seda!)
       const scan = activeEl.querySelector('#scan-beam');
       if (scan) {
-        if (localT >= 0.7 && localT <= 2.4) {
-          const sp = clamp01((localT - 0.7) / 1.5);
-          scan.style.opacity = localT > 2.2 ? clamp01((2.4 - localT) / 0.2).toFixed(2) : '1';
+        if (localT >= 0.75 && localT <= 2.55) {
+          const sp = g06_sineInOut((localT - 0.75) / 1.8);
+          const fadeIn = clamp01((localT - 0.75) / 0.2);
+          const fadeOut = clamp01((2.55 - localT) / 0.25);
+          scan.style.opacity = Math.min(fadeIn, fadeOut).toFixed(3);
           scan.style.transform = 'translateY(' + (sp * 730).toFixed(1) + 'px)';
-        } else if (localT >= 3.2 && localT <= 4.8) {
-          const sp = clamp01((localT - 3.2) / 1.4);
-          scan.style.opacity = localT > 4.6 ? clamp01((4.8 - localT) / 0.2).toFixed(2) : '0.9';
+        } else if (localT >= 3.2 && localT <= 5.0) {
+          const sp = g06_sineInOut((localT - 3.2) / 1.8);
+          const fadeIn = clamp01((localT - 3.2) / 0.2);
+          const fadeOut = clamp01((5.0 - localT) / 0.25);
+          scan.style.opacity = (Math.min(fadeIn, fadeOut) * 0.92).toFixed(3);
           scan.style.transform = 'translateY(' + ((1 - sp) * 730).toFixed(1) + 'px)';
         } else {
           scan.style.opacity = '0';
         }
       }
 
-      // Micro-zoom nas fotos de produto
-      const imgCard = activeEl.querySelector('.img-card');
-      if (imgCard) {
-        const z = 0.96 + clamp01(localT / sceneDur) * 0.06;
-        imgCard.style.transform = 'scale(' + z.toFixed(4) + ')';
-      }
-
-      // Pills entrando com bounce
+      // Pills entrando em cascata com #11 Overshoot Brake (elástico profissional)
       const pills = activeEl.querySelectorAll('.pill');
       pills.forEach((el, pi) => {
-        const p = clamp01((localT - (0.45 + pi * 0.45)) / 0.24);
-        el.style.opacity = easeOutCubic(p).toFixed(3);
-        el.style.transform = 'scale(' + (0.72 + 0.28 * easeOutBack(p)).toFixed(3) + ')';
+        const startT = 0.42 + pi * 0.34;
+        const p = g11_overshoot((localT - startT) / 0.42);
+        const op = clamp01((localT - startT) / 0.15);
+        el.style.opacity = op.toFixed(3);
+        el.style.transform =
+          'translateY(' + ((1 - p) * 20).toFixed(1) + 'px) scale(' + (0.72 + 0.28 * p).toFixed(4) + ')';
       });
 
-      // Cilindros líquidos
+      // Cilindros líquidos usando #09 Decel Arc + leve respiração no nível cheio
       const cyls = activeEl.querySelectorAll('.cyl-fill');
       cyls.forEach((cyl, ci) => {
         const target = Number(cyl.getAttribute('data-target') || 88);
-        const p = easeOutCubic((localT - (0.25 + ci * 0.35)) / 1.0);
-        cyl.style.height = (target * p).toFixed(1) + '%';
+        const p = g09_decelArc((localT - (0.28 + ci * 0.28)) / 1.05);
+        const wave = p >= 0.98 ? Math.sin(t * 3.8 + ci) * 1.4 : 0;
+        cyl.style.height = Math.max(0, Math.min(100, target * p + wave)).toFixed(1) + '%';
       });
 
-      // Offer Card (Cena 5)
+      // Offer Card (Cena 5): card com #17 Spring, preço com #07 Sharp Punch + #17 Spring, OFF com #11 Overshoot, bônus com #05 Asym Flow
+      const offerCard = activeEl.querySelector('.offer-card');
+      if (offerCard) {
+        const cp = g17_springSettle((localT - 0.1) / 0.68);
+        offerCard.style.transform = 'translateY(' + ((1 - cp) * 36).toFixed(1) + 'px) scale(' + (0.94 + 0.06 * cp).toFixed(4) + ')';
+      }
       const oPrice = activeEl.querySelector('#offer-price');
       const oOff = activeEl.querySelector('#offer-off');
       const oMp = activeEl.querySelector('#offer-mp');
       if (oPrice) {
-        const p = clamp01((localT - 0.35) / 0.32);
-        oPrice.style.opacity = easeOutCubic(p).toFixed(3);
-        oPrice.style.transform = 'scale(' + (0.7 + 0.3 * easeOutBack(p)).toFixed(3) + ')';
+        const p = g17_springSettle((localT - 0.32) / 0.62);
+        const op = clamp01((localT - 0.32) / 0.16);
+        oPrice.style.opacity = op.toFixed(3);
+        oPrice.style.transform = 'scale(' + (0.68 + 0.32 * p).toFixed(4) + ')';
       }
       if (oOff) {
-        const p = clamp01((localT - 1.15) / 0.28);
-        oOff.style.opacity = easeOutCubic(p).toFixed(3);
-        oOff.style.transform = 'scale(' + (0.7 + 0.3 * easeOutBack(p)).toFixed(3) + ')';
+        const p = g11_overshoot((localT - 0.92) / 0.46);
+        const op = clamp01((localT - 0.92) / 0.16);
+        oOff.style.opacity = op.toFixed(3);
+        oOff.style.transform = 'scale(' + (0.68 + 0.32 * p).toFixed(4) + ')';
       }
       if (oMp) {
-        const p = easeOutCubic((localT - 1.85) / 0.28);
-        oMp.style.opacity = p.toFixed(3);
-        oMp.style.transform = 'translateY(' + ((1 - p) * 22).toFixed(1) + 'px)';
+        const p = g05_asymFlow((localT - 1.45) / 0.52);
+        const op = clamp01((localT - 1.45) / 0.2);
+        oMp.style.opacity = op.toFixed(3);
+        oMp.style.transform = 'translateY(' + ((1 - p) * 28).toFixed(1) + 'px)';
       }
 
-      // CTA Cursor + Ripple + Done (Cena 6 — igual ao Gemini)
+      // CTA (Cena 6): Cursor em trajetória curva (#02 Smooth S-Curve) + Clique Spring (#17) + Double Ripple (#13)
+      const ctaThumb = activeEl.querySelector('.cta-thumb');
+      if (ctaThumb) {
+        const tp = g17_springSettle((localT - 0.12) / 0.68);
+        const fy = Math.sin(t * 2.4) * 5;
+        ctaThumb.style.transform = 'translateY(' + ((1 - tp) * 30 + fy).toFixed(1) + 'px) scale(' + (0.92 + 0.08 * tp).toFixed(4) + ')';
+      }
       const cursor = activeEl.querySelector('#cursor');
       const ctaBtn = activeEl.querySelector('#cta-btn');
       const ripple = activeEl.querySelector('#ripple');
+      const ripple2 = activeEl.querySelector('#ripple-2');
       const ctaDone = activeEl.querySelector('#cta-done');
       if (cursor && ctaBtn) {
-        const cStart = Math.min(1.6, sceneDur * 0.28);
-        const clickT = cStart + 0.75;
+        const cStart = Math.min(1.4, sceneDur * 0.25);
+        const travelDur = 0.78;
+        const clickT = cStart + travelDur + 0.08;
         if (localT >= cStart) {
-          const mp = easeOutCubic((localT - cStart) / 0.65);
-          cursor.style.opacity = mp.toFixed(3);
-          cursor.style.transform = 'translate(' + ((1 - mp) * 160).toFixed(1) + 'px, ' + ((1 - mp) * 120).toFixed(1) + 'px)';
+          const mp = g02_smoothS((localT - cStart) / travelDur);
+          const cop = clamp01((localT - cStart) / 0.18);
+          // Arco suave (curva parabólica natural de mão humana, nunca linha reta!)
+          const arcY = -Math.sin(mp * Math.PI) * 36;
+          const cx = (1 - mp) * 180;
+          const cy = (1 - mp) * 135 + arcY;
+          const clickPress = localT >= clickT && localT < clickT + 0.12 ? 0.84 : 1;
+          cursor.style.opacity = cop.toFixed(3);
+          cursor.style.transform =
+            'translate3d(' + cx.toFixed(1) + 'px,' + cy.toFixed(1) + 'px,0) scale(' + clickPress + ')';
         } else {
           cursor.style.opacity = '0';
         }
-        if (localT >= clickT && localT < clickT + 0.1) {
-          ctaBtn.style.transform = 'scale(0.93)';
-        } else if (localT >= clickT + 0.1 && localT < clickT + 0.26) {
-          ctaBtn.style.transform = 'scale(1.04)';
+
+        // Botão CTA: respiração suave antes do clique -> afunda e volta com mola #17 após o clique
+        if (localT < clickT) {
+          const breathe = 1 + Math.sin(t * 3.8) * 0.022;
+          ctaBtn.style.transform = 'scale(' + breathe.toFixed(4) + ')';
+        } else if (localT < clickT + 0.11) {
+          const down = g07_sharpPunch((localT - clickT) / 0.11);
+          ctaBtn.style.transform = 'scale(' + (1 - down * 0.09).toFixed(4) + ')';
         } else {
-          ctaBtn.style.transform = 'scale(1)';
+          const rebound = g17_springSettle((localT - (clickT + 0.11)) / 0.58);
+          ctaBtn.style.transform = 'scale(' + (0.91 + 0.09 * rebound).toFixed(4) + ')';
         }
+
+        // #13 Double Ripple concêntrico no clique
         if (ripple) {
-          if (localT >= clickT + 0.02 && localT <= clickT + 0.5) {
-            const rp = easeOutCubic((localT - (clickT + 0.02)) / 0.45);
-            ripple.style.opacity = ((1 - rp) * 0.95).toFixed(3);
-            ripple.style.transform = 'scale(' + (0.4 + rp * 3.6).toFixed(3) + ')';
+          if (localT >= clickT + 0.02 && localT <= clickT + 0.65) {
+            const rp = g10_expoBrake((localT - (clickT + 0.02)) / 0.63);
+            ripple.style.opacity = ((1 - rp) * 0.92).toFixed(3);
+            ripple.style.transform = 'scale(' + (0.4 + rp * 4.2).toFixed(3) + ')';
           } else {
             ripple.style.opacity = '0';
           }
         }
+        if (ripple2) {
+          if (localT >= clickT + 0.15 && localT <= clickT + 0.8) {
+            const rp2 = g10_expoBrake((localT - (clickT + 0.15)) / 0.65);
+            ripple2.style.opacity = ((1 - rp2) * 0.65).toFixed(3);
+            ripple2.style.transform = 'scale(' + (0.35 + rp2 * 3.5).toFixed(3) + ')';
+          } else {
+            ripple2.style.opacity = '0';
+          }
+        }
+
         if (ctaDone) {
-          const dp = easeOutCubic((localT - (clickT + 0.25)) / 0.25);
-          ctaDone.style.opacity = dp.toFixed(3);
-          ctaDone.style.transform = 'translateY(' + (-dp * 4).toFixed(1) + 'px)';
+          const dp = g04_aePull((localT - (clickT + 0.22)) / 0.42);
+          const dop = clamp01((localT - (clickT + 0.22)) / 0.18);
+          ctaDone.style.opacity = dop.toFixed(3);
+          ctaDone.style.transform = 'translateY(' + ((1 - dp) * 14).toFixed(1) + 'px)';
         }
       }
     }
 
-    // Boneco World-Pan (pivô absoluto no ombro + piscada 3.3s)
+    // Boneco World-Pan (movimento orgânico #06 Sine + pivô absoluto no ombro + piscada 3.3s)
     const armL = document.getElementById('char-arm-l');
     const armR = document.getElementById('char-arm-r');
     const head = document.getElementById('char-head');
     const eyes = document.getElementById('char-eyes');
     if (armL && armR) {
-      const wave = Math.sin(t * 4.2) * 14;
-      armL.style.transform = 'rotate(' + (12 + wave).toFixed(1) + 'deg)';
-      armR.style.transform = 'rotate(' + (-18 - wave * 1.2).toFixed(1) + 'deg)';
+      const wave = Math.sin(t * 3.6) * 13;
+      armL.style.transform = 'rotate(' + (10 + wave).toFixed(1) + 'deg)';
+      armR.style.transform = 'rotate(' + (-16 - wave * 1.15).toFixed(1) + 'deg)';
     }
-    if (head) head.style.transform = 'rotate(' + (Math.sin(t * 2.1) * 4).toFixed(1) + 'deg)';
+    if (head) head.style.transform = 'rotate(' + (Math.sin(t * 1.9) * 3.8).toFixed(1) + 'deg)';
     if (eyes) eyes.style.opacity = (t % 3.3) > 3.16 ? '0.1' : '1';
 
-    // Legendas sincronizadas mudando de cor conforme a cena ativa (igual ao Gemini!)
+    // Legendas sincronizadas: entrada suave #05 Asymmetric Flow + pop elástico #11 Overshoot na palavra ativa
     const activeChunk = DATA.captions.find((c) => t >= c.start - 0.06 && t <= c.end + 0.12);
     if (activeChunk && activeChunk.words.length > 0) {
       capBox.style.display = 'inline-flex';
+      const chunkIn = g05_asymFlow((t - (activeChunk.start - 0.06)) / 0.18);
+      const chunkOut = clamp01((activeChunk.end + 0.12 - t) / 0.10);
+      capBox.style.opacity = Math.min(clamp01(chunkIn * 1.4), chunkOut).toFixed(3);
+      capBox.style.transform = 'translateY(' + ((1 - chunkIn) * 14).toFixed(1) + 'px)';
+
       capBox.innerHTML = activeChunk.words
         .map((w) => {
           const isActive = t >= w.start - 0.04 && t <= w.end + 0.08;
-          const styleAttr = isActive
-            ? ' style="color:' + activeColor + ';transform:scale(1.12);"'
-            : '';
-          return '<span class="cap-w"' + styleAttr + '>' + escapeJsHtml(w.word) + '</span>';
+          if (!isActive) return '<span class="cap-w">' + escapeJsHtml(w.word) + '</span>';
+          const wp = g11_overshoot((t - (w.start - 0.04)) / 0.14);
+          const wScale = 1.0 + 0.11 * wp;
+          return (
+            '<span class="cap-w" style="color:' +
+            activeColor +
+            ';transform:scale(' +
+            wScale.toFixed(3) +
+            ');">' +
+            escapeJsHtml(w.word) +
+            '</span>'
+          );
         })
         .join('');
     } else {

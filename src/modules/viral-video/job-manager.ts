@@ -225,7 +225,7 @@ async function processNextInQueue() {
 
         const width = input.quality === "1080p" ? 1080 : 720;
         const height = input.quality === "1080p" ? 1920 : 1280;
-        const fps = input.quality === "1080p" ? 30 : 24;
+        const fps = 30; // 30 fps padrão em 720p e 1080p para curvas de velocidade sedosas estilo After Effects
 
         const html = buildViralVideoHtml({
             mode: input.mode,
